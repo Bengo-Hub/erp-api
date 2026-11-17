@@ -14,6 +14,7 @@ import (
 func (h *AttendanceHandler) registerTimesheetRoutes(ar chi.Router) {
 	ar.Get("/timesheets", h.ListTimesheets)
 	ar.Get("/timesheets/project-hours", h.ProjectHours)
+	ar.Get("/timesheets/project-hours/monthly", h.ProjectHoursMonthly)
 	h.registerTimesheetBillingRoutes(ar)
 	ar.Post("/timesheets", h.CreateTimesheet)
 	ar.Put("/timesheets/{id}/entries", h.UpsertEntry)

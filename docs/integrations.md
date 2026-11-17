@@ -176,6 +176,7 @@ timer and week grid) into their ERP timesheets. ERP owns the hours; projects-api
 | Path | Auth | Purpose |
 |---|---|---|
 | `GET /api/v1/hrm/attendance/timesheets/project-hours?project_ids=&from=&to=` | X-API-Key + X-Tenant-ID, or JWT `hrm.attendance.view` | `{data:[{project_id, approved_hours, submitted_hours, labour_cost, unbilled_billable_hours}]}`, decimal strings; `labour_cost` is the approved hours times each employee's salary details `hourly_rate` (0 without one), `unbilled_billable_hours` the approved, billable hours no billing run has reserved |
+| `GET /api/v1/hrm/attendance/timesheets/project-hours/monthly?project_ids=&from=YYYY-MM&to=YYYY-MM` | same as project-hours | approved hours per project per calendar month (added 2026-11-17 for retainer overage and rollover); at most 100 projects and 24 months, one grouped query: `{data:[{project_id, months:[{month, approved_hours, billable_hours, unbilled_billable_hours}]}]}`, every project asked and every month of the range present (zeros when there is no time), decimal strings; `billable_hours` is the approved billable time and `unbilled_billable_hours` the part of it no billing run has reserved |
 | `POST /api/v1/hrm/attendance/timesheets/billing/reserve` | X-API-Key + X-Tenant-ID only | body `{project_id, from, to, billing_ref}`; reserves the approved, billable entries of the project dated from to to (inclusive, at most 366 days) that carry no `billing_ref`, then answers every entry carrying this `billing_ref`: `{data:[{id, date, task_id, employee_id, employee_name, hours, description}], billed_invoice_id}` |
 | `POST /api/v1/hrm/attendance/timesheets/billing/confirm` | same | body `{billing_ref, invoice_id}`; sets `billed_invoice_id` on every entry with the ref, replacing an earlier one; `{updated: n}` |
 | `POST /api/v1/hrm/attendance/timesheets/billing/release` | same | body `{billing_ref, include_confirmed}`; clears the ref from entries not yet confirmed, or with `include_confirmed: true` from every entry with the ref and their `billed_invoice_id` too; `{released: n}` |
@@ -383,6 +384,7 @@ rows for the forward and reverse pairs. This is the only finance-adjacent config
 | logistics-api | `POST /api/v1/hrm/claims/external` | staff rider per diem claims |
 | maskani-api | `GET /api/v1/hrm/employees/lookup` | staff picker for work orders |
 | projects-api | `GET /api/v1/hrm/attendance/timesheets/project-hours` | project utilisation, earned value, labour cost and unbilled time |
+| projects-api | `GET /api/v1/hrm/attendance/timesheets/project-hours/monthly` | retainer usage per month: allowance, rollover and overage |
 | projects-api | `POST /api/v1/hrm/attendance/timesheets/billing/reserve\|confirm\|release` | bills approved project time on a treasury invoice, once |
 | projects-api | `GET\|POST /api/v1/hrm/attendance/timesheets/for-user[/entries\|/submit]` | timer, week grid and submit for the signed-in user |
 | projects-api | `GET /api/v1/hrm/attendance/capacity` | workload capacity per person and week (work shift minus leave and holidays) |
