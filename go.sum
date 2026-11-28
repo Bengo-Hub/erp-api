@@ -10,6 +10,8 @@ github.com/Bengo-Hub/httpware v0.26.0 h1:/MMP6CupmHjZW8yfYVsxLaIUlPxkfmrtLwp/EyS
 github.com/Bengo-Hub/httpware v0.26.0/go.mod h1:DVl7z6zy4Zy0HZgDabwexmHrQSya1yFssci2Y40lYcI=
 github.com/Bengo-Hub/pagination v0.5.0 h1:SWNO+Yh7A+0xUmiStT4vj2cL7CbHxxbFNG8xED3G34Y=
 github.com/Bengo-Hub/pagination v0.5.0/go.mod h1:qXxXpX45Shf6qplVtxqEeOMeKiSr/W4nT4nMLQqF4/g=
+github.com/Bengo-Hub/reports v0.4.0 h1:hKKobjNRjAriGgRHfv+P0h04wFa3dVVGs8cRWiWNdwM=
+github.com/Bengo-Hub/reports v0.4.0/go.mod h1:jhX1EpY3HrS9o9Tf99sOIIKk2Db6xqfob9U6H4Mieks=
 github.com/Bengo-Hub/shared-events v0.11.1 h1:Xiiw+lHJ4FukkPnZPn4D+jiP4Efc8t6L0DI0LNfjH4s=
 github.com/Bengo-Hub/shared-events v0.11.1/go.mod h1:yL2IdQYZP9ITesXzKL0Bx9yQsLMAUxk8lPnfM5cJ90g=
 github.com/Bengo-Hub/shared-ratelimit v0.3.1 h1:Tz+3QYZgDLzKv6wDQJBA1148Q2390z5MH92Bp5DC5nA=

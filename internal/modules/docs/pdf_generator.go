@@ -10,6 +10,9 @@ import (
 // delegated to the modular fpdf engine in render*.go.
 func GeneratePDF(doc *Document) ([]byte, error) {
 	logo, logoType := fetchLogoBytes(doc.TenantLogoURL)
+	if doc.Type == DocTypePayrollReport {
+		return reportPDF(doc, logo, logoType)
+	}
 	return renderPDF(doc, logo, logoType)
 }
 
