@@ -1,6 +1,7 @@
 // Package doctemplates holds the platform-inherited, company-customisable settings behind
 // generated documents: the officer pay policy that shapes director and shareholder contracts, the
-// contract and governance templates, and the document-sharing defaults.
+// contract and governance templates, the document-sharing defaults, and the staff role policy
+// that decides which SSO members become employees.
 //
 // Every setting follows the platform-templates rule: the platform tenant's AppSetting row is the
 // default (a code default stands in until it exists), a company row holds only what it changes,
@@ -55,6 +56,13 @@ type spec[T any] struct {
 var paySpec = spec[employees.OfficerPay]{
 	key: KeyOfficerPay, def: employees.DefaultOfficerPay,
 	validate: func(p employees.OfficerPay) error { return p.Validate() },
+}
+
+// staffSpec is the staff role policy: the SSO role codes that never make a member an employee
+// (customers, students and the like). Its key and default live in employees, which applies it.
+var staffSpec = spec[employees.StaffRoles]{
+	key: employees.KeyStaffRoles, def: employees.DefaultStaffRoles,
+	validate: func(p employees.StaffRoles) error { return p.Validate() },
 }
 
 // SharingSettings are the defaults for new share links.
@@ -164,6 +172,37 @@ func (s *Service) ResetOfficerPay(ctx context.Context, tenantID uuid.UUID) (inhe
 		return inherited.Record[employees.OfficerPay]{}, err
 	}
 	return s.OfficerPay(ctx, tenantID)
+}
+
+// StaffRoles is the company's effective staff role policy with the source of each field.
+func (s *Service) StaffRoles(ctx context.Context, tenantID uuid.UUID) (inherited.Record[employees.StaffRoles], error) {
+	return effective(ctx, s, staffSpec, tenantID)
+}
+
+// EffectiveStaffRoles is the policy the employee projection decides with; the code default on any
+// error, so a lookup failure never turns customers into employees.
+func (s *Service) EffectiveStaffRoles(ctx context.Context, tenantID uuid.UUID) employees.StaffRoles {
+	if s == nil {
+		return employees.DefaultStaffRoles()
+	}
+	r, err := s.StaffRoles(ctx, tenantID)
+	if err != nil {
+		return employees.DefaultStaffRoles()
+	}
+	return r.Value
+}
+
+// SaveStaffRoles stores a company's (or, for the system tenant, the platform's) policy changes.
+func (s *Service) SaveStaffRoles(ctx context.Context, tenantID uuid.UUID, patch []byte) (inherited.Record[employees.StaffRoles], error) {
+	return save(ctx, s, staffSpec, tenantID, patch)
+}
+
+// ResetStaffRoles drops the company's override so it inherits the platform policy again.
+func (s *Service) ResetStaffRoles(ctx context.Context, tenantID uuid.UUID) (inherited.Record[employees.StaffRoles], error) {
+	if err := inherited.Delete(ctx, s.orm, tenantID, employees.KeyStaffRoles); err != nil {
+		return inherited.Record[employees.StaffRoles]{}, err
+	}
+	return s.StaffRoles(ctx, tenantID)
 }
 
 // Sharing is the company's effective share-link settings.

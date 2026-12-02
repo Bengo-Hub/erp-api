@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -40,6 +41,9 @@ type Service struct {
 	seq StaffNumberer // optional; when set, blank staff numbers are auto-issued as SLUG/YYYY/###
 	// systemTenant owns the platform job groups every company inherits.
 	systemTenant uuid.UUID
+	// staffRoles resolves a company's staff role policy (see WithStaffRoles); nil = code default.
+	staffRoles      func(ctx context.Context, tenantID uuid.UUID) StaffRoles
+	staffRolesCache *sync.Map
 }
 
 func NewService(orm *ent.Client) *Service { return &Service{orm: orm} }
@@ -155,6 +159,14 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 	if strings.TrimSpace(in.EmployeeNumber) == "" {
 		in.EmployeeNumber = s.nextStaffNumber(ctx, tenantID)
 	}
+	// No outlet chosen: the company's default outlet (its only one, else its HQ) when it has one.
+	if in.OutletID == nil {
+		def, err := s.DefaultOutlet(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		in.OutletID = def
+	}
 	b := s.orm.Employee.Create().
 		SetTenantID(tenantID).
 		SetEmployeeNumber(in.EmployeeNumber).
@@ -189,7 +201,7 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 	return row, nil
 }
 
-// UpsertFromAuthUser projects an auth-api user into an erp Employee, keyed (verifiable)
+// upsertFromAuthUser projects an auth-api user into an erp Employee, keyed (verifiable)
 // on the auth user id. It is idempotent: re-running updates the same row rather than
 // creating duplicates. Steps:
 //  1. resolve/create the erp CustomUser shadow for this auth user (keyed on external_id =
@@ -197,18 +209,10 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 //  2. find the employee by user_id == customUser.id (the CustomUser shadow id) and upsert
 //     name/email/outlet, generating a stable employee_number when none exists.
 //
-// isPlatformAdmin lets the caller skip projecting the platform superuser (the global
-// codevertexafrica.com owner) into a tenant's employee roster — see the guard below.
-func (s *Service) UpsertFromAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID, email, fullName string, outletID *uuid.UUID, isPlatformAdmin bool) (*ent.Employee, error) {
-	if tenantID == uuid.Nil || authUserID == uuid.Nil {
-		return nil, fmt.Errorf("employees: upsert-from-auth requires tenant_id and auth_user_id")
-	}
-	// Guard: never turn the PLATFORM owner/superuser into a tenant employee. The caller
-	// passes isPlatformAdmin (heuristic: platform email domain AND a superuser/admin role).
-	if isPlatformAdmin {
-		return nil, nil
-	}
-
+// With no outlet given, a new record gets the company's default outlet and an existing record
+// without one gets the company's only outlet; an existing link is never changed by a default.
+// Only ProjectAuthMember calls it, after deciding the member is staff.
+func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID, email, fullName string, outletID *uuid.UUID) (*ent.Employee, error) {
 	cu, err := s.ensureCustomUser(ctx, tenantID, authUserID, email, fullName)
 	if err != nil {
 		return nil, err
@@ -227,6 +231,11 @@ func (s *Service) UpsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 			SetLastName(last).
 			SetEmail(email).
 			SetEmployeeNumber(employeeNumberFromEmail(email, authUserID))
+		if outletID == nil {
+			if outletID, err = s.DefaultOutlet(ctx, tenantID); err != nil {
+				return nil, err
+			}
+		}
 		if outletID != nil {
 			b = b.SetOutletID(*outletID)
 		}
@@ -245,6 +254,11 @@ func (s *Service) UpsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 	}
 	if email != "" {
 		upd = upd.SetEmail(email)
+	}
+	if outletID == nil && existing.OutletID == nil {
+		if outletID, err = s.soleOutlet(ctx, tenantID); err != nil {
+			return nil, err
+		}
 	}
 	if outletID != nil {
 		upd = upd.SetOutletID(*outletID)

@@ -43,6 +43,12 @@ func (h *DocTemplatesHandler) RegisterRoutes(r chi.Router) {
 		sr.Put("/", h.PutSharing)
 		sr.Delete("/", h.ResetSharing)
 	})
+	// The SSO role codes that never make a member an employee (customers, students, ...).
+	r.Route("/business/staff-roles", func(sr chi.Router) {
+		sr.Get("/", h.GetStaffRoles)
+		sr.Put("/", h.PutStaffRoles)
+		sr.Delete("/", h.ResetStaffRoles)
+	})
 	r.Route("/business/document-templates", func(tr chi.Router) {
 		tr.Get("/", h.ListTemplates)
 		tr.Get("/{key}", h.GetTemplate)
@@ -69,10 +75,18 @@ func (h *DocTemplatesHandler) settingsTenant(w http.ResponseWriter, r *http.Requ
 	return h.svc.SystemTenant(), true
 }
 
-// access checks the permission and resolves the tenant in one step.
-func (h *DocTemplatesHandler) access(w http.ResponseWriter, r *http.Request, perm string) (RequestScope, uuid.UUID, bool) {
+// access checks business.view (manage=false) or business.manage (manage=true) and resolves the
+// tenant in one step. Each branch passes a constant so the permission audit in cmd/seed can read it.
+func (h *DocTemplatesHandler) access(w http.ResponseWriter, r *http.Request, manage bool) (RequestScope, uuid.UUID, bool) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, perm) {
+	if !ok {
+		return scope, uuid.Nil, false
+	}
+	if manage {
+		if !requirePermission(w, scope, permBusinessManage) {
+			return scope, uuid.Nil, false
+		}
+	} else if !requirePermission(w, scope, permBusinessView) {
 		return scope, uuid.Nil, false
 	}
 	tenant, ok := h.settingsTenant(w, r, scope)
@@ -103,7 +117,7 @@ func readPatch(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 
 // GetOfficerPay returns the effective officer pay policy with the source of each field.
 func (h *DocTemplatesHandler) GetOfficerPay(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessView)
+	_, tenant, ok := h.access(w, r, false)
 	if !ok {
 		return
 	}
@@ -117,7 +131,7 @@ func (h *DocTemplatesHandler) GetOfficerPay(w http.ResponseWriter, r *http.Reque
 
 // PutOfficerPay saves changed fields of the policy (partial JSON).
 func (h *DocTemplatesHandler) PutOfficerPay(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessManage)
+	_, tenant, ok := h.access(w, r, true)
 	if !ok {
 		return
 	}
@@ -135,7 +149,7 @@ func (h *DocTemplatesHandler) PutOfficerPay(w http.ResponseWriter, r *http.Reque
 
 // ResetOfficerPay drops the company's (or the platform's) stored policy.
 func (h *DocTemplatesHandler) ResetOfficerPay(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessManage)
+	_, tenant, ok := h.access(w, r, true)
 	if !ok {
 		return
 	}
@@ -147,9 +161,55 @@ func (h *DocTemplatesHandler) ResetOfficerPay(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, rec)
 }
 
+// GetStaffRoles returns the effective staff role policy with the source of each field.
+func (h *DocTemplatesHandler) GetStaffRoles(w http.ResponseWriter, r *http.Request) {
+	_, tenant, ok := h.access(w, r, false)
+	if !ok {
+		return
+	}
+	rec, err := h.svc.StaffRoles(r.Context(), tenant)
+	if err != nil {
+		h.fail(w, err, "load the staff role policy")
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+// PutStaffRoles saves the policy ({"non_staff_roles": [...]}, the whole list).
+func (h *DocTemplatesHandler) PutStaffRoles(w http.ResponseWriter, r *http.Request) {
+	_, tenant, ok := h.access(w, r, true)
+	if !ok {
+		return
+	}
+	raw, ok := readPatch(w, r)
+	if !ok {
+		return
+	}
+	rec, err := h.svc.SaveStaffRoles(r.Context(), tenant, raw)
+	if err != nil {
+		h.fail(w, err, "save the staff role policy")
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+// ResetStaffRoles drops the company's (or the platform's) stored policy.
+func (h *DocTemplatesHandler) ResetStaffRoles(w http.ResponseWriter, r *http.Request) {
+	_, tenant, ok := h.access(w, r, true)
+	if !ok {
+		return
+	}
+	rec, err := h.svc.ResetStaffRoles(r.Context(), tenant)
+	if err != nil {
+		h.fail(w, err, "reset the staff role policy")
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
 // GetSharing returns the effective share-link defaults.
 func (h *DocTemplatesHandler) GetSharing(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessView)
+	_, tenant, ok := h.access(w, r, false)
 	if !ok {
 		return
 	}
@@ -163,7 +223,7 @@ func (h *DocTemplatesHandler) GetSharing(w http.ResponseWriter, r *http.Request)
 
 // PutSharing saves changed share-link defaults.
 func (h *DocTemplatesHandler) PutSharing(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessManage)
+	_, tenant, ok := h.access(w, r, true)
 	if !ok {
 		return
 	}
@@ -181,7 +241,7 @@ func (h *DocTemplatesHandler) PutSharing(w http.ResponseWriter, r *http.Request)
 
 // ResetSharing drops the stored share-link defaults.
 func (h *DocTemplatesHandler) ResetSharing(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessManage)
+	_, tenant, ok := h.access(w, r, true)
 	if !ok {
 		return
 	}
@@ -203,7 +263,7 @@ func templateKey(r *http.Request) string {
 
 // ListTemplates lists every template with its source, plus the placeholders a template may use.
 func (h *DocTemplatesHandler) ListTemplates(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessView)
+	_, tenant, ok := h.access(w, r, false)
 	if !ok {
 		return
 	}
@@ -217,7 +277,7 @@ func (h *DocTemplatesHandler) ListTemplates(w http.ResponseWriter, r *http.Reque
 
 // GetTemplate returns one effective template.
 func (h *DocTemplatesHandler) GetTemplate(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessView)
+	_, tenant, ok := h.access(w, r, false)
 	if !ok {
 		return
 	}
@@ -231,7 +291,7 @@ func (h *DocTemplatesHandler) GetTemplate(w http.ResponseWriter, r *http.Request
 
 // PutTemplate customises a template for the company (or the platform with ?scope=platform).
 func (h *DocTemplatesHandler) PutTemplate(w http.ResponseWriter, r *http.Request) {
-	scope, tenant, ok := h.access(w, r, permBusinessManage)
+	scope, tenant, ok := h.access(w, r, true)
 	if !ok {
 		return
 	}
@@ -256,7 +316,7 @@ func (h *DocTemplatesHandler) PutTemplate(w http.ResponseWriter, r *http.Request
 
 // ResetTemplate deletes the company's (or platform's) customised template.
 func (h *DocTemplatesHandler) ResetTemplate(w http.ResponseWriter, r *http.Request) {
-	_, tenant, ok := h.access(w, r, permBusinessManage)
+	_, tenant, ok := h.access(w, r, true)
 	if !ok {
 		return
 	}
@@ -271,7 +331,7 @@ func (h *DocTemplatesHandler) ResetTemplate(w http.ResponseWriter, r *http.Reque
 // PreviewTemplate renders a template for the company, for one employee with ?employee_id=, as
 // JSON HTML (default) or a ?format=pdf|docx download.
 func (h *DocTemplatesHandler) PreviewTemplate(w http.ResponseWriter, r *http.Request) {
-	scope, tenant, ok := h.access(w, r, permBusinessView)
+	scope, tenant, ok := h.access(w, r, false)
 	if !ok {
 		return
 	}

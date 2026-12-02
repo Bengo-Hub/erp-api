@@ -1,6 +1,9 @@
 package middleware
 
 import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -20,7 +23,13 @@ import (
 // careers portal (TenantBySlug) relies on; without it, only event-projected tenants resolve.
 // It must run after RequireAuth (claims present) and is non-fatal: a provisioning error never
 // blocks the request — the JWT remains the source of truth.
-func EnsureServiceUser(svc *rbac.Service, syncer *usersync.TenantSyncer, log *zap.Logger) func(http.Handler) http.Handler {
+//
+// nonStaff answers, for a company, whether an SSO role is in its staff role policy's non-staff
+// list (employees.StaffRoles.IsNonStaffRole; nil: every role counts as staff). Such a role
+// (customer, student, ...) never maps to an ERP role, so a customer's login shadow carries no
+// staff role. A platform-management account (token claim account_type "system") is not
+// provisioned at all: it is never staff of any company.
+func EnsureServiceUser(svc *rbac.Service, syncer *usersync.TenantSyncer, log *zap.Logger, nonStaff func(ctx context.Context, tenantID uuid.UUID) func(role string) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
@@ -32,8 +41,12 @@ func EnsureServiceUser(svc *rbac.Service, syncer *usersync.TenantSyncer, log *za
 					// The login shadow follows auth-api's member services (user_services claim): a member
 					// without erp is not provisioned here. Employee records are not affected (every
 					// staff member stays on the HR roster, user decision 2026-11-03).
-					if svc != nil && claims.AllowsUserService("erp") {
-						mapped := MapGlobalRolesToERP(claims.Roles)
+					if svc != nil && claims.AllowsUserService("erp") && !IsSystemAccountToken(r) {
+						roles := claims.Roles
+						if nonStaff != nil {
+							roles = StaffRolesOnly(nonStaff(ctx, *tenantPtr), roles)
+						}
+						mapped := MapGlobalRolesToERP(roles)
 						if _, err := svc.EnsureUserFromToken(ctx, *tenantPtr, claims.Subject, claims.Email, mapped...); err != nil && log != nil {
 							log.Debug("rbac JIT provisioning failed (non-fatal)", zap.Error(err))
 						}
@@ -51,6 +64,48 @@ func EnsureServiceUser(svc *rbac.Service, syncer *usersync.TenantSyncer, log *za
 		})
 	}
 }
+
+// StaffRolesOnly drops the SSO roles the company's policy lists as non-staff, so they never fall
+// back to the ERP "staff" role.
+func StaffRolesOnly(isNonStaff func(role string) bool, roles []string) []string {
+	out := make([]string, 0, len(roles))
+	for _, r := range roles {
+		if !isNonStaff(r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// IsSystemAccountToken reports whether the request's bearer token carries auth-api's
+// account_type claim with the value "system" (a platform-management account). It runs after
+// RequireAuth validated that token, so only the payload is read here. No claim (older tokens, API
+// keys) means a person.
+func IsSystemAccountToken(r *http.Request) bool {
+	h := r.Header.Get("Authorization")
+	if len(h) < 7 || !strings.EqualFold(h[:7], "bearer ") {
+		return false
+	}
+	parts := strings.Split(strings.TrimSpace(h[7:]), ".")
+	if len(parts) != 3 {
+		return false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil {
+		return false
+	}
+	var payload struct {
+		AccountType string `json:"account_type"`
+	}
+	if json.Unmarshal(raw, &payload) != nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(payload.AccountType), accountTypeSystem)
+}
+
+// accountTypeSystem is auth-api's account_type of a platform-management account (the same value
+// as employees.AccountTypeSystem; config imports this package, so it cannot import employees).
+const accountTypeSystem = "system"
 
 // adminRoleNames are the only SSO role names that make an ERP administrator. erp-ui's
 // use-app-permissions.ts keeps the same list.

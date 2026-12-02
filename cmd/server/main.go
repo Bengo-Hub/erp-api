@@ -180,7 +180,15 @@ func run() error {
 	}
 
 	tenantSyncer := usersync.NewTenantSyncer(orm, log)
-	authUserEmployeesSvc := employees.NewService(orm)
+	// The platform tenant owns the shared settings every company inherits (job groups, the staff
+	// role policy, document settings).
+	platformTenant, _ := uuid.Parse(cfg.Payroll.SystemTenantID)
+	// Contract templates, the officer pay policy, share-link defaults and the staff role policy are
+	// inherited settings: the platform tenant's rows are the default, a company stores only what it
+	// customises. The staff role policy decides which SSO members become employees.
+	docTemplatesSvc := doctemplates.NewService(orm, platformTenant)
+	authUserEmployeesSvc := employees.NewService(orm).WithSystemTenant(platformTenant).
+		WithStaffRoles(docTemplatesSvc.EffectiveStaffRoles)
 	if natsConn != nil {
 		idem := eventslib.NewIdempotencyStore(sqlDB)
 		// One shared plan check for every erp consumer: no shadow, outlet or employee rows for a
@@ -254,9 +262,8 @@ func run() error {
 
 	// HRM modules (Sprint 2 employees + Sprint 3 leave/attendance/recruitment/training/appraisals).
 	notifyPublisher := events.NewPublisher(orm, cfg.Events.SourceService)
-	// The platform tenant owns the shared settings every company inherits (job groups here).
-	platformTenant, _ := uuid.Parse(cfg.Payroll.SystemTenantID)
-	employeesSvc := employees.NewService(orm).WithSystemTenant(platformTenant)
+	employeesSvc := employees.NewService(orm).WithSystemTenant(platformTenant).
+		WithStaffRoles(docTemplatesSvc.EffectiveStaffRoles)
 	handlers.SetEmployeeResolver(employeesSvc.EmployeeIDForExternalUser) // ESS self-scoping (?mine=true)
 	employeesHandler := handlers.NewEmployeesHandler(log, employeesSvc)
 	orgSettingsSvc := orgsettings.NewService(orm).WithSystemTenant(platformTenant)
@@ -292,9 +299,6 @@ func run() error {
 	}
 	mediaStore := media.NewStore(objStore)
 	// HR document upload/streaming + branded employment-contract PDF (tenant letterhead).
-	// Contract templates, the officer pay policy and share-link defaults are inherited settings:
-	// the platform tenant's rows are the default, a company stores only what it customises.
-	docTemplatesSvc := doctemplates.NewService(orm, platformTenant)
 	employeesHandler.WithMedia(mediaStore).WithBranding(brandingClient).WithTemplates(docTemplatesSvc)
 	docTemplatesHandler := handlers.NewDocTemplatesHandler(log, docTemplatesSvc, employeesSvc, brandingClient)
 	docSharesHandler := handlers.NewDocSharesHandler(log, docTemplatesSvc, employeesSvc, brandingClient, mediaStore)
@@ -465,7 +469,9 @@ func run() error {
 			// TruLoad's SubscriptionEnforcementMiddleware.
 			priv.Use(authclient.RequireActiveSubscriptionForMutationsWithGrace(7))
 			priv.Use(mw.OutletContext)
-			priv.Use(mw.EnsureServiceUser(rbacService, tenantSyncer, log)) // Trinity L3: JIT-sync erp roles + tenant shadow from SSO
+			priv.Use(mw.EnsureServiceUser(rbacService, tenantSyncer, log, func(ctx context.Context, tenantID uuid.UUID) func(string) bool {
+				return employeesSvc.StaffRolesFor(ctx, tenantID).IsNonStaffRole
+			})) // Trinity L3: JIT-sync erp roles + tenant shadow from SSO
 
 			// auth/me must stay reachable even for a tenant whose plan doesn't include ERP at all
 			// (kept OUTSIDE the module gate below), so the frontend can bootstrap identity/roles

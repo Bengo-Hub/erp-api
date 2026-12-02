@@ -54,16 +54,46 @@ func (h *DocSharesHandler) renderer() docRenderer {
 	return docRenderer{emp: h.emp, tpl: h.svc, branding: h.brd}
 }
 
-// sharePerms is the permission needed to see (view) and to create or revoke (manage) links of a
-// target type: the same permission that views or manages the document itself.
-func sharePerms(targetType string) (view, manage string, ok bool) {
+// shareGuard names the permission family that guards a target type's links: the same family
+// that views or manages the document itself.
+type shareGuard int
+
+const (
+	shareGuardUnknown shareGuard = iota
+	shareGuardEmployee
+	shareGuardBusiness
+)
+
+func shareGuardOf(targetType string) shareGuard {
 	switch targetType {
 	case doctemplates.TargetContract, doctemplates.TargetEmployeeDocument:
-		return permEmployeeView, permEmployeeManage, true
+		return shareGuardEmployee
 	case doctemplates.TargetDocumentTemplate:
-		return permBusinessView, permBusinessManage, true
+		return shareGuardBusiness
 	}
-	return "", "", false
+	return shareGuardUnknown
+}
+
+// requireSharePermission checks the permission needed to see (manage=false) or to create or
+// revoke (manage=true) links of a guard. Each branch passes a constant so the permission audit
+// in cmd/seed can read it. An unknown target type has no permission, so only the platform
+// owner, a superuser or a service passes, as before.
+func requireSharePermission(w http.ResponseWriter, scope RequestScope, g shareGuard, manage bool) bool {
+	switch {
+	case g == shareGuardEmployee && manage:
+		return requirePermission(w, scope, permEmployeeManage)
+	case g == shareGuardEmployee:
+		return requirePermission(w, scope, permEmployeeView)
+	case g == shareGuardBusiness && manage:
+		return requirePermission(w, scope, permBusinessManage)
+	case g == shareGuardBusiness:
+		return requirePermission(w, scope, permBusinessView)
+	}
+	if c := scope.Claims; c != nil && (c.IsPlatformOwner || c.IsSuperuser() || c.IsService) {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "forbidden", "missing permission for this share target")
+	return false
 }
 
 type shareBody struct {
@@ -132,12 +162,12 @@ func (h *DocSharesHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONLimited(w, r, &b) {
 		return
 	}
-	_, manage, known := sharePerms(b.TargetType)
-	if !known {
+	guard := shareGuardOf(b.TargetType)
+	if guard == shareGuardUnknown {
 		writeError(w, http.StatusBadRequest, "bad_request", "target_type must be contract, employee_document or document_template")
 		return
 	}
-	if !requirePermission(w, scope, manage) {
+	if !requireSharePermission(w, scope, guard, true) {
 		return
 	}
 	if err := h.checkTarget(r.Context(), scope.TenantID, &b); err != nil {
@@ -181,12 +211,12 @@ func (h *DocSharesHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tt, tid := r.URL.Query().Get("target_type"), r.URL.Query().Get("target_id")
-	view, _, known := sharePerms(tt)
-	if !known || tid == "" {
+	guard := shareGuardOf(tt)
+	if guard == shareGuardUnknown || tid == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "target_type and target_id are required")
 		return
 	}
-	if !requirePermission(w, scope, view) {
+	if !requireSharePermission(w, scope, guard, false) {
 		return
 	}
 	rows, err := h.svc.ListShares(r.Context(), scope.TenantID, tt, tid)
@@ -217,8 +247,7 @@ func (h *DocSharesHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "share link not found")
 		return
 	}
-	_, manage, _ := sharePerms(row.TargetType)
-	if !requirePermission(w, scope, manage) {
+	if !requireSharePermission(w, scope, shareGuardOf(row.TargetType), true) {
 		return
 	}
 	row, err = h.svc.RevokeShare(r.Context(), scope.TenantID, id)

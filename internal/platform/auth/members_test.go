@@ -149,3 +149,48 @@ func TestMemberDirectoryBacksOff(t *testing.T) {
 		t.Fatalf("a success resets the wait to 1s: %d calls", n)
 	}
 }
+
+// TestMembersCarriesKindAndAccountType: the member list keeps roles, kind and account_type, which
+// the staff decision reads; an older auth-api without them leaves them empty.
+func TestMembersCarriesKindAndAccountType(t *testing.T) {
+	f := newFakeAuth(t)
+	f.answer = `[{"id":"u1","email":"a@x","name":"A","roles":["superuser"],"account_type":"system","kind":"system"},` +
+		`{"id":"u2","roles":["customer"],"kind":"customer","outlet_id":"o1"},{"id":"u3","roles":["cashier"]}]`
+	now := time.Now()
+	got, err := f.directory(&now).Members(context.Background(), "t1", "")
+	if err != nil || len(got) != 3 {
+		t.Fatalf("members: %v %v", got, err)
+	}
+	if got[0].AccountType != "system" || got[0].Kind != "system" || got[0].Roles[0] != "superuser" {
+		t.Errorf("system member = %+v", got[0])
+	}
+	if got[1].Kind != "customer" || got[1].OutletID == nil || *got[1].OutletID != "o1" {
+		t.Errorf("customer member = %+v", got[1])
+	}
+	if got[2].Kind != "" || got[2].AccountType != "" {
+		t.Errorf("older answer = %+v", got[2])
+	}
+	f.answer = `null`
+	if _, err := f.directory(&now).Members(context.Background(), "t1", ""); err == nil {
+		t.Error("null list accepted")
+	}
+}
+
+// TestMembersStaffFilter: kind=staff goes on the query string; no kind sends no filter.
+func TestMembersStaffFilter(t *testing.T) {
+	var query []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = append(query, r.URL.RawQuery)
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(srv.Close)
+	d := NewMemberDirectory(srv.URL, "k")
+	for _, kind := range []string{MemberKindStaff, ""} {
+		if _, err := d.Members(context.Background(), "t1", kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(query) != 2 || query[0] != "kind=staff" || query[1] != "" {
+		t.Errorf("queries = %q", query)
+	}
+}

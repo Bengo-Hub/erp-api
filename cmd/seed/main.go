@@ -54,8 +54,8 @@ var permissionCodes = []string{
 	"fx.view", "fx.manage",
 	// Service-level RBAC management (erp owns its roles/permissions).
 	"rbac.view", "rbac.manage",
-	// Tenant-scoped backups (this tenant's data only).
-	"backups.view", "backups.manage",
+	// backups.view and backups.manage left with the per-service backup module (4bfd2a8): tenant
+	// backups are made from the SSO client area now.
 }
 
 // Permission bundles — composed into roles below to keep mappings consistent + readable.
@@ -105,13 +105,13 @@ var roleGrants = map[string][]string{
 	"ceo":       bundle(hrmViewAll, hrmManageAll, execOversight, []string{"approvals.manage"}),
 	// CTO = C-level executive + de-facto system/ICT administrator. Gets full read oversight
 	// across HRM (incl. payroll.view — so Payroll › Casual Labor loads), approvals decide/manage,
-	// tasks, reports, business + fx management, PLUS service RBAC and tenant backup administration.
+	// tasks, reports, business + fx management, PLUS service RBAC administration.
 	// Payroll process/disburse stay with finance/payroll (segregation of duties); use erp_admin for
 	// unrestricted access.
-	"cto": bundle(hrmViewAll, execOversight, []string{"approvals.manage", "rbac.view", "rbac.manage", "backups.view", "backups.manage"}),
+	"cto": bundle(hrmViewAll, execOversight, []string{"approvals.manage", "rbac.view", "rbac.manage"}),
 	// ICT
-	"ict_manager": bundle([]string{"hrm.employee.view", "reports.view", "business.view", "business.manage", "tasks.view", "tasks.manage", "approvals.view", "rbac.view", "rbac.manage", "backups.view", "backups.manage"}),
-	"ict_officer": bundle([]string{"hrm.employee.view", "reports.view", "tasks.view", "tasks.manage", "backups.view", "rbac.view"}),
+	"ict_manager": bundle([]string{"hrm.employee.view", "reports.view", "business.view", "business.manage", "tasks.view", "tasks.manage", "approvals.view", "rbac.view", "rbac.manage"}),
+	"ict_officer": bundle([]string{"hrm.employee.view", "reports.view", "tasks.view", "tasks.manage", "rbac.view"}),
 	// HR
 	"hr_manager":   bundle(hrmManageAll, []string{"hrm.payroll.view", "approvals.view", "approvals.decide", "tasks.view", "tasks.manage", "reports.view", "business.view"}),
 	"hr_assistant": bundle([]string{"hrm.employee.view", "hrm.leave.view", "hrm.leave.manage", "hrm.attendance.view", "hrm.attendance.manage", "hrm.recruitment.view", "hrm.recruitment.manage", "hrm.training.view", "hrm.training.manage", "tasks.view", "reports.view"}),

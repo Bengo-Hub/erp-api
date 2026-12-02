@@ -20,8 +20,8 @@ import (
 const platformEmailDomain = "codevertexafrica.com"
 
 // AuthUserSyncConsumer consumes auth.user.created / auth.user.updated events and projects each
-// auth-api user into the local Employee table (keyed on the auth user id) via
-// employees.Service.UpsertFromAuthUser. Mirrors TenantSyncConsumer EXACTLY: durable consumer
+// auth-api staff member into the local Employee table (keyed on the auth user id) via
+// employees.Service.ProjectAuthMember, which skips customers and system accounts. Mirrors TenantSyncConsumer EXACTLY: durable consumer
 // per subject on the shared `auth` JetStream stream, queue-group for multi-replica safety,
 // IdempotencyStore dedupe, explicit ack with ack-wait + max-deliver.
 type AuthUserSyncConsumer struct {
@@ -98,16 +98,22 @@ func (c *AuthUserSyncConsumer) handleUserEvent(ctx context.Context, evt *sharede
 		outletID = &oid
 	}
 
-	isPlatformAdmin := IsPlatformAdmin(email, rolesFromEvent(evt))
-
-	if _, err := c.svc.UpsertFromAuthUser(ctx, tenantID, authUserID, email, fullName, outletID, isPlatformAdmin); err != nil {
+	// Roles stay nil when the event has no roles key (an email change), so the staff decision
+	// knows it cannot judge rather than reading "no roles".
+	roles := rolesFromEvent(evt)
+	_, outcome, err := c.svc.ProjectAuthMember(ctx, employees.AuthMember{
+		TenantID: tenantID, AuthUserID: authUserID, Email: email, FullName: fullName, OutletID: outletID,
+		Roles: roles, AccountType: str(evt.Payload, "account_type"), Kind: str(evt.Payload, "kind"),
+		PlatformAdmin: IsPlatformAdmin(email, roles),
+	})
+	if err != nil {
 		return err
 	}
-	c.log.Info("employee projected from auth user",
+	c.log.Info("auth user event applied to employees",
 		zap.String("tenant_id", tenantID.String()),
 		zap.String("auth_user_id", authUserID.String()),
 		zap.String("event", evt.EventType),
-		zap.Bool("skipped_platform_admin", isPlatformAdmin))
+		zap.String("outcome", string(outcome)))
 	return nil
 }
 
@@ -181,13 +187,19 @@ func IsPlatformAdmin(email string, roles []string) bool {
 	return false
 }
 
-// rolesFromEvent extracts the roles[] array from an event payload (values may be any).
+// rolesFromEvent extracts the roles[] array from an event payload (values may be any). Nil when
+// the payload has no roles array; an empty slice when it has an empty one.
 func rolesFromEvent(evt *sharedevents.Event) []string {
 	if evt == nil || evt.Payload == nil {
 		return nil
 	}
-	raw, ok := evt.Payload["roles"].([]any)
-	if !ok {
+	var raw []any
+	switch v := evt.Payload["roles"].(type) {
+	case []any:
+		raw = v
+	case []string:
+		return append([]string{}, v...)
+	default:
 		return nil
 	}
 	out := make([]string, 0, len(raw))

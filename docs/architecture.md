@@ -54,7 +54,7 @@ cmd/
   seed-payroll/             global statutory rate set under the system tenant
   seed-defaults/            per-tenant HR reference data (idempotent)
   seed-contracts/           back-fill contracts for employees that have none
-  sync-employees/           one-time projection of auth-api users into employees
+  sync-employees/           staff backfill from auth-api members, non-staff review, single-outlet linking
   backfill-tenant-defaults/ bootstrap one tenant that missed the seeders
 internal/
   config/                   envconfig structs
@@ -219,6 +219,52 @@ written so the author notices it. Scripts are rejected on save.
 
 Adding `?scope=platform` to the settings and template routes reads or writes the platform default and
 needs the platform owner claim.
+
+**Staff role policy.** Only staff become employees. `employees.StaffRoles.Classify` makes the decision and
+`employees.ProjectAuthMember` applies it. They are the only way an SSO member becomes an employee, on every
+path: the `auth.user` consumer, `cmd/sync-employees` and the POS staff purchase.
+- A system account is never an employee of any company, whatever its roles. That is auth's `account_type`
+  "system" or member `kind` "system", or the older platform-domain admin check.
+- A member of `kind` "customer" is not staff. auth-api's `kind` (staff, customer, system) is followed when
+  it is sent; user events carry none, so the role list decides there.
+- Otherwise any role outside the policy's `non_staff_roles` makes the member staff, and a member whose roles
+  are all in the list, or whose role list is empty, is not staff.
+- A superuser role alone never excludes a person.
+
+A non-staff or system member gets no Employee and no CustomUser. An existing record is left untouched for HR
+to review. An event without roles (an email change) only updates an existing record. A soft-deleted record
+is never re-created.
+
+The list is an inherited setting (AppSetting `staff_role_policy`). The source of its default is auth-api's
+`CUSTOMER_ROLES` (customer, member, student, parent, client, isp_customer, library_member, guest, patient),
+plus `marketflow_reviewer`. A company can override it, and the resolved policy is cached for a minute.
+
+The login shadow sync (`middleware.EnsureServiceUser`) drops non-staff roles before mapping to ERP roles. A
+customer's CustomUser therefore never gets the "staff" role. A token with `account_type` "system" is not
+provisioned.
+
+| Method and path | Permission | Body |
+|---|---|---|
+| `GET /business/staff-roles` | business.view | returns `{value: {non_staff_roles}, sources, customised}` |
+| `PUT /business/staff-roles` | business.manage | `{"non_staff_roles": [...]}` (the whole list) |
+| `DELETE /business/staff-roles` | business.manage | Reset |
+
+**Employee outlet default.** A new employee with no outlet chosen gets the company's default outlet. That
+is its only active outlet, else its one active HQ outlet. With several outlets and no single HQ, the outlet
+is an explicit choice. An SSO sync fills a missing outlet only when the company has a single outlet, and
+never moves an existing link.
+
+**`cmd/sync-employees`** (manual, after review):
+- The default mode is the staff backfill through `ProjectAuthMember`. It asks auth-api for
+  `?kind=staff`. An auth-api without that filter answers every member, and each one is still judged.
+- `--review-non-staff` is read only. It prints JSON per company: the employee records of non-staff or system
+  members, with payslip, contract, attendance and punch counts. `candidate` marks the ones without history.
+- `--link-sole-outlet [--apply]` is a dry run without `--apply`. It links current employees with no outlet in
+  single-outlet companies, and repeating it changes nothing.
+- Each mode takes `<tenant-slug-or-id>` or `--all`.
+
+Removing an employee (`DELETE /hrm/employees/{id}`) is a soft delete: `deleted=true` on that row only. Pay,
+contract and attendance rows stay.
 
 **Word export.** `docs.HTMLToDOCX(title, header, html)` writes a minimal OOXML package with the
 standard library only (headings, paragraphs, bold, italic, underline, lists, line breaks, simple

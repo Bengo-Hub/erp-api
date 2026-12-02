@@ -19,8 +19,9 @@ data. ERP = client only for all of them.
   shared `cache` lib (`sharedcache.Aside.GetOrSet`) in `internal/platform/auth.BrandingClient`
   → surfaced on the public branding endpoint.
   Tenant/outlet shadows synced from `auth.tenant.*` / `auth.outlet.created|updated` events; users
-  projected into employees from `auth.user.created|updated` (2026-06-15, `modules/consumers/auth_user_sync`).
-  Outbound S2S to auth: `GET /api/v1/s2s/{tenant}/users` (one-time employee backfill, `cmd/sync-employees`)
+  projected into employees from `auth.user.created|updated` (2026-06-15, `modules/consumers/auth_user_sync`;
+  staff only since 2026-12-03).
+  Outbound S2S to auth: `GET /api/v1/s2s/{tenant}/users` (employee backfill and non-staff review, `cmd/sync-employees`)
   and `POST /api/v1/s2s/roles/sync` (idempotent service-role registry push from `cmd/seed`).
 - **treasury (finance-service)** — payroll disbursement `POST /api/v1/s2s/{tenant}/payouts/disburse`
   (`internal/platform/treasury`, transport via `shared-service-client` with `X-API-Key:
@@ -108,7 +109,7 @@ from each employee's project allocations and department cost centre.
 |---|---|---|
 | `auth.tenant.*` | `modules/consumers/tenant_sync` | upsert the tenant shadow |
 | `auth.outlet.*` | `modules/consumers/tenant_sync` | upsert or archive the outlet shadow |
-| `auth.user.created`, `.updated`, `.deleted` | `modules/consumers/auth_user_sync` | project the auth user into an employee (name, email, outlet); skips platform admins |
+| `auth.user.created`, `.updated`, `.deleted` | `modules/consumers/auth_user_sync` | project staff into employees (name, email, outlet) through `employees.ProjectAuthMember`; customers, system accounts and members whose roles are all non-staff never become employees (see "Staff role policy" in architecture.md); reads `roles`, `account_type` and `kind` |
 
 Treasury's payout completion event is not consumed: the disburse flow marks payslips published
 synchronously when the S2S call succeeds.
@@ -128,7 +129,7 @@ tenant-scoped. Base URLs come from `internal/config/config.go`.
 | auth-api | `GET /api/v1/tenants/by-slug/{slug}` | `platform/auth/branding.go`, `services/usersync` | tenant id and branding (cached 6h) |
 | auth-api | `GET /api/v1/tenants/{slug}/outlets` | `services/usersync` | outlets to mirror |
 | auth-api | `GET /.well-known/jwks.json` | `shared-auth-client` | RS256 public keys |
-| auth-api | `GET /api/v1/s2s/{tenant}/users` | `cmd/sync-employees` | one-time employee backfill |
+| auth-api | `GET /api/v1/s2s/{tenant}/users` | `cmd/sync-employees`, `platform/auth/members.go` | employee backfill (`?kind=staff`) and non-staff review (all members) (`id`, `email`, `name`, `roles`, `outlet_id`, `account_type`, `kind`); membership checks for roles given in ERP |
 | auth-api | `POST /api/v1/s2s/roles/sync` | `cmd/seed` | idempotent push of the service role catalogue |
 | treasury-api | `GET /api/v1/s2s/{tenant}/taxes`, `.../taxes/{code}` | `platform/treasury` | sales tax codes (not used for payroll) |
 | treasury-api | `POST /api/v1/s2s/{tenant}/payouts/disburse` | `platform/treasury`, `modules/payroll` | disburse net pay; per-batch `Idempotency-Key`; body `{payouts:[{recipient_id, amount, currency, payment_method, reference_id, description}]}` |

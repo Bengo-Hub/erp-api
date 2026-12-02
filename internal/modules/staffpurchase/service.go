@@ -22,6 +22,9 @@ import (
 // ErrNotEntitled is returned when the tenant's plan does not include staff_fund_from_salary.
 var ErrNotEntitled = errors.New("staff_fund_from_salary feature not included in the tenant's plan")
 
+// ErrNotStaff is returned when the buyer cannot be an employee (a platform system account).
+var ErrNotStaff = errors.New("the buyer is not staff of this company")
+
 // FeatureCode is the premium entitlement that unlocks staff fund-from-salary credit.
 const FeatureCode = "staff_fund_from_salary"
 
@@ -78,10 +81,17 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 		return nil, ErrNotEntitled
 	}
 
-	// Resolve or create the employee from the shared auth user id.
-	emp, err := s.employees.UpsertFromAuthUser(ctx, tenantID, in.AuthUserID, in.EmployeeEmail, in.EmployeeName, nil, false)
+	// Resolve or create the employee from the shared auth user id. pos-api recovers this purchase
+	// from salary, so it vouches the buyer is staff; a system account is still never an employee.
+	emp, _, err := s.employees.ProjectAuthMember(ctx, employees.AuthMember{
+		TenantID: tenantID, AuthUserID: in.AuthUserID, Email: in.EmployeeEmail, FullName: in.EmployeeName,
+		VouchedStaff: true,
+	})
 	if err != nil {
 		return nil, err
+	}
+	if emp == nil {
+		return nil, ErrNotStaff
 	}
 
 	origin := staffpurchasededuction.Origin(in.Origin)

@@ -109,7 +109,52 @@ func (d *MemberDirectory) ActiveMember(ctx context.Context, tenantID, userID str
 }
 
 func (d *MemberDirectory) fetch(ctx context.Context, tenantID string) (map[string]bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+"/api/v1/s2s/"+url.PathEscape(tenantID)+"/users", nil)
+	users, err := d.Members(ctx, tenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(users))
+	for _, u := range users {
+		out[strings.ToLower(u.ID)] = true
+	}
+	return out, nil
+}
+
+// Member is one active member of a tenant as auth-api's S2S member list returns it.
+type Member struct {
+	ID       string   `json:"id"`
+	Email    string   `json:"email"`
+	Name     string   `json:"name"`
+	Roles    []string `json:"roles"`
+	OutletID *string  `json:"outlet_id,omitempty"`
+	// AccountType is "system" for a platform-management account, "person" (or empty from an
+	// older auth-api) for a person.
+	AccountType string `json:"account_type,omitempty"`
+	// Kind is staff, customer or system (auth-api's CUSTOMER_ROLES decide customer); empty from
+	// an auth-api that does not send it yet.
+	Kind string `json:"kind,omitempty"`
+}
+
+// WithTimeout sets the HTTP timeout of member list calls (the backfill commands read big lists).
+func (d *MemberDirectory) WithTimeout(t time.Duration) *MemberDirectory {
+	if d != nil && t > 0 {
+		d.http = &http.Client{Timeout: t}
+	}
+	return d
+}
+
+// MemberKindStaff asks auth-api for staff only (no customers, no system accounts).
+const MemberKindStaff = "staff"
+
+// Members reads a tenant's active members (tenant slug or id) from auth-api, uncached. kind
+// "staff" asks for staff only; "" lists every member. An auth-api that does not know the kind
+// filter answers every member, so callers still judge each member themselves.
+func (d *MemberDirectory) Members(ctx context.Context, tenantRef, kind string) ([]Member, error) {
+	u := d.base + "/api/v1/s2s/" + url.PathEscape(tenantRef) + "/users"
+	if kind != "" {
+		u += "?kind=" + url.QueryEscape(kind)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -123,18 +168,12 @@ func (d *MemberDirectory) fetch(ctx context.Context, tenantID string) (map[strin
 		return nil, fmt.Errorf("auth members: HTTP %d", resp.StatusCode)
 	}
 	// auth-api answers with a JSON array of members; null or any other shape is not an empty company.
-	var users *[]struct {
-		ID string `json:"id"`
-	}
+	var users *[]Member
 	if err := json.NewDecoder(resp.Body).Decode(&users); err != nil {
 		return nil, fmt.Errorf("auth members: %w", err)
 	}
 	if users == nil {
 		return nil, fmt.Errorf("auth members: no member list in the answer")
 	}
-	out := make(map[string]bool, len(*users))
-	for _, u := range *users {
-		out[strings.ToLower(u.ID)] = true
-	}
-	return out, nil
+	return *users, nil
 }
