@@ -212,6 +212,20 @@ func (_c *CompanySettingsCreate) SetNillableTimeFormat(v *string) *CompanySettin
 	return _c
 }
 
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (_c *CompanySettingsCreate) SetOfficerRemunerationPolicy(v string) *CompanySettingsCreate {
+	_c.mutation.SetOfficerRemunerationPolicy(v)
+	return _c
+}
+
+// SetNillableOfficerRemunerationPolicy sets the "officer_remuneration_policy" field if the given value is not nil.
+func (_c *CompanySettingsCreate) SetNillableOfficerRemunerationPolicy(v *string) *CompanySettingsCreate {
+	if v != nil {
+		_c.SetOfficerRemunerationPolicy(*v)
+	}
+	return _c
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (_c *CompanySettingsCreate) SetCreatedAt(v time.Time) *CompanySettingsCreate {
 	_c.mutation.SetCreatedAt(v)
@@ -309,6 +323,10 @@ func (_c *CompanySettingsCreate) defaults() {
 		v := companysettings.DefaultTimeFormat
 		_c.mutation.SetTimeFormat(v)
 	}
+	if _, ok := _c.mutation.OfficerRemunerationPolicy(); !ok {
+		v := companysettings.DefaultOfficerRemunerationPolicy
+		_c.mutation.SetOfficerRemunerationPolicy(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := companysettings.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -342,6 +360,9 @@ func (_c *CompanySettingsCreate) check() error {
 	}
 	if _, ok := _c.mutation.TimeFormat(); !ok {
 		return &ValidationError{Name: "time_format", err: errors.New(`ent: missing required field "CompanySettings.time_format"`)}
+	}
+	if _, ok := _c.mutation.OfficerRemunerationPolicy(); !ok {
+		return &ValidationError{Name: "officer_remuneration_policy", err: errors.New(`ent: missing required field "CompanySettings.officer_remuneration_policy"`)}
 	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "CompanySettings.created_at"`)}
@@ -440,6 +461,10 @@ func (_c *CompanySettingsCreate) createSpec() (*CompanySettings, *sqlgraph.Creat
 	if value, ok := _c.mutation.TimeFormat(); ok {
 		_spec.SetField(companysettings.FieldTimeFormat, field.TypeString, value)
 		_node.TimeFormat = value
+	}
+	if value, ok := _c.mutation.OfficerRemunerationPolicy(); ok {
+		_spec.SetField(companysettings.FieldOfficerRemunerationPolicy, field.TypeString, value)
+		_node.OfficerRemunerationPolicy = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(companysettings.FieldCreatedAt, field.TypeTime, value)
@@ -720,6 +745,18 @@ func (u *CompanySettingsUpsert) SetTimeFormat(v string) *CompanySettingsUpsert {
 // UpdateTimeFormat sets the "time_format" field to the value that was provided on create.
 func (u *CompanySettingsUpsert) UpdateTimeFormat() *CompanySettingsUpsert {
 	u.SetExcluded(companysettings.FieldTimeFormat)
+	return u
+}
+
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (u *CompanySettingsUpsert) SetOfficerRemunerationPolicy(v string) *CompanySettingsUpsert {
+	u.Set(companysettings.FieldOfficerRemunerationPolicy, v)
+	return u
+}
+
+// UpdateOfficerRemunerationPolicy sets the "officer_remuneration_policy" field to the value that was provided on create.
+func (u *CompanySettingsUpsert) UpdateOfficerRemunerationPolicy() *CompanySettingsUpsert {
+	u.SetExcluded(companysettings.FieldOfficerRemunerationPolicy)
 	return u
 }
 
@@ -1042,6 +1079,20 @@ func (u *CompanySettingsUpsertOne) SetTimeFormat(v string) *CompanySettingsUpser
 func (u *CompanySettingsUpsertOne) UpdateTimeFormat() *CompanySettingsUpsertOne {
 	return u.Update(func(s *CompanySettingsUpsert) {
 		s.UpdateTimeFormat()
+	})
+}
+
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (u *CompanySettingsUpsertOne) SetOfficerRemunerationPolicy(v string) *CompanySettingsUpsertOne {
+	return u.Update(func(s *CompanySettingsUpsert) {
+		s.SetOfficerRemunerationPolicy(v)
+	})
+}
+
+// UpdateOfficerRemunerationPolicy sets the "officer_remuneration_policy" field to the value that was provided on create.
+func (u *CompanySettingsUpsertOne) UpdateOfficerRemunerationPolicy() *CompanySettingsUpsertOne {
+	return u.Update(func(s *CompanySettingsUpsert) {
+		s.UpdateOfficerRemunerationPolicy()
 	})
 }
 
@@ -1533,6 +1584,20 @@ func (u *CompanySettingsUpsertBulk) SetTimeFormat(v string) *CompanySettingsUpse
 func (u *CompanySettingsUpsertBulk) UpdateTimeFormat() *CompanySettingsUpsertBulk {
 	return u.Update(func(s *CompanySettingsUpsert) {
 		s.UpdateTimeFormat()
+	})
+}
+
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (u *CompanySettingsUpsertBulk) SetOfficerRemunerationPolicy(v string) *CompanySettingsUpsertBulk {
+	return u.Update(func(s *CompanySettingsUpsert) {
+		s.SetOfficerRemunerationPolicy(v)
+	})
+}
+
+// UpdateOfficerRemunerationPolicy sets the "officer_remuneration_policy" field to the value that was provided on create.
+func (u *CompanySettingsUpsertBulk) UpdateOfficerRemunerationPolicy() *CompanySettingsUpsertBulk {
+	return u.Update(func(s *CompanySettingsUpsert) {
+		s.UpdateOfficerRemunerationPolicy()
 	})
 }
 

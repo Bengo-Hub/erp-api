@@ -41,6 +41,10 @@ func (CompanySettings) Fields() []ent.Field {
 		field.String("date_format").Default("DD/MM/YYYY").Comment("Moment-style date token, e.g. DD/MM/YYYY"),
 		field.String("time_format").Default("HH:mm").Comment("Moment-style time token, e.g. HH:mm / hh:mm A"),
 
+		// How directors and shareholders are paid; drives the remuneration clause of the default
+		// officer contract terms (employees.BuildDefaultTermsHTML). Platform default is flexible.
+		field.String("officer_remuneration_policy").Default("flexible").Comment("flexible | dividends_and_bonus"),
+
 		field.Time("created_at").Default(time.Now).Immutable(),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now),
 	}

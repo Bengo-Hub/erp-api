@@ -280,6 +280,20 @@ func (_u *CompanySettingsUpdate) SetNillableTimeFormat(v *string) *CompanySettin
 	return _u
 }
 
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (_u *CompanySettingsUpdate) SetOfficerRemunerationPolicy(v string) *CompanySettingsUpdate {
+	_u.mutation.SetOfficerRemunerationPolicy(v)
+	return _u
+}
+
+// SetNillableOfficerRemunerationPolicy sets the "officer_remuneration_policy" field if the given value is not nil.
+func (_u *CompanySettingsUpdate) SetNillableOfficerRemunerationPolicy(v *string) *CompanySettingsUpdate {
+	if v != nil {
+		_u.SetOfficerRemunerationPolicy(*v)
+	}
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *CompanySettingsUpdate) SetUpdatedAt(v time.Time) *CompanySettingsUpdate {
 	_u.mutation.SetUpdatedAt(v)
@@ -404,6 +418,9 @@ func (_u *CompanySettingsUpdate) sqlSave(ctx context.Context) (_node int, err er
 	}
 	if value, ok := _u.mutation.TimeFormat(); ok {
 		_spec.SetField(companysettings.FieldTimeFormat, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.OfficerRemunerationPolicy(); ok {
+		_spec.SetField(companysettings.FieldOfficerRemunerationPolicy, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(companysettings.FieldUpdatedAt, field.TypeTime, value)
@@ -679,6 +696,20 @@ func (_u *CompanySettingsUpdateOne) SetNillableTimeFormat(v *string) *CompanySet
 	return _u
 }
 
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (_u *CompanySettingsUpdateOne) SetOfficerRemunerationPolicy(v string) *CompanySettingsUpdateOne {
+	_u.mutation.SetOfficerRemunerationPolicy(v)
+	return _u
+}
+
+// SetNillableOfficerRemunerationPolicy sets the "officer_remuneration_policy" field if the given value is not nil.
+func (_u *CompanySettingsUpdateOne) SetNillableOfficerRemunerationPolicy(v *string) *CompanySettingsUpdateOne {
+	if v != nil {
+		_u.SetOfficerRemunerationPolicy(*v)
+	}
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *CompanySettingsUpdateOne) SetUpdatedAt(v time.Time) *CompanySettingsUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
@@ -833,6 +864,9 @@ func (_u *CompanySettingsUpdateOne) sqlSave(ctx context.Context) (_node *Company
 	}
 	if value, ok := _u.mutation.TimeFormat(); ok {
 		_spec.SetField(companysettings.FieldTimeFormat, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.OfficerRemunerationPolicy(); ok {
+		_spec.SetField(companysettings.FieldOfficerRemunerationPolicy, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(companysettings.FieldUpdatedAt, field.TypeTime, value)

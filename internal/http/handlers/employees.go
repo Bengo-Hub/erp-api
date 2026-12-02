@@ -1136,6 +1136,8 @@ func (h *EmployeesHandler) contractTermsInput(scope RequestScope, emp *ent.Emplo
 		IsDirector:     emp.IsDirector,
 		IsShareholder:  emp.IsShareholder,
 		EmploymentType: empType,
+		// Tenant setting (CompanySettings); platform default "flexible" when unset.
+		RemunerationPolicy: h.svc.OfficerRemunerationPolicy(scope.Ctx, scope.TenantID),
 	}
 	if h.branding != nil {
 		if slug := h.svc.TenantSlug(scope.Ctx, scope.TenantID); slug != "" {

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/companysettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/contract"
 )
 
@@ -88,6 +89,120 @@ type ContractTermsInput struct {
 
 	// EmploymentType — one of the Employment* constants.
 	EmploymentType string
+
+	// RemunerationPolicy is the tenant's officer remuneration policy (CompanySettings):
+	// RemunerationFlexible (default) or RemunerationDividendsAndBonus. It only affects the
+	// director, shareholder and director_shareholder remuneration clause.
+	RemunerationPolicy string
+}
+
+// Officer remuneration policies (mirror business.OfficerRemuneration*).
+const (
+	RemunerationFlexible          = "flexible"
+	RemunerationDividendsAndBonus = "dividends_and_bonus"
+)
+
+// isGovernanceType reports whether the type is an office-holder or owner (director and/or
+// shareholder), which gets the governance, conflicts and dispute-resolution clauses.
+func isGovernanceType(t string) bool {
+	return t == EmploymentDirector || t == EmploymentShareholder || t == EmploymentDirectorShareholder
+}
+
+// officerRole is a generic senior-officer mandate matched from the job title.
+type officerRole struct {
+	intro     string
+	duties    []string
+	reportsTo string
+}
+
+// matchOfficerRole returns the generic mandate for a recognised senior-officer title (CEO, COO,
+// CTO, CFO, Chairperson), matched case-insensitively. ok is false for any other title.
+func matchOfficerRole(jobTitle string) (officerRole, bool) {
+	// Normalise to space-separated lowercase words, so short abbreviations match whole words
+	// only ("cto" must not match inside "director").
+	words := strings.FieldsFunc(strings.ToLower(jobTitle), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z')
+	})
+	t := " " + strings.Join(words, " ") + " "
+	has := func(terms ...string) bool {
+		for _, w := range terms {
+			if strings.Contains(t, " "+w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("chairperson ", "chairman ", "chairwoman ", "chair "):
+		return officerRole{
+			intro: "As Chairperson, the appointee leads the Board and safeguards the quality of its decisions.",
+			duties: []string{
+				"Convene and chair meetings of the Board and of the shareholders, and set their agendas",
+				"Ensure that Board decisions are properly made, minuted and recorded in the resolutions register",
+				"Ensure directors receive accurate, timely and clear information before each meeting",
+				"Lead the periodic review of the performance of the Board and of each senior officer",
+				"Facilitate the resolution of disagreements between directors or shareholders in good faith",
+				"Ensure the Company meets its statutory filing and governance obligations",
+			},
+			reportsTo: "the shareholders in general meeting",
+		}, true
+	case has("chief executive ", "ceo ", "managing director "):
+		return officerRole{
+			intro: "As the most senior executive officer, the appointee is responsible for the overall leadership and performance of the Company.",
+			duties: []string{
+				"Develop and, once approved by the Board, implement the Company's strategy, annual plan and budget",
+				"Lead business development, sales, key client relationships, partnerships and tenders",
+				"Negotiate and sign contracts on behalf of the Company within the authority delegated by the Board",
+				"Act as the Company's principal representative to regulators, tax authorities, investors and the public",
+				"Coordinate the work of the other senior officers and hold them accountable for agreed targets",
+				"Report to the Board at least monthly on performance, finances, pipeline and material risks",
+				"Ensure the Company complies with applicable laws, regulations and its own policies",
+			},
+			reportsTo: "the Board of Directors",
+		}, true
+	case has("chief operating ", "chief operations ", "coo ", "operations director "):
+		return officerRole{
+			intro: "As the senior officer responsible for operations, the appointee runs the day-to-day business of the Company.",
+			duties: []string{
+				"Manage daily operations, premises, service delivery and operational performance",
+				"Supervise operational staff, allocate work, and run regular operational meetings",
+				"Recruit, onboard and manage staff within the headcount and budget approved by the Board",
+				"Track sales activity, collections and client service levels, and report them weekly",
+				"Implement operational policies, procedures and controls, and propose improvements",
+				"Manage operational expenditure within approved limits and keep proper records",
+				"Report to the Chief Executive Officer and the Board on operational performance and risks",
+			},
+			reportsTo: "the Chief Executive Officer and the Board of Directors",
+		}, true
+	case has("chief technology ", "chief technical ", "cto ", "technical director "):
+		return officerRole{
+			intro: "As the senior officer responsible for technology, the appointee leads the Company's technology strategy and delivery.",
+			duties: []string{
+				"Set the technology strategy, architecture and standards in line with the business strategy",
+				"Oversee infrastructure, hosting, information security, backups and business continuity",
+				"Ensure technology compliance, including data protection and any tax or regulatory system integration",
+				"Provide technical scoping, estimates and quality assurance for client projects and products",
+				"Evaluate, select and manage technology vendors, tools and licences",
+				"Lead and mentor technical staff, and set quality and delivery standards",
+				"Report to the Chief Executive Officer and the Board on technology performance, risks and investment needs",
+			},
+			reportsTo: "the Chief Executive Officer and the Board of Directors",
+		}, true
+	case has("chief financ", "cfo ", "finance director "):
+		return officerRole{
+			intro: "As the senior officer responsible for finance, the appointee safeguards the Company's financial health and records.",
+			duties: []string{
+				"Prepare the annual budget and monthly management accounts for the Board",
+				"Maintain proper books of account and financial records as required by law",
+				"Manage cash flow, banking, collections and payments within approved limits",
+				"Ensure timely tax compliance, filings and statutory deductions",
+				"Operate internal financial controls, including approval limits and dual authorisation",
+				"Coordinate the external audit where one is required",
+			},
+			reportsTo: "the Chief Executive Officer and the Board of Directors",
+		}, true
+	}
+	return officerRole{}, false
 }
 
 func (in ContractTermsInput) companyName() string  { return firstNonBlank(in.CompanyName, "The Company") }
@@ -120,45 +235,77 @@ func BuildDefaultTermsHTML(in ContractTermsInput) string {
 	name := esc(in.employeeName())
 	role := esc(in.roleTitle())
 
+	party := appointee(in.EmploymentType)
+	governance := isGovernanceType(in.EmploymentType)
+
 	var b strings.Builder
 	p := func(s string) { b.WriteString("<p>" + s + "</p>") }
-	h := func(s string) { b.WriteString("<h3>" + s + "</h3>") }
+	// Headings are numbered by a counter so optional clauses never leave gaps in the numbering.
+	n := 0
+	h := func(s string) {
+		n++
+		b.WriteString(fmt.Sprintf("<h3>%d. %s</h3>", n, s))
+	}
 
 	p(fmt.Sprintf("These Terms of Engagement are entered into between <b>%s</b> (\"the Company\") and <b>%s</b> (\"the %s\"), and set out the terms on which the %s is engaged.",
-		company, name, appointee(in.EmploymentType), strings.ToLower(appointee(in.EmploymentType))))
+		company, name, party, strings.ToLower(party)))
 
-	h("1. Position and Duties")
+	h("Position and Duties")
 	p(fmt.Sprintf("The %s is engaged in the position of <b>%s</b>. The %s shall discharge the duties, responsibilities and functions reasonably associated with the position and such other lawful duties as may be assigned from time to time, and shall act in good faith and in the best interests of the Company.",
-		appointee(in.EmploymentType), role, appointee(in.EmploymentType)))
+		party, role, party))
+	if r, ok := matchOfficerRole(in.JobTitle); ok {
+		p(r.intro + " In particular, the " + party + " shall:")
+		b.WriteString("<ul>")
+		for _, d := range r.duties {
+			b.WriteString("<li>" + d + ";</li>")
+		}
+		b.WriteString("</ul>")
+		p(fmt.Sprintf("The %s reports to %s.", party, r.reportsTo))
+	}
 
-	h("2. Commencement")
+	h("Commencement")
 	p("This engagement commences on the date of signature of these terms (or such other date as the parties agree in writing) and, unless stated otherwise below, continues until terminated in accordance with these terms.")
 
-	h("3. Place of Engagement")
-	p(fmt.Sprintf("The principal place of engagement is the Company's registered/place of business%s. The %s may be required to work at or travel to such other places as the business reasonably requires.",
-		addressClause(in.CompanyAddress), appointee(in.EmploymentType)))
+	h("Place of Engagement")
+	p(fmt.Sprintf("The principal place of engagement is the Company's registered office or place of business%s. The %s may be required to work at or travel to such other places as the business reasonably requires.",
+		addressClause(in.CompanyAddress), party))
 
 	// Remuneration + termination/exit vary by type.
-	h("4. Remuneration")
+	h("Remuneration")
 	b.WriteString(remunerationClause(in))
 
-	h("5. Confidentiality")
+	if governance {
+		h("Governance and Delegated Authority")
+		p(fmt.Sprintf("The %s shall act only within the authority delegated by the Board of Directors, the Company's articles of association, any shareholders' agreement in force and the decision matrix approved by the Board from time to time. Any matter outside that authority shall be referred to the Board or, where required, to the shareholders.", party))
+		p(fmt.Sprintf("The performance of the %s against agreed objectives and targets shall be reviewed by the Board at least once every quarter, and the outcome shall be minuted.", party))
+
+		h("Conflicts of Interest and Outside Engagements")
+		p(fmt.Sprintf("The %s shall declare in writing to the Board any direct or indirect interest in a proposed transaction or arrangement with the Company, and any outside employment, directorship or business interest, both at signature and whenever it arises. The %s shall not take part in any decision in which they have a conflict of interest, and where the %s is a director, shall observe the general duties of directors under the <b>Companies Act, 2015</b>.", party, party, party))
+	}
+
+	h("Confidentiality")
 	p(fmt.Sprintf("The %s shall keep confidential all trade secrets, financial information, customer and supplier data, and other proprietary or confidential information of the Company, both during the engagement and after it ends, and shall not use or disclose such information except as required to perform the role or as required by law.",
-		appointee(in.EmploymentType)))
+		party))
 
-	h("6. Intellectual Property")
+	h("Intellectual Property")
 	p(fmt.Sprintf("All intellectual property, works, inventions and materials created by the %s in the course of the engagement, or using the Company's resources, are the sole property of the Company. The %s hereby assigns to the Company all such rights and shall execute any documents reasonably required to give effect to this assignment.",
-		appointee(in.EmploymentType), appointee(in.EmploymentType)))
+		party, party))
 
-	h("7. Data Protection")
+	h("Data Protection")
 	p(fmt.Sprintf("The Company processes personal data of the %s in accordance with the <b>Data Protection Act, 2019</b>, solely for legitimate engagement, payroll, statutory and administrative purposes, and applies appropriate safeguards. The %s consents to such processing for those purposes.",
-		appointee(in.EmploymentType), appointee(in.EmploymentType)))
+		party, party))
 
-	h("8. Termination / Exit")
+	h("Termination and Exit")
 	b.WriteString(terminationClause(in))
 
-	h("9. Governing Law")
-	p("These terms are governed by and construed in accordance with the laws of the <b>Republic of Kenya</b>, and the parties submit to the jurisdiction of the Kenyan courts.")
+	if governance {
+		h("Dispute Resolution and Governing Law")
+		p("Any dispute arising out of or in connection with these terms shall be resolved as follows: (a) the party raising the dispute shall give the other written notice describing it; (b) the parties shall negotiate in good faith for fourteen (14) days from that notice; (c) failing settlement, the dispute shall be referred to mediation, which shall begin within thirty (30) days; and (d) if mediation does not resolve the dispute, it shall be finally settled by binding arbitration before a sole arbitrator under the <b>Arbitration Act, 1995</b>, administered under the rules of the <b>Nairobi Centre for International Arbitration</b>. Nothing in this clause prevents either party from seeking urgent interim relief from the courts of Kenya.")
+		p("These terms are governed by and construed in accordance with the laws of the <b>Republic of Kenya</b>.")
+	} else {
+		h("Governing Law")
+		p("These terms are governed by and construed in accordance with the laws of the <b>Republic of Kenya</b>, and the parties submit to the jurisdiction of the Kenyan courts.")
+	}
 
 	p("<b>IN WITNESS WHEREOF</b> the parties have executed these terms on the dates set out below.")
 
@@ -183,6 +330,9 @@ func appointee(t string) string {
 
 // remunerationClause returns the type-specific remuneration paragraph(s).
 func remunerationClause(in ContractTermsInput) string {
+	if in.RemunerationPolicy == RemunerationDividendsAndBonus && isGovernanceType(in.EmploymentType) {
+		return dividendsAndBonusClause(appointee(in.EmploymentType))
+	}
 	switch in.EmploymentType {
 	case EmploymentDirector:
 		return "<p>Remuneration for the Director is flexible and may comprise any combination of the following, as determined by the Board and/or the shareholders in accordance with the <b>Companies Act, 2015</b>:</p>" +
@@ -211,6 +361,17 @@ func remunerationClause(in ContractTermsInput) string {
 	default: // permanent
 		return "<p>The Employee shall be paid a monthly salary, payable monthly in arrears by the last day of each month, subject to lawful statutory deductions (PAYE, SHIF, NSSF and any others required by law). The salary shall be reviewed from time to time at the Company's discretion.</p>"
 	}
+}
+
+// dividendsAndBonusClause is the remuneration clause for tenants whose officers are paid only by
+// year-end dividends plus discretionary bonuses (CompanySettings policy "dividends_and_bonus").
+func dividendsAndBonusClause(party string) string {
+	return "<p>No salary, wage or directors' fee is payable to the " + party + " unless the Board resolves otherwise by a documented resolution. The " + party + "'s remuneration is limited to the following:</p>" +
+		"<ul>" +
+		"<li><b>Dividends:</b> declared at the end of each financial year, only out of distributable profits remaining after all operating expenses, liabilities, taxes (including <b>Corporate Income Tax</b>) and any reserves approved by the Board have been accounted for, and paid in proportion to shareholding in accordance with the <b>Companies Act, 2015</b> and the Company's articles of association;</li>" +
+		"<li><b>Performance bonus:</b> the Board may, at its sole discretion and by resolution, award a performance bonus where the Company's finances allow.</li>" +
+		"</ul>" +
+		"<p>A bonus awarded in one financial year creates no entitlement to a bonus in any other year. Any reimbursement of expenses properly incurred on the Company's business is subject to the Company's expenditure policy and is not remuneration.</p>"
 }
 
 // terminationClause returns the type-specific termination/exit paragraph(s).
@@ -244,6 +405,17 @@ func addressClause(addr string) string {
 // contracts. Blank on lookup failure.
 func (s *Service) TenantSlug(ctx context.Context, tenantID uuid.UUID) string {
 	return s.tenantSlug(ctx, tenantID)
+}
+
+// OfficerRemunerationPolicy returns the tenant's officer remuneration policy from its company
+// settings, falling back to the platform default (flexible) when unset or unreadable. Tenants
+// inherit the default and only diverge once they save their own setting.
+func (s *Service) OfficerRemunerationPolicy(ctx context.Context, tenantID uuid.UUID) string {
+	cs, err := s.orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).Only(ctx)
+	if err != nil || cs == nil || cs.OfficerRemunerationPolicy != RemunerationDividendsAndBonus {
+		return RemunerationFlexible
+	}
+	return RemunerationDividendsAndBonus
 }
 
 // ---- Contract terms persistence (tenant-scoped, reuses the Contract ent repo) ----

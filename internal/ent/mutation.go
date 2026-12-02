@@ -27939,6 +27939,7 @@ type CompanySettingsMutation struct {
 	timezone                      *string
 	date_format                   *string
 	time_format                   *string
+	officer_remuneration_policy   *string
 	created_at                    *time.Time
 	updated_at                    *time.Time
 	clearedFields                 map[string]struct{}
@@ -28679,6 +28680,42 @@ func (m *CompanySettingsMutation) ResetTimeFormat() {
 	m.time_format = nil
 }
 
+// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
+func (m *CompanySettingsMutation) SetOfficerRemunerationPolicy(s string) {
+	m.officer_remuneration_policy = &s
+}
+
+// OfficerRemunerationPolicy returns the value of the "officer_remuneration_policy" field in the mutation.
+func (m *CompanySettingsMutation) OfficerRemunerationPolicy() (r string, exists bool) {
+	v := m.officer_remuneration_policy
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOfficerRemunerationPolicy returns the old "officer_remuneration_policy" field's value of the CompanySettings entity.
+// If the CompanySettings object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CompanySettingsMutation) OldOfficerRemunerationPolicy(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOfficerRemunerationPolicy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOfficerRemunerationPolicy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOfficerRemunerationPolicy: %w", err)
+	}
+	return oldValue.OfficerRemunerationPolicy, nil
+}
+
+// ResetOfficerRemunerationPolicy resets all changes to the "officer_remuneration_policy" field.
+func (m *CompanySettingsMutation) ResetOfficerRemunerationPolicy() {
+	m.officer_remuneration_policy = nil
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (m *CompanySettingsMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -28785,7 +28822,7 @@ func (m *CompanySettingsMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CompanySettingsMutation) Fields() []string {
-	fields := make([]string, 0, 16)
+	fields := make([]string, 0, 17)
 	if m.tenant_id != nil {
 		fields = append(fields, companysettings.FieldTenantID)
 	}
@@ -28827,6 +28864,9 @@ func (m *CompanySettingsMutation) Fields() []string {
 	}
 	if m.time_format != nil {
 		fields = append(fields, companysettings.FieldTimeFormat)
+	}
+	if m.officer_remuneration_policy != nil {
+		fields = append(fields, companysettings.FieldOfficerRemunerationPolicy)
 	}
 	if m.created_at != nil {
 		fields = append(fields, companysettings.FieldCreatedAt)
@@ -28870,6 +28910,8 @@ func (m *CompanySettingsMutation) Field(name string) (ent.Value, bool) {
 		return m.DateFormat()
 	case companysettings.FieldTimeFormat:
 		return m.TimeFormat()
+	case companysettings.FieldOfficerRemunerationPolicy:
+		return m.OfficerRemunerationPolicy()
 	case companysettings.FieldCreatedAt:
 		return m.CreatedAt()
 	case companysettings.FieldUpdatedAt:
@@ -28911,6 +28953,8 @@ func (m *CompanySettingsMutation) OldField(ctx context.Context, name string) (en
 		return m.OldDateFormat(ctx)
 	case companysettings.FieldTimeFormat:
 		return m.OldTimeFormat(ctx)
+	case companysettings.FieldOfficerRemunerationPolicy:
+		return m.OldOfficerRemunerationPolicy(ctx)
 	case companysettings.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	case companysettings.FieldUpdatedAt:
@@ -29021,6 +29065,13 @@ func (m *CompanySettingsMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTimeFormat(v)
+		return nil
+	case companysettings.FieldOfficerRemunerationPolicy:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOfficerRemunerationPolicy(v)
 		return nil
 	case companysettings.FieldCreatedAt:
 		v, ok := value.(time.Time)
@@ -29192,6 +29243,9 @@ func (m *CompanySettingsMutation) ResetField(name string) error {
 		return nil
 	case companysettings.FieldTimeFormat:
 		m.ResetTimeFormat()
+		return nil
+	case companysettings.FieldOfficerRemunerationPolicy:
+		m.ResetOfficerRemunerationPolicy()
 		return nil
 	case companysettings.FieldCreatedAt:
 		m.ResetCreatedAt()

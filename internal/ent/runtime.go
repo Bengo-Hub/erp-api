@@ -801,12 +801,16 @@ func init() {
 	companysettingsDescTimeFormat := companysettingsFields[14].Descriptor()
 	// companysettings.DefaultTimeFormat holds the default value on creation for the time_format field.
 	companysettings.DefaultTimeFormat = companysettingsDescTimeFormat.Default.(string)
+	// companysettingsDescOfficerRemunerationPolicy is the schema descriptor for officer_remuneration_policy field.
+	companysettingsDescOfficerRemunerationPolicy := companysettingsFields[15].Descriptor()
+	// companysettings.DefaultOfficerRemunerationPolicy holds the default value on creation for the officer_remuneration_policy field.
+	companysettings.DefaultOfficerRemunerationPolicy = companysettingsDescOfficerRemunerationPolicy.Default.(string)
 	// companysettingsDescCreatedAt is the schema descriptor for created_at field.
-	companysettingsDescCreatedAt := companysettingsFields[15].Descriptor()
+	companysettingsDescCreatedAt := companysettingsFields[16].Descriptor()
 	// companysettings.DefaultCreatedAt holds the default value on creation for the created_at field.
 	companysettings.DefaultCreatedAt = companysettingsDescCreatedAt.Default.(func() time.Time)
 	// companysettingsDescUpdatedAt is the schema descriptor for updated_at field.
-	companysettingsDescUpdatedAt := companysettingsFields[16].Descriptor()
+	companysettingsDescUpdatedAt := companysettingsFields[17].Descriptor()
 	// companysettings.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	companysettings.DefaultUpdatedAt = companysettingsDescUpdatedAt.Default.(func() time.Time)
 	// companysettings.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
