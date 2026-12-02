@@ -18,6 +18,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
+	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
@@ -39,6 +40,14 @@ type EmployeesHandler struct {
 	branding *platformauth.BrandingClient
 	// attendance serves the employee device PIN (employees_device_pin.go).
 	attendance *attendance.Service
+	// templates resolves contract templates and the officer pay policy (inherited settings).
+	templates *doctemplates.Service
+}
+
+// WithTemplates wires the inherited contract templates and officer pay policy.
+func (h *EmployeesHandler) WithTemplates(t *doctemplates.Service) *EmployeesHandler {
+	h.templates = t
+	return h
 }
 
 func NewEmployeesHandler(log *zap.Logger, svc *employees.Service) *EmployeesHandler {
@@ -85,7 +94,8 @@ func (h *EmployeesHandler) RegisterRoutes(r chi.Router) {
 		// Employment-contract terms (editable, tenant-scoped) + branded PDF.
 		er.Get("/{id}/contract/terms", h.GetContractTerms)
 		er.Put("/{id}/contract/terms", h.PutContractTerms)
-		er.Get("/{id}/contract/pdf", h.ContractPDF)
+		er.Get("/{id}/contract/pdf", h.ContractPDF)      // ?format=docx for Word
+		er.Get("/{id}/contract/download", h.ContractPDF) // ?format=pdf|docx
 		er.Post("/{id}/contract/generate", h.GenerateContract)
 	})
 	// Bank accounts + next-of-kin are managed at top-level /hrm paths (erp-ui passes
@@ -1128,29 +1138,9 @@ func (h *EmployeesHandler) DownloadDocument(w http.ResponseWriter, r *http.Reque
 
 // ---- Employment contract terms ----
 
-// contractTermsInput resolves branding + employee into a ContractTermsInput for the given type.
-func (h *EmployeesHandler) contractTermsInput(scope RequestScope, emp *ent.Employee, empType, jobTitle string) employees.ContractTermsInput {
-	in := employees.ContractTermsInput{
-		EmployeeName:   employeeFullName(emp),
-		JobTitle:       jobTitle,
-		IsDirector:     emp.IsDirector,
-		IsShareholder:  emp.IsShareholder,
-		EmploymentType: empType,
-		// Tenant setting (CompanySettings); platform default "flexible" when unset.
-		RemunerationPolicy: h.svc.OfficerRemunerationPolicy(scope.Ctx, scope.TenantID),
-	}
-	if h.branding != nil {
-		if slug := h.svc.TenantSlug(scope.Ctx, scope.TenantID); slug != "" {
-			if b, err := h.branding.GetBySlug(scope.Ctx, slug); err == nil && b != nil {
-				in.CompanyName = b.Name
-				in.CompanyAddress = b.Address
-				in.CompanyKraPin = b.KraPin
-				in.PrimaryColor = b.PrimaryColor
-				in.LogoURL = b.LogoURL
-			}
-		}
-	}
-	return in
+// renderer renders contracts with the company's templates, pay policy and letterhead.
+func (h *EmployeesHandler) renderer() docRenderer {
+	return docRenderer{emp: h.svc, tpl: h.templates, branding: h.branding}
 }
 
 func employeeFullName(emp *ent.Employee) string {
@@ -1158,20 +1148,8 @@ func employeeFullName(emp *ent.Employee) string {
 	return name
 }
 
-// resolvedTermsHTML returns the stored terms_html for the employee's contract, or the auto-
-// generated default for the requested type when none is stored.
-func (h *EmployeesHandler) resolvedTermsHTML(scope RequestScope, emp *ent.Employee, empType, jobTitle string) (string, error) {
-	stored, err := h.svc.StoredContractTerms(scope.Ctx, scope.TenantID, emp.ID)
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(stored) != "" {
-		return stored, nil
-	}
-	return employees.BuildDefaultTermsHTML(h.contractTermsInput(scope, emp, empType, jobTitle)), nil
-}
-
-// GetContractTerms returns the stored contract terms_html if set, else the auto-generated default.
+// GetContractTerms returns the employee's contract terms: the stored terms_html if set, else the
+// company, platform or built-in template of the type rendered for this employee.
 func (h *EmployeesHandler) GetContractTerms(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permEmployeeView) {
@@ -1191,13 +1169,12 @@ func (h *EmployeesHandler) GetContractTerms(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch employee")
 		return
 	}
-	empType := employees.NormalizeEmploymentType(r.URL.Query().Get("type"), emp.IsDirector, emp.IsShareholder)
-	termsHTML, err := h.resolvedTermsHTML(scope, emp, empType, r.URL.Query().Get("role"))
+	termsHTML, in, source, err := h.renderer().contract(r.Context(), scope.TenantID, emp, r.URL.Query().Get("type"), r.URL.Query().Get("role"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to resolve terms")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"terms_html": termsHTML, "employment_type": empType})
+	writeJSON(w, http.StatusOK, map[string]any{"terms_html": termsHTML, "employment_type": in.EmploymentType, "source": source})
 }
 
 type contractTermsBody struct {
@@ -1232,7 +1209,8 @@ func (h *EmployeesHandler) PutContractTerms(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "employee_id": c.EmployeeID, "terms_html": c.TermsHTML})
 }
 
-// ContractPDF renders the (stored or default) terms into a branded PDF and streams it.
+// ContractPDF renders the (stored or default) terms into a branded PDF and streams it; with
+// ?format=docx it streams a Word document instead.
 func (h *EmployeesHandler) ContractPDF(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permEmployeeView) {
@@ -1243,35 +1221,44 @@ func (h *EmployeesHandler) ContractPDF(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
 		return
 	}
-	body, filename, err := h.contractPDFBytes(scope, id, r.URL.Query().Get("type"), r.URL.Query().Get("role"))
+	format := doctemplates.FormatPDF
+	if r.URL.Query().Get("format") == doctemplates.FormatDOCX {
+		format = doctemplates.FormatDOCX
+	}
+	body, mime, filename, err := h.contractFile(scope, id, r.URL.Query().Get("type"), r.URL.Query().Get("role"), format)
 	if ent.IsNotFound(err) {
 		writeError(w, http.StatusNotFound, "not_found", "employee not found")
 		return
 	}
 	if err != nil {
-		h.log.Error("contract pdf", zap.Error(err))
+		h.log.Error("contract export", zap.String("format", format), zap.Error(err))
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to generate contract")
 		return
 	}
-	streamDownload(w, body, "application/pdf", filename)
+	streamDownload(w, body, mime, filename)
 }
 
 // contractPDFBytes resolves the employee + terms and renders the branded contract PDF bytes.
 func (h *EmployeesHandler) contractPDFBytes(scope RequestScope, id uuid.UUID, typeParam, jobTitle string) ([]byte, string, error) {
+	body, _, filename, err := h.contractFile(scope, id, typeParam, jobTitle, doctemplates.FormatPDF)
+	return body, filename, err
+}
+
+// contractFile renders the employee's contract as a PDF or Word file.
+func (h *EmployeesHandler) contractFile(scope RequestScope, id uuid.UUID, typeParam, jobTitle, format string) ([]byte, string, string, error) {
 	emp, err := h.svc.Get(scope.Ctx, scope.TenantID, id)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	empType := employees.NormalizeEmploymentType(typeParam, emp.IsDirector, emp.IsShareholder)
-	termsHTML, err := h.resolvedTermsHTML(scope, emp, empType, jobTitle)
+	termsHTML, in, _, err := h.renderer().contract(scope.Ctx, scope.TenantID, emp, typeParam, jobTitle)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	body, err := employees.RenderContractPDF(h.contractTermsInput(scope, emp, empType, jobTitle), termsHTML)
+	body, mime, err := exportDocument(format, in, termsHTML)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	return body, "employment-contract-" + emp.ID.String()[:8] + ".pdf", nil
+	return body, mime, "employment-contract-" + emp.ID.String()[:8] + "." + format, nil
 }
 
 // GenerateContract renders the branded PDF and stores it as an EmployeeDocument.

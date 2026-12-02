@@ -82,6 +82,8 @@ type Tx struct {
 	DeviceCommand *DeviceCommandClient
 	// DocumentSequence is the client for interacting with the DocumentSequence builders.
 	DocumentSequence *DocumentSequenceClient
+	// DocumentShare is the client for interacting with the DocumentShare builders.
+	DocumentShare *DocumentShareClient
 	// ESSSettings is the client for interacting with the ESSSettings builders.
 	ESSSettings *ESSSettingsClient
 	// Employee is the client for interacting with the Employee builders.
@@ -407,6 +409,7 @@ func (tx *Tx) init() {
 	tx.Department = NewDepartmentClient(tx.config)
 	tx.DeviceCommand = NewDeviceCommandClient(tx.config)
 	tx.DocumentSequence = NewDocumentSequenceClient(tx.config)
+	tx.DocumentShare = NewDocumentShareClient(tx.config)
 	tx.ESSSettings = NewESSSettingsClient(tx.config)
 	tx.Employee = NewEmployeeClient(tx.config)
 	tx.EmployeeBankAccount = NewEmployeeBankAccountClient(tx.config)

@@ -39,6 +39,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/department"
 	"github.com/Bengo-Hub/erp-api/internal/ent/devicecommand"
 	"github.com/Bengo-Hub/erp-api/internal/ent/documentsequence"
+	"github.com/Bengo-Hub/erp-api/internal/ent/documentshare"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebenefit"
@@ -801,16 +802,12 @@ func init() {
 	companysettingsDescTimeFormat := companysettingsFields[14].Descriptor()
 	// companysettings.DefaultTimeFormat holds the default value on creation for the time_format field.
 	companysettings.DefaultTimeFormat = companysettingsDescTimeFormat.Default.(string)
-	// companysettingsDescOfficerRemunerationPolicy is the schema descriptor for officer_remuneration_policy field.
-	companysettingsDescOfficerRemunerationPolicy := companysettingsFields[15].Descriptor()
-	// companysettings.DefaultOfficerRemunerationPolicy holds the default value on creation for the officer_remuneration_policy field.
-	companysettings.DefaultOfficerRemunerationPolicy = companysettingsDescOfficerRemunerationPolicy.Default.(string)
 	// companysettingsDescCreatedAt is the schema descriptor for created_at field.
-	companysettingsDescCreatedAt := companysettingsFields[16].Descriptor()
+	companysettingsDescCreatedAt := companysettingsFields[15].Descriptor()
 	// companysettings.DefaultCreatedAt holds the default value on creation for the created_at field.
 	companysettings.DefaultCreatedAt = companysettingsDescCreatedAt.Default.(func() time.Time)
 	// companysettingsDescUpdatedAt is the schema descriptor for updated_at field.
-	companysettingsDescUpdatedAt := companysettingsFields[17].Descriptor()
+	companysettingsDescUpdatedAt := companysettingsFields[16].Descriptor()
 	// companysettings.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	companysettings.DefaultUpdatedAt = companysettingsDescUpdatedAt.Default.(func() time.Time)
 	// companysettings.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -1021,6 +1018,20 @@ func init() {
 	documentsequenceDescID := documentsequenceFields[0].Descriptor()
 	// documentsequence.DefaultID holds the default value on creation for the id field.
 	documentsequence.DefaultID = documentsequenceDescID.Default.(func() uuid.UUID)
+	documentshareFields := schema.DocumentShare{}.Fields()
+	_ = documentshareFields
+	// documentshareDescAccessCount is the schema descriptor for access_count field.
+	documentshareDescAccessCount := documentshareFields[11].Descriptor()
+	// documentshare.DefaultAccessCount holds the default value on creation for the access_count field.
+	documentshare.DefaultAccessCount = documentshareDescAccessCount.Default.(int)
+	// documentshareDescCreatedAt is the schema descriptor for created_at field.
+	documentshareDescCreatedAt := documentshareFields[13].Descriptor()
+	// documentshare.DefaultCreatedAt holds the default value on creation for the created_at field.
+	documentshare.DefaultCreatedAt = documentshareDescCreatedAt.Default.(func() time.Time)
+	// documentshareDescID is the schema descriptor for id field.
+	documentshareDescID := documentshareFields[0].Descriptor()
+	// documentshare.DefaultID holds the default value on creation for the id field.
+	documentshare.DefaultID = documentshareDescID.Default.(func() uuid.UUID)
 	esssettingsFields := schema.ESSSettings{}.Fields()
 	_ = esssettingsFields
 	// esssettingsDescEnableShiftBasedRestrictions is the schema descriptor for enable_shift_based_restrictions field.

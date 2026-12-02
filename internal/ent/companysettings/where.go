@@ -125,11 +125,6 @@ func TimeFormat(v string) predicate.CompanySettings {
 	return predicate.CompanySettings(sql.FieldEQ(FieldTimeFormat, v))
 }
 
-// OfficerRemunerationPolicy applies equality check predicate on the "officer_remuneration_policy" field. It's identical to OfficerRemunerationPolicyEQ.
-func OfficerRemunerationPolicy(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldEQ(FieldOfficerRemunerationPolicy, v))
-}
-
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.CompanySettings {
 	return predicate.CompanySettings(sql.FieldEQ(FieldCreatedAt, v))
@@ -1078,71 +1073,6 @@ func TimeFormatEqualFold(v string) predicate.CompanySettings {
 // TimeFormatContainsFold applies the ContainsFold predicate on the "time_format" field.
 func TimeFormatContainsFold(v string) predicate.CompanySettings {
 	return predicate.CompanySettings(sql.FieldContainsFold(FieldTimeFormat, v))
-}
-
-// OfficerRemunerationPolicyEQ applies the EQ predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyEQ(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldEQ(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyNEQ applies the NEQ predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyNEQ(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldNEQ(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyIn applies the In predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyIn(vs ...string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldIn(FieldOfficerRemunerationPolicy, vs...))
-}
-
-// OfficerRemunerationPolicyNotIn applies the NotIn predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyNotIn(vs ...string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldNotIn(FieldOfficerRemunerationPolicy, vs...))
-}
-
-// OfficerRemunerationPolicyGT applies the GT predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyGT(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldGT(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyGTE applies the GTE predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyGTE(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldGTE(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyLT applies the LT predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyLT(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldLT(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyLTE applies the LTE predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyLTE(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldLTE(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyContains applies the Contains predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyContains(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldContains(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyHasPrefix applies the HasPrefix predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyHasPrefix(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldHasPrefix(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyHasSuffix applies the HasSuffix predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyHasSuffix(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldHasSuffix(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyEqualFold applies the EqualFold predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyEqualFold(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldEqualFold(FieldOfficerRemunerationPolicy, v))
-}
-
-// OfficerRemunerationPolicyContainsFold applies the ContainsFold predicate on the "officer_remuneration_policy" field.
-func OfficerRemunerationPolicyContainsFold(v string) predicate.CompanySettings {
-	return predicate.CompanySettings(sql.FieldContainsFold(FieldOfficerRemunerationPolicy, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.

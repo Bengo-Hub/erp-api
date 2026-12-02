@@ -995,7 +995,6 @@ var (
 		{Name: "timezone", Type: field.TypeString, Default: "Africa/Nairobi"},
 		{Name: "date_format", Type: field.TypeString, Default: "DD/MM/YYYY"},
 		{Name: "time_format", Type: field.TypeString, Default: "HH:mm"},
-		{Name: "officer_remuneration_policy", Type: field.TypeString, Default: "flexible"},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 	}
@@ -1272,6 +1271,41 @@ var (
 				Name:    "documentsequence_tenant_id_doc_type",
 				Unique:  true,
 				Columns: []*schema.Column{DocumentSequencesColumns[1], DocumentSequencesColumns[2]},
+			},
+		},
+	}
+	// DocumentSharesColumns holds the columns for the "document_shares" table.
+	DocumentSharesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "target_type", Type: field.TypeString},
+		{Name: "target_id", Type: field.TypeString},
+		{Name: "employee_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "params", Type: field.TypeJSON, Nullable: true},
+		{Name: "token_hash", Type: field.TypeString},
+		{Name: "allowed_formats", Type: field.TypeJSON, Nullable: true},
+		{Name: "expires_at", Type: field.TypeTime, Nullable: true},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "access_count", Type: field.TypeInt, Default: 0},
+		{Name: "last_accessed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+	}
+	// DocumentSharesTable holds the schema information for the "document_shares" table.
+	DocumentSharesTable = &schema.Table{
+		Name:       "document_shares",
+		Columns:    DocumentSharesColumns,
+		PrimaryKey: []*schema.Column{DocumentSharesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "documentshare_token_hash",
+				Unique:  true,
+				Columns: []*schema.Column{DocumentSharesColumns[6]},
+			},
+			{
+				Name:    "documentshare_tenant_id_target_type_target_id",
+				Unique:  false,
+				Columns: []*schema.Column{DocumentSharesColumns[1], DocumentSharesColumns[2], DocumentSharesColumns[3]},
 			},
 		},
 	}
@@ -4201,6 +4235,7 @@ var (
 		DepartmentsTable,
 		DeviceCommandsTable,
 		DocumentSequencesTable,
+		DocumentSharesTable,
 		EssSettingsTable,
 		EmployeesTable,
 		EmployeeBankAccountsTable,

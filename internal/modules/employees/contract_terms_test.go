@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMatchOfficerRole(t *testing.T) {
@@ -81,26 +82,121 @@ func TestBuildDefaultTermsHTML_GovernanceClausesOnlyForOfficeHolders(t *testing.
 	}
 }
 
-func TestBuildDefaultTermsHTML_RemunerationPolicy(t *testing.T) {
+// payCombos is every valid combination of the three pay components.
+func payCombos() []OfficerPay {
+	var out []OfficerPay
+	for mask := 1; mask < 8; mask++ {
+		p := DefaultOfficerPay()
+		p.SalaryEnabled, p.DividendsEnabled, p.BonusesEnabled = mask&1 != 0, mask&2 != 0, mask&4 != 0
+		out = append(out, p)
+	}
+	return out
+}
+
+func TestOfficerRemunerationClause_EveryComponentCombination(t *testing.T) {
 	for _, typ := range []string{EmploymentDirector, EmploymentShareholder, EmploymentDirectorShareholder} {
-		div := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: typ, RemunerationPolicy: RemunerationDividendsAndBonus})
-		for _, want := range []string{"No salary, wage or directors' fee is payable", "end of each financial year", "after all operating expenses", "sole discretion", "creates no entitlement"} {
-			if !strings.Contains(div, want) {
-				t.Errorf("%s dividends_and_bonus: missing %q", typ, want)
+		for _, pay := range payCombos() {
+			html := remunerationClause(ContractTermsInput{EmploymentType: typ, Pay: pay})
+			label := fmt.Sprintf("%s salary=%v dividends=%v bonuses=%v", typ, pay.SalaryEnabled, pay.DividendsEnabled, pay.BonusesEnabled)
+			check := func(present bool, want string) {
+				if strings.Contains(html, want) != present {
+					t.Errorf("%s: %q present = %v, want %v", label, want, !present, present)
+				}
 			}
-		}
-		flex := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: typ, RemunerationPolicy: RemunerationFlexible})
-		if strings.Contains(flex, "No salary, wage or directors' fee is payable") {
-			t.Errorf("%s flexible: must keep the flexible clause", typ)
-		}
-		if def := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: typ}); def != flex {
-			t.Errorf("%s: empty policy must behave as flexible", typ)
+			check(pay.SalaryEnabled, "<b>Salary:</b>")
+			check(pay.SalaryEnabled, "subject to PAYE")
+			check(!pay.SalaryEnabled, "No salary, wage or directors' fee is payable")
+			check(pay.DividendsEnabled, "<b>Dividends:</b>")
+			check(pay.DividendsEnabled, "after all operating expenses")
+			check(pay.DividendsEnabled, "three (3) months of fixed costs")
+			check(pay.BonusesEnabled, "sole discretion")
+			check(pay.BonusesEnabled, "creates no entitlement")
+			check(pay.BonusesEnabled, "shall not vote")
+			check(typ != EmploymentDirector, "earns no sales commission")
+			check(pay.SalaryEnabled && typ == EmploymentShareholder, "only where the Shareholder also holds an executive role")
+			check(pay.DividendsEnabled && typ == EmploymentDirector, "where the Director is also a shareholder")
 		}
 	}
-	// Staff types ignore the officer policy.
-	perm := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: EmploymentPermanent, RemunerationPolicy: RemunerationDividendsAndBonus})
+}
+
+func TestOfficerRemunerationClause_Parameters(t *testing.T) {
+	pay := DefaultOfficerPay()
+	pay.ReserveMonths, pay.DividendTiming, pay.SalaryNote = 6, DividendTimingInterimAndFinal, "Reviewed <yearly>"
+	html := remunerationClause(ContractTermsInput{EmploymentType: EmploymentDirectorShareholder, Pay: pay, Salary: "KES 150,000"})
+	for _, want := range []string{"six (6) months of fixed costs", "interim dividend at the half year", "a salary of <b>KES 150,000</b> per month", "Reviewed &lt;yearly&gt;"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in %s", want, html)
+		}
+	}
+	pay.ReserveMonths = 0
+	if html := remunerationClause(ContractTermsInput{EmploymentType: EmploymentShareholder, Pay: pay}); strings.Contains(html, "reserve") {
+		t.Error("a zero reserve must not be mentioned")
+	}
+	// No salary on the contract: the payroll record is referred to.
+	if html := remunerationClause(ContractTermsInput{EmploymentType: EmploymentDirector}); !strings.Contains(html, "payroll record or Board resolution") {
+		t.Error("blank salary must refer to the payroll record")
+	}
+}
+
+func TestOfficerPay_ZeroValueIsPlatformDefault(t *testing.T) {
+	a := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: EmploymentDirector})
+	b := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: EmploymentDirector, Pay: DefaultOfficerPay()})
+	if a != b {
+		t.Error("an unresolved policy must render as the platform default")
+	}
+}
+
+func TestOfficerPay_Validate(t *testing.T) {
+	if err := DefaultOfficerPay().Validate(); err != nil {
+		t.Fatalf("default: %v", err)
+	}
+	bad := []func(*OfficerPay){
+		func(p *OfficerPay) { p.SalaryEnabled, p.DividendsEnabled, p.BonusesEnabled = false, false, false },
+		func(p *OfficerPay) { p.ReserveMonths = -1 },
+		func(p *OfficerPay) { p.ReserveMonths = 37 },
+		func(p *OfficerPay) { p.DividendTiming = "monthly" },
+		func(p *OfficerPay) { p.BonusRule = "automatic" },
+	}
+	for i, mut := range bad {
+		p := DefaultOfficerPay()
+		mut(&p)
+		if p.Validate() == nil {
+			t.Errorf("case %d: expected a validation error", i)
+		}
+	}
+}
+
+func TestBuildDefaultTermsHTML_StaffIgnoreOfficerPay(t *testing.T) {
+	pay := OfficerPay{DividendsEnabled: true, DividendTiming: DividendTimingYearEnd, BonusRule: BonusRuleBoardDiscretion}
+	perm := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: EmploymentPermanent, Pay: pay})
 	if !strings.Contains(perm, "monthly salary") || strings.Contains(perm, "Performance bonus") {
 		t.Error("permanent: officer policy must not change staff remuneration")
+	}
+}
+
+func TestRenderTemplate_Placeholders(t *testing.T) {
+	in := ContractTermsInput{CompanyName: "Acme <Ltd>", EmployeeName: "Jane & Co", JobTitle: "CTO",
+		EmploymentType: EmploymentDirector, Date: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)}
+	out := RenderTemplate("<p>{{company_name}} {{ employee_name }} {{role_title}} {{date}} {{company_address}} {{unknown_thing}}</p>{{role_duties}}{{governance_clauses}}", in)
+	for _, want := range []string{"Acme &lt;Ltd&gt;", "Jane &amp; Co", "CTO", "2 December 2026", "the address notified by the Company", "{{unknown_thing}}", "technology strategy", "Governance and Delegated Authority"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+	staff := RenderTemplate("{{governance_clauses}}{{role_duties}}", ContractTermsInput{EmploymentType: EmploymentPermanent})
+	if staff != "" {
+		t.Errorf("staff without an officer title: got %q, want empty", staff)
+	}
+}
+
+func TestBuiltInTemplate_KeepsPlaceholders(t *testing.T) {
+	for _, typ := range []string{EmploymentDirector, EmploymentPermanent} {
+		tpl := BuiltInTemplate(typ)
+		for _, ph := range []string{"{{company_name}}", "{{employee_name}}", "{{role_title}}", "{{role_duties}}", "{{remuneration_clause}}", "{{company_address}}"} {
+			if !strings.Contains(tpl, ph) {
+				t.Errorf("%s: built-in template lacks %s", typ, ph)
+			}
+		}
 	}
 }
 
@@ -117,12 +213,12 @@ func TestBuildDefaultTermsHTML_RoleDuties(t *testing.T) {
 
 func TestBuildDefaultTermsHTML_NoDashOrSectionSigns(t *testing.T) {
 	for _, typ := range []string{EmploymentDirector, EmploymentShareholder, EmploymentDirectorShareholder, EmploymentPermanent, EmploymentContractor, EmploymentCasual, EmploymentInternship} {
-		for _, pol := range []string{RemunerationFlexible, RemunerationDividendsAndBonus} {
+		for i, pol := range payCombos() {
 			for _, title := range []string{"", "CEO", "COO", "CTO", "CFO", "Chairperson"} {
-				html := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: typ, RemunerationPolicy: pol, JobTitle: title})
-				for _, bad := range []string{"—", "–", "§"} {
+				html := BuildDefaultTermsHTML(ContractTermsInput{EmploymentType: typ, Pay: pol, JobTitle: title})
+				for _, bad := range []string{"—", "–", "§", "{{"} {
 					if strings.Contains(html, bad) {
-						t.Errorf("%s/%s/%s: generated text contains %s", typ, pol, title, fmt.Sprintf("%U", []rune(bad)[0]))
+						t.Errorf("%s/combo %d/%s: generated text contains %q", typ, i, title, bad)
 					}
 				}
 			}

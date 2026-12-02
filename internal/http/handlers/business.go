@@ -70,8 +70,6 @@ type settingsBody struct {
 	Timezone                string `json:"timezone"`
 	DateFormat              string `json:"date_format"`
 	TimeFormat              string `json:"time_format"`
-	// OfficerRemunerationPolicy: "flexible" | "dividends_and_bonus".
-	OfficerRemunerationPolicy string `json:"officer_remuneration_policy"`
 }
 
 func (h *BusinessHandler) UpsertSettings(w http.ResponseWriter, r *http.Request) {
@@ -87,8 +85,7 @@ func (h *BusinessHandler) UpsertSettings(w http.ResponseWriter, r *http.Request)
 			SHIFEmployerNo: cur.ShifEmployerNo, ContactEmail: cur.ContactEmail, ContactPhone: cur.ContactPhone,
 			PostalAddress: cur.PostalAddress, PhysicalAddress: cur.PhysicalAddress,
 			FinancialYearStartMonth: cur.FinancialYearStartMonth, DefaultCurrency: cur.DefaultCurrency,
-			Timezone: cur.Timezone, DateFormat: cur.DateFormat, TimeFormat: cur.TimeFormat,
-			OfficerRemunerationPolicy: cur.OfficerRemunerationPolicy}
+			Timezone: cur.Timezone, DateFormat: cur.DateFormat, TimeFormat: cur.TimeFormat}
 	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
@@ -100,7 +97,6 @@ func (h *BusinessHandler) UpsertSettings(w http.ResponseWriter, r *http.Request)
 		PostalAddress: b.PostalAddress, PhysicalAddress: b.PhysicalAddress,
 		FinancialYearStartMonth: b.FinancialYearStartMonth, DefaultCurrency: b.DefaultCurrency,
 		Timezone: b.Timezone, DateFormat: b.DateFormat, TimeFormat: b.TimeFormat,
-		OfficerRemunerationPolicy: b.OfficerRemunerationPolicy,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "save_failed", err.Error())

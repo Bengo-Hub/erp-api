@@ -88,10 +88,22 @@ func main() {
 //     day. Entries are now unique per (date, project, task), the index Schema.Create adds below.
 var retiredIndexes = []string{"timesheetentry_tenant_id_timesheet_id_date"}
 
+// retiredColumns are columns the schema no longer declares. The online diff never drops a column
+// (WithDropColumn is off), so each is dropped here, idempotently.
+//
+//   - company_settings.officer_remuneration_policy: the officer pay policy is now the inherited
+//     AppSetting "officer_remuneration" (platform default, company override), 2026-12-02.
+var retiredColumns = [][2]string{{"company_settings", "officer_remuneration_policy"}}
+
 func dropRetiredIndexes(ctx context.Context, db *sql.DB) error {
 	for _, name := range retiredIndexes {
 		if _, err := db.ExecContext(ctx, `DROP INDEX IF EXISTS "`+name+`"`); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	for _, c := range retiredColumns {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE IF EXISTS "`+c[0]+`" DROP COLUMN IF EXISTS "`+c[1]+`"`); err != nil {
+			return fmt.Errorf("%s.%s: %w", c[0], c[1], err)
 		}
 	}
 	return nil

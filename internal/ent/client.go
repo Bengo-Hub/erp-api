@@ -50,6 +50,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/department"
 	"github.com/Bengo-Hub/erp-api/internal/ent/devicecommand"
 	"github.com/Bengo-Hub/erp-api/internal/ent/documentsequence"
+	"github.com/Bengo-Hub/erp-api/internal/ent/documentshare"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebenefit"
@@ -207,6 +208,8 @@ type Client struct {
 	DeviceCommand *DeviceCommandClient
 	// DocumentSequence is the client for interacting with the DocumentSequence builders.
 	DocumentSequence *DocumentSequenceClient
+	// DocumentShare is the client for interacting with the DocumentShare builders.
+	DocumentShare *DocumentShareClient
 	// ESSSettings is the client for interacting with the ESSSettings builders.
 	ESSSettings *ESSSettingsClient
 	// Employee is the client for interacting with the Employee builders.
@@ -412,6 +415,7 @@ func (c *Client) init() {
 	c.Department = NewDepartmentClient(c.config)
 	c.DeviceCommand = NewDeviceCommandClient(c.config)
 	c.DocumentSequence = NewDocumentSequenceClient(c.config)
+	c.DocumentShare = NewDocumentShareClient(c.config)
 	c.ESSSettings = NewESSSettingsClient(c.config)
 	c.Employee = NewEmployeeClient(c.config)
 	c.EmployeeBankAccount = NewEmployeeBankAccountClient(c.config)
@@ -618,6 +622,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Department:                NewDepartmentClient(cfg),
 		DeviceCommand:             NewDeviceCommandClient(cfg),
 		DocumentSequence:          NewDocumentSequenceClient(cfg),
+		DocumentShare:             NewDocumentShareClient(cfg),
 		ESSSettings:               NewESSSettingsClient(cfg),
 		Employee:                  NewEmployeeClient(cfg),
 		EmployeeBankAccount:       NewEmployeeBankAccountClient(cfg),
@@ -751,6 +756,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Department:                NewDepartmentClient(cfg),
 		DeviceCommand:             NewDeviceCommandClient(cfg),
 		DocumentSequence:          NewDocumentSequenceClient(cfg),
+		DocumentShare:             NewDocumentShareClient(cfg),
 		ESSSettings:               NewESSSettingsClient(cfg),
 		Employee:                  NewEmployeeClient(cfg),
 		EmployeeBankAccount:       NewEmployeeBankAccountClient(cfg),
@@ -868,8 +874,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AttendanceRegularisation, c.AttendanceRule, c.AuthOutlet, c.AuthTenant,
 		c.BenefitTax, c.Candidate, c.CasualPayment, c.ClaimItem, c.CompanySettings,
 		c.ConsultantVoucher, c.ContactDetails, c.Contract, c.CustomUser, c.Department,
-		c.DeviceCommand, c.DocumentSequence, c.ESSSettings, c.Employee,
-		c.EmployeeBankAccount, c.EmployeeBenefit, c.EmployeeDisciplinary,
+		c.DeviceCommand, c.DocumentSequence, c.DocumentShare, c.ESSSettings,
+		c.Employee, c.EmployeeBankAccount, c.EmployeeBenefit, c.EmployeeDisciplinary,
 		c.EmployeeDocument, c.EmployeeEducation, c.EmployeeLoan, c.EmployeeMetric,
 		c.EmployeeOnboarding, c.EmployeeProjectAllocation, c.EmploymentHistory,
 		c.ExchangeRate, c.ExchangeRateAPISettings, c.ExpenseClaim, c.GeneralHRSettings,
@@ -905,8 +911,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.AttendanceRegularisation, c.AttendanceRule, c.AuthOutlet, c.AuthTenant,
 		c.BenefitTax, c.Candidate, c.CasualPayment, c.ClaimItem, c.CompanySettings,
 		c.ConsultantVoucher, c.ContactDetails, c.Contract, c.CustomUser, c.Department,
-		c.DeviceCommand, c.DocumentSequence, c.ESSSettings, c.Employee,
-		c.EmployeeBankAccount, c.EmployeeBenefit, c.EmployeeDisciplinary,
+		c.DeviceCommand, c.DocumentSequence, c.DocumentShare, c.ESSSettings,
+		c.Employee, c.EmployeeBankAccount, c.EmployeeBenefit, c.EmployeeDisciplinary,
 		c.EmployeeDocument, c.EmployeeEducation, c.EmployeeLoan, c.EmployeeMetric,
 		c.EmployeeOnboarding, c.EmployeeProjectAllocation, c.EmploymentHistory,
 		c.ExchangeRate, c.ExchangeRateAPISettings, c.ExpenseClaim, c.GeneralHRSettings,
@@ -1001,6 +1007,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.DeviceCommand.mutate(ctx, m)
 	case *DocumentSequenceMutation:
 		return c.DocumentSequence.mutate(ctx, m)
+	case *DocumentShareMutation:
+		return c.DocumentShare.mutate(ctx, m)
 	case *ESSSettingsMutation:
 		return c.ESSSettings.mutate(ctx, m)
 	case *EmployeeMutation:
@@ -5797,6 +5805,139 @@ func (c *DocumentSequenceClient) mutate(ctx context.Context, m *DocumentSequence
 		return (&DocumentSequenceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DocumentSequence mutation op: %q", m.Op())
+	}
+}
+
+// DocumentShareClient is a client for the DocumentShare schema.
+type DocumentShareClient struct {
+	config
+}
+
+// NewDocumentShareClient returns a client for the DocumentShare from the given config.
+func NewDocumentShareClient(c config) *DocumentShareClient {
+	return &DocumentShareClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `documentshare.Hooks(f(g(h())))`.
+func (c *DocumentShareClient) Use(hooks ...Hook) {
+	c.hooks.DocumentShare = append(c.hooks.DocumentShare, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `documentshare.Intercept(f(g(h())))`.
+func (c *DocumentShareClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DocumentShare = append(c.inters.DocumentShare, interceptors...)
+}
+
+// Create returns a builder for creating a DocumentShare entity.
+func (c *DocumentShareClient) Create() *DocumentShareCreate {
+	mutation := newDocumentShareMutation(c.config, OpCreate)
+	return &DocumentShareCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DocumentShare entities.
+func (c *DocumentShareClient) CreateBulk(builders ...*DocumentShareCreate) *DocumentShareCreateBulk {
+	return &DocumentShareCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DocumentShareClient) MapCreateBulk(slice any, setFunc func(*DocumentShareCreate, int)) *DocumentShareCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DocumentShareCreateBulk{err: fmt.Errorf("calling to DocumentShareClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DocumentShareCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DocumentShareCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DocumentShare.
+func (c *DocumentShareClient) Update() *DocumentShareUpdate {
+	mutation := newDocumentShareMutation(c.config, OpUpdate)
+	return &DocumentShareUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DocumentShareClient) UpdateOne(_m *DocumentShare) *DocumentShareUpdateOne {
+	mutation := newDocumentShareMutation(c.config, OpUpdateOne, withDocumentShare(_m))
+	return &DocumentShareUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DocumentShareClient) UpdateOneID(id uuid.UUID) *DocumentShareUpdateOne {
+	mutation := newDocumentShareMutation(c.config, OpUpdateOne, withDocumentShareID(id))
+	return &DocumentShareUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DocumentShare.
+func (c *DocumentShareClient) Delete() *DocumentShareDelete {
+	mutation := newDocumentShareMutation(c.config, OpDelete)
+	return &DocumentShareDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DocumentShareClient) DeleteOne(_m *DocumentShare) *DocumentShareDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DocumentShareClient) DeleteOneID(id uuid.UUID) *DocumentShareDeleteOne {
+	builder := c.Delete().Where(documentshare.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DocumentShareDeleteOne{builder}
+}
+
+// Query returns a query builder for DocumentShare.
+func (c *DocumentShareClient) Query() *DocumentShareQuery {
+	return &DocumentShareQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDocumentShare},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DocumentShare entity by its id.
+func (c *DocumentShareClient) Get(ctx context.Context, id uuid.UUID) (*DocumentShare, error) {
+	return c.Query().Where(documentshare.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DocumentShareClient) GetX(ctx context.Context, id uuid.UUID) *DocumentShare {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DocumentShareClient) Hooks() []Hook {
+	return c.hooks.DocumentShare
+}
+
+// Interceptors returns the client interceptors.
+func (c *DocumentShareClient) Interceptors() []Interceptor {
+	return c.inters.DocumentShare
+}
+
+func (c *DocumentShareClient) mutate(ctx context.Context, m *DocumentShareMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DocumentShareCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DocumentShareUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DocumentShareUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DocumentShareDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DocumentShare mutation op: %q", m.Op())
 	}
 }
 
@@ -16658,9 +16799,9 @@ type (
 		AttendanceRegularisation, AttendanceRule, AuthOutlet, AuthTenant, BenefitTax,
 		Candidate, CasualPayment, ClaimItem, CompanySettings, ConsultantVoucher,
 		ContactDetails, Contract, CustomUser, Department, DeviceCommand,
-		DocumentSequence, ESSSettings, Employee, EmployeeBankAccount, EmployeeBenefit,
-		EmployeeDisciplinary, EmployeeDocument, EmployeeEducation, EmployeeLoan,
-		EmployeeMetric, EmployeeOnboarding, EmployeeProjectAllocation,
+		DocumentSequence, DocumentShare, ESSSettings, Employee, EmployeeBankAccount,
+		EmployeeBenefit, EmployeeDisciplinary, EmployeeDocument, EmployeeEducation,
+		EmployeeLoan, EmployeeMetric, EmployeeOnboarding, EmployeeProjectAllocation,
 		EmploymentHistory, ExchangeRate, ExchangeRateAPISettings, ExpenseClaim,
 		GeneralHRSettings, Goal, GoalProgress, HRDetails, IdempotencyKey, JobGroup,
 		JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement, LeaveLog,
@@ -16684,9 +16825,9 @@ type (
 		AttendanceRegularisation, AttendanceRule, AuthOutlet, AuthTenant, BenefitTax,
 		Candidate, CasualPayment, ClaimItem, CompanySettings, ConsultantVoucher,
 		ContactDetails, Contract, CustomUser, Department, DeviceCommand,
-		DocumentSequence, ESSSettings, Employee, EmployeeBankAccount, EmployeeBenefit,
-		EmployeeDisciplinary, EmployeeDocument, EmployeeEducation, EmployeeLoan,
-		EmployeeMetric, EmployeeOnboarding, EmployeeProjectAllocation,
+		DocumentSequence, DocumentShare, ESSSettings, Employee, EmployeeBankAccount,
+		EmployeeBenefit, EmployeeDisciplinary, EmployeeDocument, EmployeeEducation,
+		EmployeeLoan, EmployeeMetric, EmployeeOnboarding, EmployeeProjectAllocation,
 		EmploymentHistory, ExchangeRate, ExchangeRateAPISettings, ExpenseClaim,
 		GeneralHRSettings, Goal, GoalProgress, HRDetails, IdempotencyKey, JobGroup,
 		JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement, LeaveLog,

@@ -1,4 +1,4 @@
-h1:OKhfraHLHSNxGZHbiA2/KSR1885nyUSprbbJRDyWlqE=
+h1:vgTkfQCuR8SSSIUcu08MPwfbiNSVpJdXYfBxkWK7CEo=
 20260614111624_initial_schema.sql h1:tduj8h0RdEm+lMEI2bb30y3PuaaHSJmw5kPoJ1kC5jk=
 20260614165124_leave_schema.sql h1:nMX5BEZkndFmBfl63yvqIKFsnuuMwtZ90snrBefIfrE=
 20260614170337_attendance_schema.sql h1:z7tsaY/igRA6rGJJoBcVLgeuNS6Y8d8wR5vwdeQboAw=
@@ -49,3 +49,4 @@ h1:OKhfraHLHSNxGZHbiA2/KSR1885nyUSprbbJRDyWlqE=
 20261127053627_leave_half_days_reference_metadata.sql h1:olT8ZXI9VhHh9D6V+YSlbDeYr3+v4ziLys0nGIOoZI0=
 20261128082923_claim_item_metadata.sql h1:RfJaqWF5P/X8Xhrgcgcy5P8vqPamJOgrnaTs+cRKktQ=
 20261202120000_company_settings_officer_remuneration_policy.sql h1:OFHE32EJ6gTtifiPvw3PsNEKir7RXsJ7G0ShE66Il6E=
+20261202160000_document_shares_drop_officer_policy.sql h1:BpjCXflo487CRITtMZ8Wm5dskV3R5GH+jqaZUygbxrc=

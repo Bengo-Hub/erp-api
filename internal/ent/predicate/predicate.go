@@ -108,6 +108,9 @@ type DeviceCommand func(*sql.Selector)
 // DocumentSequence is the predicate function for documentsequence builders.
 type DocumentSequence func(*sql.Selector)
 
+// DocumentShare is the predicate function for documentshare builders.
+type DocumentShare func(*sql.Selector)
+
 // ESSSettings is the predicate function for esssettings builders.
 type ESSSettings func(*sql.Selector)
 

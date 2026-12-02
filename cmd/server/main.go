@@ -45,6 +45,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/contracts"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
+	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/fx"
 	"github.com/Bengo-Hub/erp-api/internal/modules/leave"
@@ -291,7 +292,12 @@ func run() error {
 	}
 	mediaStore := media.NewStore(objStore)
 	// HR document upload/streaming + branded employment-contract PDF (tenant letterhead).
-	employeesHandler.WithMedia(mediaStore).WithBranding(brandingClient)
+	// Contract templates, the officer pay policy and share-link defaults are inherited settings:
+	// the platform tenant's rows are the default, a company stores only what it customises.
+	docTemplatesSvc := doctemplates.NewService(orm, platformTenant)
+	employeesHandler.WithMedia(mediaStore).WithBranding(brandingClient).WithTemplates(docTemplatesSvc)
+	docTemplatesHandler := handlers.NewDocTemplatesHandler(log, docTemplatesSvc, employeesSvc, brandingClient)
+	docSharesHandler := handlers.NewDocSharesHandler(log, docTemplatesSvc, employeesSvc, brandingClient, mediaStore)
 	// Cost-allocation lookups: proxy projects-service + treasury cost-centers (JWT-forwarded);
 	// falls back to ERP-derived distinct ids when an upstream is unconfigured/unavailable.
 	lookupsClient := lookups.NewClient(cfg.Services.ProjectsURL, cfg.Services.TreasuryURL, cfg.Auth.APIKey, log)
@@ -438,6 +444,12 @@ func run() error {
 		// Public careers portal (no auth): open postings + applications. The apply (write) route is
 		// IP-rate-limited (10/hour) to deter spam; reads are unthrottled.
 		careersHandler.RegisterRoutes(api, rateLimiter.IPRateLimiter(10, time.Hour))
+		// Public document share links (no auth): the unguessable token is the access, checked by
+		// its SHA-256; each address gets 60 requests a minute.
+		api.Route("/public", func(pub chi.Router) {
+			pub.Use(rateLimiter.EndpointRateLimiter("public-docs", 60, time.Minute))
+			docSharesHandler.RegisterPublicRoutes(pub)
+		})
 		// Authenticated surface.
 		api.Group(func(priv chi.Router) {
 			priv.Use(authMiddleware.RequireAuth)
@@ -496,7 +508,9 @@ func run() error {
 				reportsHandler.RegisterRoutes(erp)
 				documentsHandler.RegisterRoutes(erp)
 				businessHandler.RegisterRoutes(erp)
-				rbacHandler.RegisterRoutes(erp) // service-level role/permission management
+				docTemplatesHandler.RegisterRoutes(erp) // inherited pay policy + document templates
+				docSharesHandler.RegisterRoutes(erp)    // share links for contracts and documents
+				rbacHandler.RegisterRoutes(erp)         // service-level role/permission management
 
 				// Sensitive surfaces (money paths + external fetches) get
 				// an ADDITIONAL stricter per-endpoint+IP limiter on top of the per-tenant budget.

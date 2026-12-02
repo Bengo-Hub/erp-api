@@ -7,13 +7,15 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-pdf/fpdf"
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/companysettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/contract"
 )
 
@@ -90,17 +92,82 @@ type ContractTermsInput struct {
 	// EmploymentType — one of the Employment* constants.
 	EmploymentType string
 
-	// RemunerationPolicy is the tenant's officer remuneration policy (CompanySettings):
-	// RemunerationFlexible (default) or RemunerationDividendsAndBonus. It only affects the
-	// director, shareholder and director_shareholder remuneration clause.
-	RemunerationPolicy string
+	// Pay is the company's effective officer pay policy (platform default overlaid by the
+	// company's override). It only shapes the director, shareholder and director_shareholder
+	// remuneration clause. A zero value means the platform default.
+	Pay OfficerPay
+
+	// Salary is the officer's agreed salary as display text (for example "KES 150,000"), taken
+	// from the contract when set. Blank refers the reader to the payroll record.
+	Salary string
+
+	// Title heads the PDF and the shared page. Blank means "EMPLOYMENT TERMS & CONTRACT".
+	Title string
+
+	// Date fills {{date}}. Zero means today.
+	Date time.Time
 }
 
-// Officer remuneration policies (mirror business.OfficerRemuneration*).
+// Officer pay policy values.
 const (
-	RemunerationFlexible          = "flexible"
-	RemunerationDividendsAndBonus = "dividends_and_bonus"
+	DividendTimingYearEnd         = "financial_year_end"
+	DividendTimingInterimAndFinal = "interim_and_final"
+	BonusRuleBoardDiscretion      = "board_discretion"
 )
+
+// OfficerPay is how directors and shareholders are paid, as independent components. It is stored
+// as the inherited AppSetting "officer_remuneration" (platform default, company override).
+type OfficerPay struct {
+	SalaryEnabled    bool   `json:"salary_enabled"`
+	DividendsEnabled bool   `json:"dividends_enabled"`
+	BonusesEnabled   bool   `json:"bonuses_enabled"`
+	DividendTiming   string `json:"dividend_timing"`
+	ReserveMonths    int    `json:"reserve_months"`
+	BonusRule        string `json:"bonus_rule"`
+	SalaryNote       string `json:"salary_note,omitempty"`
+}
+
+// DefaultOfficerPay is the platform default every company works from until it customises:
+// salary, dividends and bonuses all available, dividends at financial year end after a reserve
+// of three months of fixed costs, bonuses at the Board's discretion.
+func DefaultOfficerPay() OfficerPay {
+	return OfficerPay{
+		SalaryEnabled: true, DividendsEnabled: true, BonusesEnabled: true,
+		DividendTiming: DividendTimingYearEnd, ReserveMonths: 3, BonusRule: BonusRuleBoardDiscretion,
+	}
+}
+
+// Validate checks a policy before it is saved.
+func (p OfficerPay) Validate() error {
+	if !p.SalaryEnabled && !p.DividendsEnabled && !p.BonusesEnabled {
+		return fmt.Errorf("at least one of salary, dividends or bonuses must be enabled")
+	}
+	if p.DividendTiming != DividendTimingYearEnd && p.DividendTiming != DividendTimingInterimAndFinal {
+		return fmt.Errorf("dividend_timing must be %q or %q", DividendTimingYearEnd, DividendTimingInterimAndFinal)
+	}
+	if p.ReserveMonths < 0 || p.ReserveMonths > 36 {
+		return fmt.Errorf("reserve_months must be between 0 and 36")
+	}
+	if p.BonusRule != BonusRuleBoardDiscretion {
+		return fmt.Errorf("bonus_rule must be %q", BonusRuleBoardDiscretion)
+	}
+	if len(p.SalaryNote) > 1000 {
+		return fmt.Errorf("salary_note must be at most 1000 characters")
+	}
+	return nil
+}
+
+// pay returns the policy to render with: the platform default when none was resolved.
+func (in ContractTermsInput) pay() OfficerPay {
+	if !in.Pay.SalaryEnabled && !in.Pay.DividendsEnabled && !in.Pay.BonusesEnabled {
+		return DefaultOfficerPay()
+	}
+	p := in.Pay
+	if p.DividendTiming == "" {
+		p.DividendTiming = DividendTimingYearEnd
+	}
+	return p
+}
 
 // isGovernanceType reports whether the type is an office-holder or owner (director and/or
 // shareholder), which gets the governance, conflicts and dispute-resolution clauses.
@@ -205,8 +272,13 @@ func matchOfficerRole(jobTitle string) (officerRole, bool) {
 	return officerRole{}, false
 }
 
-func (in ContractTermsInput) companyName() string  { return firstNonBlank(in.CompanyName, "The Company") }
-func (in ContractTermsInput) employeeName() string { return firstNonBlank(in.EmployeeName, "The Employee") }
+func (in ContractTermsInput) companyName() string {
+	return firstNonBlank(in.CompanyName, "The Company")
+}
+
+func (in ContractTermsInput) employeeName() string {
+	return firstNonBlank(in.EmployeeName, "The Employee")
+}
 
 func (in ContractTermsInput) roleTitle() string {
 	if in.JobTitle != "" {
@@ -228,15 +300,75 @@ func (in ContractTermsInput) roleTitle() string {
 	}
 }
 
-// BuildDefaultTermsHTML builds the default employment-terms HTML body for the given tenant +
-// employee + employment type. Output is clean semantic HTML (h3/p/b/ul/li).
-func BuildDefaultTermsHTML(in ContractTermsInput) string {
-	company := esc(in.companyName())
-	name := esc(in.employeeName())
-	role := esc(in.roleTitle())
+// Template placeholders rendered server-side (see RenderTemplate). Text values are HTML-escaped;
+// clause values are generated HTML built from escaped input.
+const (
+	PhCompanyName        = "company_name"
+	PhCompanyAddress     = "company_address"
+	PhEmployeeName       = "employee_name"
+	PhRoleTitle          = "role_title"
+	PhRoleDuties         = "role_duties"
+	PhRemunerationClause = "remuneration_clause"
+	PhGovernanceClauses  = "governance_clauses"
+	PhDate               = "date"
+)
 
-	party := appointee(in.EmploymentType)
-	governance := isGovernanceType(in.EmploymentType)
+// Placeholders lists every placeholder a template may use, in display order.
+func Placeholders() []string {
+	return []string{PhCompanyName, PhCompanyAddress, PhEmployeeName, PhRoleTitle, PhRoleDuties,
+		PhRemunerationClause, PhGovernanceClauses, PhDate}
+}
+
+var placeholderRe = regexp.MustCompile(`\{\{\s*([a-z_]+)\s*\}\}`)
+
+// RenderTemplate fills the placeholders of a template body for one employee. Unknown
+// placeholders are left as written so the author notices them.
+func RenderTemplate(body string, in ContractTermsInput) string {
+	vals := map[string]string{
+		PhCompanyName:        esc(in.companyName()),
+		PhCompanyAddress:     esc(firstNonBlank(in.CompanyAddress, "the address notified by the Company")),
+		PhEmployeeName:       esc(in.employeeName()),
+		PhRoleTitle:          esc(in.roleTitle()),
+		PhRoleDuties:         roleDutiesHTML(in),
+		PhRemunerationClause: remunerationClause(in),
+		PhGovernanceClauses:  governanceClausesHTML(in.EmploymentType),
+		PhDate:               esc(in.date().Format("2 January 2006")),
+	}
+	return placeholderRe.ReplaceAllStringFunc(body, func(m string) string {
+		name := placeholderRe.FindStringSubmatch(m)[1]
+		if v, ok := vals[name]; ok {
+			return v
+		}
+		return m
+	})
+}
+
+func (in ContractTermsInput) date() time.Time {
+	if in.Date.IsZero() {
+		return time.Now()
+	}
+	return in.Date
+}
+
+// DocumentTitle is the heading of the rendered document.
+func (in ContractTermsInput) DocumentTitle() string {
+	return firstNonBlank(in.Title, "EMPLOYMENT TERMS & CONTRACT")
+}
+
+// BuildDefaultTermsHTML builds the default employment-terms HTML body for the given tenant +
+// employee + employment type: the built-in template rendered for this employee. Output is clean
+// semantic HTML (h3/p/b/ul/li).
+func BuildDefaultTermsHTML(in ContractTermsInput) string {
+	return RenderTemplate(BuiltInTemplate(in.EmploymentType), in)
+}
+
+// BuiltInTemplate is the code-defined contract template of an employment type, written with
+// placeholders. It is what a company sees, and copies when it customises, until the platform
+// saves its own template for the type.
+func BuiltInTemplate(empType string) string {
+	empType = NormalizeEmploymentType(empType, false, false)
+	party := appointee(empType)
+	governance := isGovernanceType(empType)
 
 	var b strings.Builder
 	p := func(s string) { b.WriteString("<p>" + s + "</p>") }
@@ -247,40 +379,27 @@ func BuildDefaultTermsHTML(in ContractTermsInput) string {
 		b.WriteString(fmt.Sprintf("<h3>%d. %s</h3>", n, s))
 	}
 
-	p(fmt.Sprintf("These Terms of Engagement are entered into between <b>%s</b> (\"the Company\") and <b>%s</b> (\"the %s\"), and set out the terms on which the %s is engaged.",
-		company, name, party, strings.ToLower(party)))
+	p(fmt.Sprintf("These Terms of Engagement are entered into between <b>{{%s}}</b> (\"the Company\") and <b>{{%s}}</b> (\"the %s\"), and set out the terms on which the %s is engaged.",
+		PhCompanyName, PhEmployeeName, party, strings.ToLower(party)))
 
 	h("Position and Duties")
-	p(fmt.Sprintf("The %s is engaged in the position of <b>%s</b>. The %s shall discharge the duties, responsibilities and functions reasonably associated with the position and such other lawful duties as may be assigned from time to time, and shall act in good faith and in the best interests of the Company.",
-		party, role, party))
-	if r, ok := matchOfficerRole(in.JobTitle); ok {
-		p(r.intro + " In particular, the " + party + " shall:")
-		b.WriteString("<ul>")
-		for _, d := range r.duties {
-			b.WriteString("<li>" + d + ";</li>")
-		}
-		b.WriteString("</ul>")
-		p(fmt.Sprintf("The %s reports to %s.", party, r.reportsTo))
-	}
+	p(fmt.Sprintf("The %s is engaged in the position of <b>{{%s}}</b>. The %s shall discharge the duties, responsibilities and functions reasonably associated with the position and such other lawful duties as may be assigned from time to time, and shall act in good faith and in the best interests of the Company.",
+		party, PhRoleTitle, party))
+	b.WriteString("{{" + PhRoleDuties + "}}")
 
 	h("Commencement")
 	p("This engagement commences on the date of signature of these terms (or such other date as the parties agree in writing) and, unless stated otherwise below, continues until terminated in accordance with these terms.")
 
 	h("Place of Engagement")
-	p(fmt.Sprintf("The principal place of engagement is the Company's registered office or place of business%s. The %s may be required to work at or travel to such other places as the business reasonably requires.",
-		addressClause(in.CompanyAddress), party))
+	p(fmt.Sprintf("The principal place of engagement is the Company's registered office or place of business at {{%s}}. The %s may be required to work at or travel to such other places as the business reasonably requires.",
+		PhCompanyAddress, party))
 
 	// Remuneration + termination/exit vary by type.
 	h("Remuneration")
-	b.WriteString(remunerationClause(in))
+	b.WriteString("{{" + PhRemunerationClause + "}}")
 
 	if governance {
-		h("Governance and Delegated Authority")
-		p(fmt.Sprintf("The %s shall act only within the authority delegated by the Board of Directors, the Company's articles of association, any shareholders' agreement in force and the decision matrix approved by the Board from time to time. Any matter outside that authority shall be referred to the Board or, where required, to the shareholders.", party))
-		p(fmt.Sprintf("The performance of the %s against agreed objectives and targets shall be reviewed by the Board at least once every quarter, and the outcome shall be minuted.", party))
-
-		h("Conflicts of Interest and Outside Engagements")
-		p(fmt.Sprintf("The %s shall declare in writing to the Board any direct or indirect interest in a proposed transaction or arrangement with the Company, and any outside employment, directorship or business interest, both at signature and whenever it arises. The %s shall not take part in any decision in which they have a conflict of interest, and where the %s is a director, shall observe the general duties of directors under the <b>Companies Act, 2015</b>.", party, party, party))
+		writeGovernanceClauses(party, h, p)
 	}
 
 	h("Confidentiality")
@@ -296,7 +415,7 @@ func BuildDefaultTermsHTML(in ContractTermsInput) string {
 		party, party))
 
 	h("Termination and Exit")
-	b.WriteString(terminationClause(in))
+	b.WriteString(terminationClause(empType))
 
 	if governance {
 		h("Dispute Resolution and Governing Law")
@@ -309,6 +428,47 @@ func BuildDefaultTermsHTML(in ContractTermsInput) string {
 
 	p("<b>IN WITNESS WHEREOF</b> the parties have executed these terms on the dates set out below.")
 
+	return b.String()
+}
+
+// writeGovernanceClauses writes the governance and conflicts sections for an office-holder.
+func writeGovernanceClauses(party string, h, p func(string)) {
+	h("Governance and Delegated Authority")
+	p(fmt.Sprintf("The %s shall act only within the authority delegated by the Board of Directors, the Company's articles of association, any shareholders' agreement in force and the decision matrix approved by the Board from time to time. Any matter outside that authority shall be referred to the Board or, where required, to the shareholders.", party))
+	p(fmt.Sprintf("The performance of the %s against agreed objectives and targets shall be reviewed by the Board at least once every quarter, and the outcome shall be minuted.", party))
+
+	h("Conflicts of Interest and Outside Engagements")
+	p(fmt.Sprintf("The %s shall declare in writing to the Board any direct or indirect interest in a proposed transaction or arrangement with the Company, and any outside employment, directorship or business interest, both at signature and whenever it arises. The %s shall not take part in any decision in which they have a conflict of interest, and where the %s is a director, shall observe the general duties of directors under the <b>Companies Act, 2015</b>.", party, party, party))
+}
+
+// governanceClausesHTML is the {{governance_clauses}} value: the governance and conflicts
+// sections with unnumbered headings, for office-holders only.
+func governanceClausesHTML(empType string) string {
+	if !isGovernanceType(empType) {
+		return ""
+	}
+	var b strings.Builder
+	writeGovernanceClauses(appointee(empType),
+		func(s string) { b.WriteString("<h3>" + s + "</h3>") },
+		func(s string) { b.WriteString("<p>" + s + "</p>") })
+	return b.String()
+}
+
+// roleDutiesHTML is the {{role_duties}} value: the generic mandate of a recognised senior-officer
+// title, or nothing for any other title.
+func roleDutiesHTML(in ContractTermsInput) string {
+	r, ok := matchOfficerRole(in.JobTitle)
+	if !ok {
+		return ""
+	}
+	party := appointee(in.EmploymentType)
+	var b strings.Builder
+	b.WriteString("<p>" + r.intro + " In particular, the " + party + " shall:</p><ul>")
+	for _, d := range r.duties {
+		b.WriteString("<li>" + d + ";</li>")
+	}
+	b.WriteString("</ul>")
+	b.WriteString(fmt.Sprintf("<p>The %s reports to %s.</p>", party, r.reportsTo))
 	return b.String()
 }
 
@@ -330,28 +490,10 @@ func appointee(t string) string {
 
 // remunerationClause returns the type-specific remuneration paragraph(s).
 func remunerationClause(in ContractTermsInput) string {
-	if in.RemunerationPolicy == RemunerationDividendsAndBonus && isGovernanceType(in.EmploymentType) {
-		return dividendsAndBonusClause(appointee(in.EmploymentType))
+	if isGovernanceType(in.EmploymentType) {
+		return officerRemunerationClause(in)
 	}
 	switch in.EmploymentType {
-	case EmploymentDirector:
-		return "<p>Remuneration for the Director is flexible and may comprise any combination of the following, as determined by the Board and/or the shareholders in accordance with the <b>Companies Act, 2015</b>:</p>" +
-			"<ul>" +
-			"<li>Directors' fees for service on the Board, as approved by ordinary resolution;</li>" +
-			"<li>A salary or management fee where the Director also holds an executive/management role; and/or</li>" +
-			"<li>A share of profits (dividends) declared out of distributable profits after Corporate Income Tax, where the Director is also a shareholder.</li>" +
-			"</ul>" +
-			"<p>The mix and amount of remuneration may be varied by the Company from time to time in accordance with applicable law and the Company's constitution.</p>"
-	case EmploymentShareholder:
-		return "<p>The Shareholder's economic entitlement arises from share ownership rather than employment. The Shareholder is entitled to receive a share of profits (dividends) as and when declared by the Company out of distributable profits remaining after payment of <b>Corporate Income Tax</b>, in proportion to shareholding and in accordance with the <b>Companies Act, 2015</b> and the Company's constitution. No salary or wage is payable by reason of shareholding alone.</p>"
-	case EmploymentDirectorShareholder:
-		return "<p>As both a Director and a Shareholder, remuneration is flexible and may comprise any combination of the following in accordance with the <b>Companies Act, 2015</b>:</p>" +
-			"<ul>" +
-			"<li>Directors' fees for service on the Board, as approved by ordinary resolution;</li>" +
-			"<li>A salary or management fee for any executive/management role; and</li>" +
-			"<li>A share of profits (dividends) declared out of distributable profits after <b>Corporate Income Tax</b>, in proportion to shareholding.</li>" +
-			"</ul>" +
-			"<p>The specific mix and amounts are determined by the Board and/or shareholders and may be varied from time to time in accordance with applicable law.</p>"
 	case EmploymentContractor:
 		return "<p>The Contractor shall be paid the agreed contract fee for services rendered, against invoice and subject to any applicable withholding tax. The Contractor is engaged as an independent contractor, is responsible for their own statutory obligations, and is not entitled to employee benefits.</p>"
 	case EmploymentCasual:
@@ -363,20 +505,93 @@ func remunerationClause(in ContractTermsInput) string {
 	}
 }
 
-// dividendsAndBonusClause is the remuneration clause for tenants whose officers are paid only by
-// year-end dividends plus discretionary bonuses (CompanySettings policy "dividends_and_bonus").
-func dividendsAndBonusClause(party string) string {
-	return "<p>No salary, wage or directors' fee is payable to the " + party + " unless the Board resolves otherwise by a documented resolution. The " + party + "'s remuneration is limited to the following:</p>" +
-		"<ul>" +
-		"<li><b>Dividends:</b> declared at the end of each financial year, only out of distributable profits remaining after all operating expenses, liabilities, taxes (including <b>Corporate Income Tax</b>) and any reserves approved by the Board have been accounted for, and paid in proportion to shareholding in accordance with the <b>Companies Act, 2015</b> and the Company's articles of association;</li>" +
-		"<li><b>Performance bonus:</b> the Board may, at its sole discretion and by resolution, award a performance bonus where the Company's finances allow.</li>" +
-		"</ul>" +
-		"<p>A bonus awarded in one financial year creates no entitlement to a bonus in any other year. Any reimbursement of expenses properly incurred on the Company's business is subject to the Company's expenditure policy and is not remuneration.</p>"
+// officerRemunerationClause composes the director and shareholder remuneration clause from the
+// enabled components of the company's officer pay policy (salary, dividends, bonuses).
+func officerRemunerationClause(in ContractTermsInput) string {
+	pay := in.pay()
+	party := appointee(in.EmploymentType)
+	shareholder := in.EmploymentType == EmploymentShareholder || in.EmploymentType == EmploymentDirectorShareholder
+
+	var items []string
+	if pay.SalaryEnabled {
+		amount := "a salary as set out in the " + party + "'s payroll record or Board resolution"
+		if s := strings.TrimSpace(in.Salary); s != "" {
+			amount = "a salary of <b>" + esc(s) + "</b> per month"
+		}
+		lead := "<b>Salary:</b> "
+		if in.EmploymentType == EmploymentShareholder {
+			lead += "only where the Shareholder also holds an executive role in the Company, "
+		}
+		item := lead + amount + ", payable monthly in arrears and subject to PAYE and the other statutory deductions required by law"
+		if note := strings.TrimSpace(pay.SalaryNote); note != "" {
+			item += ". " + esc(note)
+		}
+		items = append(items, item)
+	}
+	if pay.DividendsEnabled {
+		lead := "<b>Dividends:</b> "
+		if in.EmploymentType == EmploymentDirector {
+			lead += "where the Director is also a shareholder, "
+		}
+		reserve := ""
+		if pay.ReserveMonths > 0 {
+			reserve = " and a reserve equal to " + monthsText(pay.ReserveMonths) + " of fixed costs has been set aside"
+		}
+		items = append(items, lead+"declared "+dividendTimingText(pay.DividendTiming)+", only out of distributable profits remaining after all operating expenses, liabilities and taxes (including <b>Corporate Income Tax</b>) have been accounted for"+reserve+
+			", and paid in proportion to shareholding in accordance with the <b>Companies Act, 2015</b> and the Company's articles of association")
+	}
+	if pay.BonusesEnabled {
+		items = append(items, "<b>Performance bonus:</b> the Board may, at its sole discretion and by a documented resolution, award a performance bonus where the Company's finances allow. The "+
+			party+" shall not vote on any resolution about their own bonus, and a bonus awarded in one financial year creates no entitlement to a bonus in any other year")
+	}
+
+	var b strings.Builder
+	if !pay.SalaryEnabled {
+		b.WriteString("<p>No salary, wage or directors' fee is payable to the " + party + " unless the Board resolves otherwise by a documented resolution.</p>")
+	}
+	if len(items) > 0 {
+		b.WriteString("<p>The " + party + "'s remuneration comprises the following:</p><ul>")
+		for i, it := range items {
+			sep := ";"
+			if i == len(items)-1 {
+				sep = "."
+			}
+			b.WriteString("<li>" + it + sep + "</li>")
+		}
+		b.WriteString("</ul>")
+	}
+	tail := "Any reimbursement of expenses properly incurred on the Company's business is subject to the Company's expenditure policy and is not remuneration."
+	if shareholder {
+		tail = "The " + party + " earns no sales commission. " + tail
+	}
+	b.WriteString("<p>" + tail + "</p>")
+	return b.String()
+}
+
+func dividendTimingText(t string) string {
+	if t == DividendTimingInterimAndFinal {
+		return "as an interim dividend at the half year and a final dividend at the end of each financial year"
+	}
+	return "at the end of each financial year"
+}
+
+var smallNumbers = []string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
+
+// monthsText spells a month count the way the clauses do: "three (3) months".
+func monthsText(n int) string {
+	unit := "months"
+	if n == 1 {
+		unit = "month"
+	}
+	if n < len(smallNumbers) {
+		return fmt.Sprintf("%s (%d) %s", smallNumbers[n], n, unit)
+	}
+	return strconv.Itoa(n) + " " + unit
 }
 
 // terminationClause returns the type-specific termination/exit paragraph(s).
-func terminationClause(in ContractTermsInput) string {
-	switch in.EmploymentType {
+func terminationClause(empType string) string {
+	switch empType {
 	case EmploymentDirector:
 		return "<p>The Director's office may be vacated in accordance with the <b>Companies Act, 2015</b>, including removal by <b>ordinary resolution of the shareholders under section 139</b>, resignation, or as otherwise provided in the Company's constitution. This is an office of the company and is not governed by employment notice provisions, save in respect of any separate executive/management role.</p>"
 	case EmploymentShareholder:
@@ -394,28 +609,28 @@ func terminationClause(in ContractTermsInput) string {
 	}
 }
 
-func addressClause(addr string) string {
-	if strings.TrimSpace(addr) == "" {
-		return ""
-	}
-	return " at " + esc(addr)
-}
-
 // TenantSlug exposes the tenant slug (branding key) for callers that render tenant-branded
 // contracts. Blank on lookup failure.
 func (s *Service) TenantSlug(ctx context.Context, tenantID uuid.UUID) string {
 	return s.tenantSlug(ctx, tenantID)
 }
 
-// OfficerRemunerationPolicy returns the tenant's officer remuneration policy from its company
-// settings, falling back to the platform default (flexible) when unset or unreadable. Tenants
-// inherit the default and only diverge once they save their own setting.
-func (s *Service) OfficerRemunerationPolicy(ctx context.Context, tenantID uuid.UUID) string {
-	cs, err := s.orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).Only(ctx)
-	if err != nil || cs == nil || cs.OfficerRemunerationPolicy != RemunerationDividendsAndBonus {
-		return RemunerationFlexible
+// ContractSalary returns the salary recorded on the employee's contract (metadata "salary") as
+// display text, or "" when none is set.
+func (s *Service) ContractSalary(ctx context.Context, tenantID, employeeID uuid.UUID) string {
+	c, err := s.EmployeeContract(ctx, tenantID, employeeID)
+	if err != nil || c == nil || c.Metadata == nil {
+		return ""
 	}
-	return RemunerationDividendsAndBonus
+	switch v := c.Metadata["salary"].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		if v > 0 {
+			return strconv.FormatFloat(v, 'f', -1, 64)
+		}
+	}
+	return ""
 }
 
 // ---- Contract terms persistence (tenant-scoped, reuses the Contract ent repo) ----
@@ -471,7 +686,7 @@ func RenderContractPDF(in ContractTermsInput, termsHTML string) ([]byte, error) 
 	const margin = 18.0
 	pdf.SetMargins(margin, 16, margin)
 	pdf.SetAutoPageBreak(true, 18)
-	pdf.SetTitle("Employment Terms & Contract", true)
+	pdf.SetTitle(in.DocumentTitle(), true)
 	pdf.AddPage()
 	pageW, pageH := pdf.GetPageSize()
 	tr := pdf.UnicodeTranslatorFromDescriptor("")
@@ -511,7 +726,7 @@ func RenderContractPDF(in ContractTermsInput, termsHTML string) ([]byte, error) 
 	pdf.SetY(y + 6)
 	pdf.SetFont("Helvetica", "B", 14)
 	pdf.SetTextColor(30, 30, 30)
-	pdf.CellFormat(0, 8, "EMPLOYMENT TERMS & CONTRACT", "", 1, "C", false, 0, "")
+	pdf.CellFormat(0, 8, tr(strings.ToUpper(in.DocumentTitle())), "", 1, "C", false, 0, "")
 	pdf.Ln(3)
 
 	// HTML body.
@@ -572,14 +787,14 @@ func renderHTMLBody(pdf *fpdf.Fpdf, htmlStr string, pr, pg, pb int, tr func(stri
 			atLineStart = false
 		case 'O':
 			switch el.Str {
-			case "h3":
+			case "h1", "h2", "h3", "h4":
 				pdf.Ln(lh * 1.6)
-				size = 11.5
+				size = map[string]float64{"h1": 14, "h2": 12.5, "h3": 11.5, "h4": 10.5}[el.Str]
 				bold++
 				apply()
 				pdf.SetTextColor(pr, pg, pb)
 				atLineStart = true
-			case "ul":
+			case "ul", "ol":
 				pdf.Ln(lh * 0.4)
 				atLineStart = true
 			case "li":
@@ -599,7 +814,7 @@ func renderHTMLBody(pdf *fpdf.Fpdf, htmlStr string, pr, pg, pb int, tr func(stri
 			}
 		case 'C':
 			switch el.Str {
-			case "h3":
+			case "h1", "h2", "h3", "h4":
 				bold--
 				size = 10.0
 				apply()
@@ -609,7 +824,7 @@ func renderHTMLBody(pdf *fpdf.Fpdf, htmlStr string, pr, pg, pb int, tr func(stri
 			case "p":
 				pdf.Ln(lh * 1.5)
 				atLineStart = true
-			case "ul":
+			case "ul", "ol":
 				pdf.Ln(lh * 0.6)
 				atLineStart = true
 			case "b", "strong":

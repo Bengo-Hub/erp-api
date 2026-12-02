@@ -83,7 +83,8 @@ scripts/entrypoint.sh       container start: migrate, seed, then serve
 | `reports` | P9, P10A, SHIF, NHIF, NSSF, NITA, withholding tax, bank schedule, variance, HR analytics |
 | `tasks` | internal task tracker with comments and logs |
 | `rbac` | service roles and permissions, `GET /auth/me` |
-| `backup`, `consumers`, `contracts`, `staffpurchase`, `docs` | backups, NATS consumers, contract lifecycle, staff purchase, document helpers |
+| `backup`, `consumers`, `contracts`, `staffpurchase`, `docs` | backups, NATS consumers, contract lifecycle, staff purchase, document helpers (PDF, XLSX, CSV and the HTML to Word writer) |
+| `doctemplates`, `inherited` | the inherited officer pay policy, contract and legal templates, share-link defaults and document share links; the shared inherit and customise helpers |
 
 ---
 
@@ -163,6 +164,86 @@ deduction phasing before tax, after tax, after PAYE and final. Money uses decima
 journal) and calls treasury's `POST /api/v1/s2s/{tenant}/payouts/disburse` for net pay. Disbursement
 is synchronous: payslips are marked published when that call succeeds. The ERP never posts ledgers or
 moves cash.
+
+---
+
+## 5a. Contracts, legal templates, officer pay and share links (2026-12-02)
+
+**Inheritance model.** These settings follow the same rule as the payroll catalogue. The platform
+tenant (`PAYROLL_SYSTEM_TENANT_ID`) holds the default as an `AppSetting` row; until that row exists a
+code default stands in, so every company works from day one. A company row holds only the fields or
+templates it changes (copy on write), the effective value is the platform default overlaid by the
+company row, and Reset deletes the company row. `internal/modules/inherited` (`Fields`, `Overlay`,
+`Diff`, `Delete`, `Load`, `Save`) does the overlay; `internal/modules/doctemplates` holds the settings.
+
+| AppSetting key | Shape | Default |
+|---|---|---|
+| `officer_remuneration` | `{salary_enabled, dividends_enabled, bonuses_enabled, dividend_timing, reserve_months, bonus_rule, salary_note}`; a company row stores only changed fields | all three on, `financial_year_end`, 3 months, `board_discretion` |
+| `document_templates` | map of template key to `{title, body_html, updated_by, updated_at}` | the built-in templates in code |
+| `document_sharing` | `{default_expiry_days}` | 30 |
+
+`dividend_timing` is `financial_year_end` or `interim_and_final`; `reserve_months` is 0 to 36; at least
+one of salary, dividends and bonuses must stay on.
+
+**Officer pay.** The director, shareholder and director_shareholder remuneration clause is composed
+from the enabled components: a salary paragraph (the amount from the contract's `metadata.salary`,
+else the payroll record or Board resolution; subject to PAYE; for a shareholder only with an executive
+role), a dividends paragraph (declared at the timing above only out of distributable profits after
+all expenses, liabilities, taxes including Corporate Income Tax and the reserve, in proportion to
+shareholding under the Companies Act, 2015) and a bonuses paragraph (Board discretion by documented
+resolution, the officer does not vote, no carry-over). With salary off the clause states that no
+salary, wage or directors' fee is payable unless the Board resolves otherwise. Shareholders earn no
+sales commission. Staff types keep their own clauses. The policy replaced the short-lived
+`company_settings.officer_remuneration_policy` column, which `cmd/migrate` now drops.
+
+**Templates.** Keys are `contract:<employment type>` (director, shareholder, director_shareholder,
+permanent, contractor, casual, internship) and `governance:shareholders_agreement`. A contract body
+resolves in this order: the employee's saved `Contract.terms_html`, the company template, the platform
+template, the built-in template. Placeholders are filled server-side with HTML escaping:
+`{{company_name}}`, `{{company_address}}`, `{{employee_name}}`, `{{role_title}}`, `{{role_duties}}`,
+`{{remuneration_clause}}`, `{{governance_clauses}}` and `{{date}}`. An unknown placeholder is left as
+written so the author notices it. Scripts are rejected on save.
+
+| Method and path | Permission | Body |
+|---|---|---|
+| `GET /business/officer-pay` | business.view | returns `{value, sources, customised}`, `sources` maps each field to `platform` or `tenant` |
+| `PUT /business/officer-pay` | business.manage | partial policy JSON |
+| `DELETE /business/officer-pay` | business.manage | Reset |
+| `GET, PUT, DELETE /business/document-sharing` | view / manage | `{default_expiry_days}` |
+| `GET /business/document-templates` | business.view | returns `{templates, placeholders}`, each with `source` (`tenant`, `platform`, `built_in`) |
+| `GET /business/document-templates/{key}` | business.view | |
+| `PUT /business/document-templates/{key}` | business.manage | `{title, body_html}` |
+| `DELETE /business/document-templates/{key}` | business.manage | Reset |
+| `GET /business/document-templates/{key}/preview` | business.view | `?employee_id=&role=&format=html,pdf,docx` |
+| `GET /hrm/employees/{id}/contract/pdf`, `/contract/download` | hrm.employee.view | `?type=&role=&format=pdf,docx` |
+
+Adding `?scope=platform` to the settings and template routes reads or writes the platform default and
+needs the platform owner claim.
+
+**Word export.** `docs.HTMLToDOCX(title, header, html)` writes a minimal OOXML package with the
+standard library only (headings, paragraphs, bold, italic, underline, lists, line breaks, simple
+tables, a page header with the company name).
+
+**Share links.** `document_shares` (migration `20261202160000_document_shares_drop_officer_policy`)
+stores one row per link: tenant, `target_type` (`contract`, `employee_document`, `document_template`),
+`target_id` (employee id, document id or template key), optional `employee_id`, render `params`,
+`allowed_formats`, `expires_at`, `revoked_at`, `created_by`, `access_count`, `last_accessed_at`. The
+token is 32 random bytes in base64url, returned once at creation; only its SHA-256 is stored, under a
+unique index.
+
+| Method and path | Permission | Body |
+|---|---|---|
+| `POST /hrm/shares` | manage permission of the target | `{target_type, target_id, employee_id?, params?, formats?, expires_in_days? or expires_at?, no_expiry?}`, returns the link with `token` and `path` |
+| `GET /hrm/shares?target_type=&target_id=` | view permission of the target | lists links, revoked and expired included |
+| `DELETE /hrm/shares/{id}` | manage permission of the target | revokes |
+| `GET /api/v1/public/docs/{token}` | none (the token) | branded HTML view; `?format=pdf` (inline, `&download=true` to save) or `?format=docx` |
+
+The public route sits outside the tenant router, is limited to 60 requests a minute per address and
+answers the same 404 for unknown, revoked and expired links. Responses carry `X-Robots-Tag: noindex,
+nofollow`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` and a CSP that blocks
+scripts. Uploaded employee documents stream through the private media store after the token check and
+are never converted; Word export applies to contracts and templates only. Access counts are recorded
+off the request path.
 
 ---
 

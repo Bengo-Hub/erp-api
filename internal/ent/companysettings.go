@@ -46,8 +46,6 @@ type CompanySettings struct {
 	DateFormat string `json:"date_format,omitempty"`
 	// Moment-style time token, e.g. HH:mm / hh:mm A
 	TimeFormat string `json:"time_format,omitempty"`
-	// flexible | dividends_and_bonus
-	OfficerRemunerationPolicy string `json:"officer_remuneration_policy,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
@@ -62,7 +60,7 @@ func (*CompanySettings) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case companysettings.FieldFinancialYearStartMonth:
 			values[i] = new(sql.NullInt64)
-		case companysettings.FieldLegalName, companysettings.FieldKraPin, companysettings.FieldNssfEmployerNo, companysettings.FieldShifEmployerNo, companysettings.FieldContactEmail, companysettings.FieldContactPhone, companysettings.FieldPostalAddress, companysettings.FieldPhysicalAddress, companysettings.FieldDefaultCurrency, companysettings.FieldTimezone, companysettings.FieldDateFormat, companysettings.FieldTimeFormat, companysettings.FieldOfficerRemunerationPolicy:
+		case companysettings.FieldLegalName, companysettings.FieldKraPin, companysettings.FieldNssfEmployerNo, companysettings.FieldShifEmployerNo, companysettings.FieldContactEmail, companysettings.FieldContactPhone, companysettings.FieldPostalAddress, companysettings.FieldPhysicalAddress, companysettings.FieldDefaultCurrency, companysettings.FieldTimezone, companysettings.FieldDateFormat, companysettings.FieldTimeFormat:
 			values[i] = new(sql.NullString)
 		case companysettings.FieldCreatedAt, companysettings.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -173,12 +171,6 @@ func (_m *CompanySettings) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.TimeFormat = value.String
 			}
-		case companysettings.FieldOfficerRemunerationPolicy:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field officer_remuneration_policy", values[i])
-			} else if value.Valid {
-				_m.OfficerRemunerationPolicy = value.String
-			}
 		case companysettings.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field created_at", values[i])
@@ -268,9 +260,6 @@ func (_m *CompanySettings) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("time_format=")
 	builder.WriteString(_m.TimeFormat)
-	builder.WriteString(", ")
-	builder.WriteString("officer_remuneration_policy=")
-	builder.WriteString(_m.OfficerRemunerationPolicy)
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

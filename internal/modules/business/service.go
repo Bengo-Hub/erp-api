@@ -39,20 +39,6 @@ type SettingsInput struct {
 	Timezone                string
 	DateFormat              string
 	TimeFormat              string
-	// OfficerRemunerationPolicy: "" keeps the stored value; otherwise one of the
-	// OfficerRemuneration* constants.
-	OfficerRemunerationPolicy string
-}
-
-// Officer remuneration policies (CompanySettings.officer_remuneration_policy).
-const (
-	OfficerRemunerationFlexible         = "flexible"
-	OfficerRemunerationDividendsAndBonus = "dividends_and_bonus"
-)
-
-// ValidOfficerRemunerationPolicy reports whether p is a known policy.
-func ValidOfficerRemunerationPolicy(p string) bool {
-	return p == OfficerRemunerationFlexible || p == OfficerRemunerationDividendsAndBonus
 }
 
 // GetSettings returns the tenant's company settings (or ent.NotFound when unset).
@@ -64,10 +50,6 @@ func (s *Service) GetSettings(ctx context.Context, tenantID uuid.UUID) (*ent.Com
 func (s *Service) UpsertSettings(ctx context.Context, tenantID uuid.UUID, in SettingsInput) (*ent.CompanySettings, error) {
 	if in.FinancialYearStartMonth < 0 || in.FinancialYearStartMonth > 12 {
 		return nil, fmt.Errorf("business: financial_year_start_month must be 0-12")
-	}
-	if in.OfficerRemunerationPolicy != "" && !ValidOfficerRemunerationPolicy(in.OfficerRemunerationPolicy) {
-		return nil, fmt.Errorf("business: officer_remuneration_policy must be %q or %q",
-			OfficerRemunerationFlexible, OfficerRemunerationDividendsAndBonus)
 	}
 	existing, err := s.orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).Only(ctx)
 	if ent.IsNotFound(err) {
@@ -91,9 +73,6 @@ func (s *Service) UpsertSettings(ctx context.Context, tenantID uuid.UUID, in Set
 		}
 		if in.TimeFormat != "" {
 			b = b.SetTimeFormat(in.TimeFormat)
-		}
-		if in.OfficerRemunerationPolicy != "" {
-			b = b.SetOfficerRemunerationPolicy(in.OfficerRemunerationPolicy)
 		}
 		row, cerr := b.Save(ctx)
 		if cerr != nil {
@@ -128,9 +107,6 @@ func (s *Service) UpsertSettings(ctx context.Context, tenantID uuid.UUID, in Set
 	}
 	if in.TimeFormat != "" {
 		u = u.SetTimeFormat(in.TimeFormat)
-	}
-	if in.OfficerRemunerationPolicy != "" {
-		u = u.SetOfficerRemunerationPolicy(in.OfficerRemunerationPolicy)
 	}
 	row, uerr := u.Save(ctx)
 	if uerr != nil {

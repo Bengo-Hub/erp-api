@@ -46,6 +46,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/department"
 	"github.com/Bengo-Hub/erp-api/internal/ent/devicecommand"
 	"github.com/Bengo-Hub/erp-api/internal/ent/documentsequence"
+	"github.com/Bengo-Hub/erp-api/internal/ent/documentshare"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebenefit"
@@ -220,6 +221,7 @@ func checkColumn(t, c string) error {
 			department.Table:                department.ValidColumn,
 			devicecommand.Table:             devicecommand.ValidColumn,
 			documentsequence.Table:          documentsequence.ValidColumn,
+			documentshare.Table:             documentshare.ValidColumn,
 			esssettings.Table:               esssettings.ValidColumn,
 			employee.Table:                  employee.ValidColumn,
 			employeebankaccount.Table:       employeebankaccount.ValidColumn,

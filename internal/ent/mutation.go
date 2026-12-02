@@ -46,6 +46,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/department"
 	"github.com/Bengo-Hub/erp-api/internal/ent/devicecommand"
 	"github.com/Bengo-Hub/erp-api/internal/ent/documentsequence"
+	"github.com/Bengo-Hub/erp-api/internal/ent/documentshare"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebenefit"
@@ -175,6 +176,7 @@ const (
 	TypeDepartment                = "Department"
 	TypeDeviceCommand             = "DeviceCommand"
 	TypeDocumentSequence          = "DocumentSequence"
+	TypeDocumentShare             = "DocumentShare"
 	TypeESSSettings               = "ESSSettings"
 	TypeEmployee                  = "Employee"
 	TypeEmployeeBankAccount       = "EmployeeBankAccount"
@@ -27939,7 +27941,6 @@ type CompanySettingsMutation struct {
 	timezone                      *string
 	date_format                   *string
 	time_format                   *string
-	officer_remuneration_policy   *string
 	created_at                    *time.Time
 	updated_at                    *time.Time
 	clearedFields                 map[string]struct{}
@@ -28680,42 +28681,6 @@ func (m *CompanySettingsMutation) ResetTimeFormat() {
 	m.time_format = nil
 }
 
-// SetOfficerRemunerationPolicy sets the "officer_remuneration_policy" field.
-func (m *CompanySettingsMutation) SetOfficerRemunerationPolicy(s string) {
-	m.officer_remuneration_policy = &s
-}
-
-// OfficerRemunerationPolicy returns the value of the "officer_remuneration_policy" field in the mutation.
-func (m *CompanySettingsMutation) OfficerRemunerationPolicy() (r string, exists bool) {
-	v := m.officer_remuneration_policy
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldOfficerRemunerationPolicy returns the old "officer_remuneration_policy" field's value of the CompanySettings entity.
-// If the CompanySettings object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *CompanySettingsMutation) OldOfficerRemunerationPolicy(ctx context.Context) (v string, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldOfficerRemunerationPolicy is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldOfficerRemunerationPolicy requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldOfficerRemunerationPolicy: %w", err)
-	}
-	return oldValue.OfficerRemunerationPolicy, nil
-}
-
-// ResetOfficerRemunerationPolicy resets all changes to the "officer_remuneration_policy" field.
-func (m *CompanySettingsMutation) ResetOfficerRemunerationPolicy() {
-	m.officer_remuneration_policy = nil
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (m *CompanySettingsMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -28822,7 +28787,7 @@ func (m *CompanySettingsMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CompanySettingsMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 16)
 	if m.tenant_id != nil {
 		fields = append(fields, companysettings.FieldTenantID)
 	}
@@ -28864,9 +28829,6 @@ func (m *CompanySettingsMutation) Fields() []string {
 	}
 	if m.time_format != nil {
 		fields = append(fields, companysettings.FieldTimeFormat)
-	}
-	if m.officer_remuneration_policy != nil {
-		fields = append(fields, companysettings.FieldOfficerRemunerationPolicy)
 	}
 	if m.created_at != nil {
 		fields = append(fields, companysettings.FieldCreatedAt)
@@ -28910,8 +28872,6 @@ func (m *CompanySettingsMutation) Field(name string) (ent.Value, bool) {
 		return m.DateFormat()
 	case companysettings.FieldTimeFormat:
 		return m.TimeFormat()
-	case companysettings.FieldOfficerRemunerationPolicy:
-		return m.OfficerRemunerationPolicy()
 	case companysettings.FieldCreatedAt:
 		return m.CreatedAt()
 	case companysettings.FieldUpdatedAt:
@@ -28953,8 +28913,6 @@ func (m *CompanySettingsMutation) OldField(ctx context.Context, name string) (en
 		return m.OldDateFormat(ctx)
 	case companysettings.FieldTimeFormat:
 		return m.OldTimeFormat(ctx)
-	case companysettings.FieldOfficerRemunerationPolicy:
-		return m.OldOfficerRemunerationPolicy(ctx)
 	case companysettings.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	case companysettings.FieldUpdatedAt:
@@ -29065,13 +29023,6 @@ func (m *CompanySettingsMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTimeFormat(v)
-		return nil
-	case companysettings.FieldOfficerRemunerationPolicy:
-		v, ok := value.(string)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetOfficerRemunerationPolicy(v)
 		return nil
 	case companysettings.FieldCreatedAt:
 		v, ok := value.(time.Time)
@@ -29243,9 +29194,6 @@ func (m *CompanySettingsMutation) ResetField(name string) error {
 		return nil
 	case companysettings.FieldTimeFormat:
 		m.ResetTimeFormat()
-		return nil
-	case companysettings.FieldOfficerRemunerationPolicy:
-		m.ResetOfficerRemunerationPolicy()
 		return nil
 	case companysettings.FieldCreatedAt:
 		m.ResetCreatedAt()
@@ -37413,6 +37361,1175 @@ func (m *DocumentSequenceMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *DocumentSequenceMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown DocumentSequence edge %s", name)
+}
+
+// DocumentShareMutation represents an operation that mutates the DocumentShare nodes in the graph.
+type DocumentShareMutation struct {
+	config
+	op                    Op
+	typ                   string
+	id                    *uuid.UUID
+	tenant_id             *uuid.UUID
+	target_type           *string
+	target_id             *string
+	employee_id           *uuid.UUID
+	params                *map[string]string
+	token_hash            *string
+	allowed_formats       *[]string
+	appendallowed_formats []string
+	expires_at            *time.Time
+	revoked_at            *time.Time
+	created_by            *uuid.UUID
+	access_count          *int
+	addaccess_count       *int
+	last_accessed_at      *time.Time
+	created_at            *time.Time
+	clearedFields         map[string]struct{}
+	done                  bool
+	oldValue              func(context.Context) (*DocumentShare, error)
+	predicates            []predicate.DocumentShare
+}
+
+var _ ent.Mutation = (*DocumentShareMutation)(nil)
+
+// documentshareOption allows management of the mutation configuration using functional options.
+type documentshareOption func(*DocumentShareMutation)
+
+// newDocumentShareMutation creates new mutation for the DocumentShare entity.
+func newDocumentShareMutation(c config, op Op, opts ...documentshareOption) *DocumentShareMutation {
+	m := &DocumentShareMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDocumentShare,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDocumentShareID sets the ID field of the mutation.
+func withDocumentShareID(id uuid.UUID) documentshareOption {
+	return func(m *DocumentShareMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DocumentShare
+		)
+		m.oldValue = func(ctx context.Context) (*DocumentShare, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DocumentShare.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDocumentShare sets the old DocumentShare of the mutation.
+func withDocumentShare(node *DocumentShare) documentshareOption {
+	return func(m *DocumentShareMutation) {
+		m.oldValue = func(context.Context) (*DocumentShare, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DocumentShareMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DocumentShareMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of DocumentShare entities.
+func (m *DocumentShareMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DocumentShareMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DocumentShareMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DocumentShare.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *DocumentShareMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *DocumentShareMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *DocumentShareMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetTargetType sets the "target_type" field.
+func (m *DocumentShareMutation) SetTargetType(s string) {
+	m.target_type = &s
+}
+
+// TargetType returns the value of the "target_type" field in the mutation.
+func (m *DocumentShareMutation) TargetType() (r string, exists bool) {
+	v := m.target_type
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetType returns the old "target_type" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldTargetType(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetType is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetType requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetType: %w", err)
+	}
+	return oldValue.TargetType, nil
+}
+
+// ResetTargetType resets all changes to the "target_type" field.
+func (m *DocumentShareMutation) ResetTargetType() {
+	m.target_type = nil
+}
+
+// SetTargetID sets the "target_id" field.
+func (m *DocumentShareMutation) SetTargetID(s string) {
+	m.target_id = &s
+}
+
+// TargetID returns the value of the "target_id" field in the mutation.
+func (m *DocumentShareMutation) TargetID() (r string, exists bool) {
+	v := m.target_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetID returns the old "target_id" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldTargetID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetID: %w", err)
+	}
+	return oldValue.TargetID, nil
+}
+
+// ResetTargetID resets all changes to the "target_id" field.
+func (m *DocumentShareMutation) ResetTargetID() {
+	m.target_id = nil
+}
+
+// SetEmployeeID sets the "employee_id" field.
+func (m *DocumentShareMutation) SetEmployeeID(u uuid.UUID) {
+	m.employee_id = &u
+}
+
+// EmployeeID returns the value of the "employee_id" field in the mutation.
+func (m *DocumentShareMutation) EmployeeID() (r uuid.UUID, exists bool) {
+	v := m.employee_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmployeeID returns the old "employee_id" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldEmployeeID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmployeeID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmployeeID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmployeeID: %w", err)
+	}
+	return oldValue.EmployeeID, nil
+}
+
+// ClearEmployeeID clears the value of the "employee_id" field.
+func (m *DocumentShareMutation) ClearEmployeeID() {
+	m.employee_id = nil
+	m.clearedFields[documentshare.FieldEmployeeID] = struct{}{}
+}
+
+// EmployeeIDCleared returns if the "employee_id" field was cleared in this mutation.
+func (m *DocumentShareMutation) EmployeeIDCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldEmployeeID]
+	return ok
+}
+
+// ResetEmployeeID resets all changes to the "employee_id" field.
+func (m *DocumentShareMutation) ResetEmployeeID() {
+	m.employee_id = nil
+	delete(m.clearedFields, documentshare.FieldEmployeeID)
+}
+
+// SetParams sets the "params" field.
+func (m *DocumentShareMutation) SetParams(value map[string]string) {
+	m.params = &value
+}
+
+// Params returns the value of the "params" field in the mutation.
+func (m *DocumentShareMutation) Params() (r map[string]string, exists bool) {
+	v := m.params
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParams returns the old "params" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldParams(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParams is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParams requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParams: %w", err)
+	}
+	return oldValue.Params, nil
+}
+
+// ClearParams clears the value of the "params" field.
+func (m *DocumentShareMutation) ClearParams() {
+	m.params = nil
+	m.clearedFields[documentshare.FieldParams] = struct{}{}
+}
+
+// ParamsCleared returns if the "params" field was cleared in this mutation.
+func (m *DocumentShareMutation) ParamsCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldParams]
+	return ok
+}
+
+// ResetParams resets all changes to the "params" field.
+func (m *DocumentShareMutation) ResetParams() {
+	m.params = nil
+	delete(m.clearedFields, documentshare.FieldParams)
+}
+
+// SetTokenHash sets the "token_hash" field.
+func (m *DocumentShareMutation) SetTokenHash(s string) {
+	m.token_hash = &s
+}
+
+// TokenHash returns the value of the "token_hash" field in the mutation.
+func (m *DocumentShareMutation) TokenHash() (r string, exists bool) {
+	v := m.token_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenHash returns the old "token_hash" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldTokenHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenHash: %w", err)
+	}
+	return oldValue.TokenHash, nil
+}
+
+// ResetTokenHash resets all changes to the "token_hash" field.
+func (m *DocumentShareMutation) ResetTokenHash() {
+	m.token_hash = nil
+}
+
+// SetAllowedFormats sets the "allowed_formats" field.
+func (m *DocumentShareMutation) SetAllowedFormats(s []string) {
+	m.allowed_formats = &s
+	m.appendallowed_formats = nil
+}
+
+// AllowedFormats returns the value of the "allowed_formats" field in the mutation.
+func (m *DocumentShareMutation) AllowedFormats() (r []string, exists bool) {
+	v := m.allowed_formats
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAllowedFormats returns the old "allowed_formats" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldAllowedFormats(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAllowedFormats is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAllowedFormats requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAllowedFormats: %w", err)
+	}
+	return oldValue.AllowedFormats, nil
+}
+
+// AppendAllowedFormats adds s to the "allowed_formats" field.
+func (m *DocumentShareMutation) AppendAllowedFormats(s []string) {
+	m.appendallowed_formats = append(m.appendallowed_formats, s...)
+}
+
+// AppendedAllowedFormats returns the list of values that were appended to the "allowed_formats" field in this mutation.
+func (m *DocumentShareMutation) AppendedAllowedFormats() ([]string, bool) {
+	if len(m.appendallowed_formats) == 0 {
+		return nil, false
+	}
+	return m.appendallowed_formats, true
+}
+
+// ClearAllowedFormats clears the value of the "allowed_formats" field.
+func (m *DocumentShareMutation) ClearAllowedFormats() {
+	m.allowed_formats = nil
+	m.appendallowed_formats = nil
+	m.clearedFields[documentshare.FieldAllowedFormats] = struct{}{}
+}
+
+// AllowedFormatsCleared returns if the "allowed_formats" field was cleared in this mutation.
+func (m *DocumentShareMutation) AllowedFormatsCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldAllowedFormats]
+	return ok
+}
+
+// ResetAllowedFormats resets all changes to the "allowed_formats" field.
+func (m *DocumentShareMutation) ResetAllowedFormats() {
+	m.allowed_formats = nil
+	m.appendallowed_formats = nil
+	delete(m.clearedFields, documentshare.FieldAllowedFormats)
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *DocumentShareMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *DocumentShareMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldExpiresAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ClearExpiresAt clears the value of the "expires_at" field.
+func (m *DocumentShareMutation) ClearExpiresAt() {
+	m.expires_at = nil
+	m.clearedFields[documentshare.FieldExpiresAt] = struct{}{}
+}
+
+// ExpiresAtCleared returns if the "expires_at" field was cleared in this mutation.
+func (m *DocumentShareMutation) ExpiresAtCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldExpiresAt]
+	return ok
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *DocumentShareMutation) ResetExpiresAt() {
+	m.expires_at = nil
+	delete(m.clearedFields, documentshare.FieldExpiresAt)
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *DocumentShareMutation) SetRevokedAt(t time.Time) {
+	m.revoked_at = &t
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *DocumentShareMutation) RevokedAt() (r time.Time, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldRevokedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// ClearRevokedAt clears the value of the "revoked_at" field.
+func (m *DocumentShareMutation) ClearRevokedAt() {
+	m.revoked_at = nil
+	m.clearedFields[documentshare.FieldRevokedAt] = struct{}{}
+}
+
+// RevokedAtCleared returns if the "revoked_at" field was cleared in this mutation.
+func (m *DocumentShareMutation) RevokedAtCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldRevokedAt]
+	return ok
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *DocumentShareMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	delete(m.clearedFields, documentshare.FieldRevokedAt)
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (m *DocumentShareMutation) SetCreatedBy(u uuid.UUID) {
+	m.created_by = &u
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *DocumentShareMutation) CreatedBy() (r uuid.UUID, exists bool) {
+	v := m.created_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldCreatedBy(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ClearCreatedBy clears the value of the "created_by" field.
+func (m *DocumentShareMutation) ClearCreatedBy() {
+	m.created_by = nil
+	m.clearedFields[documentshare.FieldCreatedBy] = struct{}{}
+}
+
+// CreatedByCleared returns if the "created_by" field was cleared in this mutation.
+func (m *DocumentShareMutation) CreatedByCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldCreatedBy]
+	return ok
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *DocumentShareMutation) ResetCreatedBy() {
+	m.created_by = nil
+	delete(m.clearedFields, documentshare.FieldCreatedBy)
+}
+
+// SetAccessCount sets the "access_count" field.
+func (m *DocumentShareMutation) SetAccessCount(i int) {
+	m.access_count = &i
+	m.addaccess_count = nil
+}
+
+// AccessCount returns the value of the "access_count" field in the mutation.
+func (m *DocumentShareMutation) AccessCount() (r int, exists bool) {
+	v := m.access_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccessCount returns the old "access_count" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldAccessCount(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccessCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccessCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccessCount: %w", err)
+	}
+	return oldValue.AccessCount, nil
+}
+
+// AddAccessCount adds i to the "access_count" field.
+func (m *DocumentShareMutation) AddAccessCount(i int) {
+	if m.addaccess_count != nil {
+		*m.addaccess_count += i
+	} else {
+		m.addaccess_count = &i
+	}
+}
+
+// AddedAccessCount returns the value that was added to the "access_count" field in this mutation.
+func (m *DocumentShareMutation) AddedAccessCount() (r int, exists bool) {
+	v := m.addaccess_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccessCount resets all changes to the "access_count" field.
+func (m *DocumentShareMutation) ResetAccessCount() {
+	m.access_count = nil
+	m.addaccess_count = nil
+}
+
+// SetLastAccessedAt sets the "last_accessed_at" field.
+func (m *DocumentShareMutation) SetLastAccessedAt(t time.Time) {
+	m.last_accessed_at = &t
+}
+
+// LastAccessedAt returns the value of the "last_accessed_at" field in the mutation.
+func (m *DocumentShareMutation) LastAccessedAt() (r time.Time, exists bool) {
+	v := m.last_accessed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastAccessedAt returns the old "last_accessed_at" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldLastAccessedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastAccessedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastAccessedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastAccessedAt: %w", err)
+	}
+	return oldValue.LastAccessedAt, nil
+}
+
+// ClearLastAccessedAt clears the value of the "last_accessed_at" field.
+func (m *DocumentShareMutation) ClearLastAccessedAt() {
+	m.last_accessed_at = nil
+	m.clearedFields[documentshare.FieldLastAccessedAt] = struct{}{}
+}
+
+// LastAccessedAtCleared returns if the "last_accessed_at" field was cleared in this mutation.
+func (m *DocumentShareMutation) LastAccessedAtCleared() bool {
+	_, ok := m.clearedFields[documentshare.FieldLastAccessedAt]
+	return ok
+}
+
+// ResetLastAccessedAt resets all changes to the "last_accessed_at" field.
+func (m *DocumentShareMutation) ResetLastAccessedAt() {
+	m.last_accessed_at = nil
+	delete(m.clearedFields, documentshare.FieldLastAccessedAt)
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DocumentShareMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DocumentShareMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the DocumentShare entity.
+// If the DocumentShare object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DocumentShareMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DocumentShareMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// Where appends a list predicates to the DocumentShareMutation builder.
+func (m *DocumentShareMutation) Where(ps ...predicate.DocumentShare) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DocumentShareMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DocumentShareMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DocumentShare, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DocumentShareMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DocumentShareMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DocumentShare).
+func (m *DocumentShareMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DocumentShareMutation) Fields() []string {
+	fields := make([]string, 0, 13)
+	if m.tenant_id != nil {
+		fields = append(fields, documentshare.FieldTenantID)
+	}
+	if m.target_type != nil {
+		fields = append(fields, documentshare.FieldTargetType)
+	}
+	if m.target_id != nil {
+		fields = append(fields, documentshare.FieldTargetID)
+	}
+	if m.employee_id != nil {
+		fields = append(fields, documentshare.FieldEmployeeID)
+	}
+	if m.params != nil {
+		fields = append(fields, documentshare.FieldParams)
+	}
+	if m.token_hash != nil {
+		fields = append(fields, documentshare.FieldTokenHash)
+	}
+	if m.allowed_formats != nil {
+		fields = append(fields, documentshare.FieldAllowedFormats)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, documentshare.FieldExpiresAt)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, documentshare.FieldRevokedAt)
+	}
+	if m.created_by != nil {
+		fields = append(fields, documentshare.FieldCreatedBy)
+	}
+	if m.access_count != nil {
+		fields = append(fields, documentshare.FieldAccessCount)
+	}
+	if m.last_accessed_at != nil {
+		fields = append(fields, documentshare.FieldLastAccessedAt)
+	}
+	if m.created_at != nil {
+		fields = append(fields, documentshare.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DocumentShareMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case documentshare.FieldTenantID:
+		return m.TenantID()
+	case documentshare.FieldTargetType:
+		return m.TargetType()
+	case documentshare.FieldTargetID:
+		return m.TargetID()
+	case documentshare.FieldEmployeeID:
+		return m.EmployeeID()
+	case documentshare.FieldParams:
+		return m.Params()
+	case documentshare.FieldTokenHash:
+		return m.TokenHash()
+	case documentshare.FieldAllowedFormats:
+		return m.AllowedFormats()
+	case documentshare.FieldExpiresAt:
+		return m.ExpiresAt()
+	case documentshare.FieldRevokedAt:
+		return m.RevokedAt()
+	case documentshare.FieldCreatedBy:
+		return m.CreatedBy()
+	case documentshare.FieldAccessCount:
+		return m.AccessCount()
+	case documentshare.FieldLastAccessedAt:
+		return m.LastAccessedAt()
+	case documentshare.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DocumentShareMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case documentshare.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case documentshare.FieldTargetType:
+		return m.OldTargetType(ctx)
+	case documentshare.FieldTargetID:
+		return m.OldTargetID(ctx)
+	case documentshare.FieldEmployeeID:
+		return m.OldEmployeeID(ctx)
+	case documentshare.FieldParams:
+		return m.OldParams(ctx)
+	case documentshare.FieldTokenHash:
+		return m.OldTokenHash(ctx)
+	case documentshare.FieldAllowedFormats:
+		return m.OldAllowedFormats(ctx)
+	case documentshare.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case documentshare.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	case documentshare.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
+	case documentshare.FieldAccessCount:
+		return m.OldAccessCount(ctx)
+	case documentshare.FieldLastAccessedAt:
+		return m.OldLastAccessedAt(ctx)
+	case documentshare.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown DocumentShare field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DocumentShareMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case documentshare.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case documentshare.FieldTargetType:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetType(v)
+		return nil
+	case documentshare.FieldTargetID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetID(v)
+		return nil
+	case documentshare.FieldEmployeeID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmployeeID(v)
+		return nil
+	case documentshare.FieldParams:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParams(v)
+		return nil
+	case documentshare.FieldTokenHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenHash(v)
+		return nil
+	case documentshare.FieldAllowedFormats:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAllowedFormats(v)
+		return nil
+	case documentshare.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case documentshare.FieldRevokedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	case documentshare.FieldCreatedBy:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
+		return nil
+	case documentshare.FieldAccessCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccessCount(v)
+		return nil
+	case documentshare.FieldLastAccessedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastAccessedAt(v)
+		return nil
+	case documentshare.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DocumentShare field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DocumentShareMutation) AddedFields() []string {
+	var fields []string
+	if m.addaccess_count != nil {
+		fields = append(fields, documentshare.FieldAccessCount)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DocumentShareMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case documentshare.FieldAccessCount:
+		return m.AddedAccessCount()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DocumentShareMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case documentshare.FieldAccessCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccessCount(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DocumentShare numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DocumentShareMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(documentshare.FieldEmployeeID) {
+		fields = append(fields, documentshare.FieldEmployeeID)
+	}
+	if m.FieldCleared(documentshare.FieldParams) {
+		fields = append(fields, documentshare.FieldParams)
+	}
+	if m.FieldCleared(documentshare.FieldAllowedFormats) {
+		fields = append(fields, documentshare.FieldAllowedFormats)
+	}
+	if m.FieldCleared(documentshare.FieldExpiresAt) {
+		fields = append(fields, documentshare.FieldExpiresAt)
+	}
+	if m.FieldCleared(documentshare.FieldRevokedAt) {
+		fields = append(fields, documentshare.FieldRevokedAt)
+	}
+	if m.FieldCleared(documentshare.FieldCreatedBy) {
+		fields = append(fields, documentshare.FieldCreatedBy)
+	}
+	if m.FieldCleared(documentshare.FieldLastAccessedAt) {
+		fields = append(fields, documentshare.FieldLastAccessedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DocumentShareMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DocumentShareMutation) ClearField(name string) error {
+	switch name {
+	case documentshare.FieldEmployeeID:
+		m.ClearEmployeeID()
+		return nil
+	case documentshare.FieldParams:
+		m.ClearParams()
+		return nil
+	case documentshare.FieldAllowedFormats:
+		m.ClearAllowedFormats()
+		return nil
+	case documentshare.FieldExpiresAt:
+		m.ClearExpiresAt()
+		return nil
+	case documentshare.FieldRevokedAt:
+		m.ClearRevokedAt()
+		return nil
+	case documentshare.FieldCreatedBy:
+		m.ClearCreatedBy()
+		return nil
+	case documentshare.FieldLastAccessedAt:
+		m.ClearLastAccessedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown DocumentShare nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DocumentShareMutation) ResetField(name string) error {
+	switch name {
+	case documentshare.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case documentshare.FieldTargetType:
+		m.ResetTargetType()
+		return nil
+	case documentshare.FieldTargetID:
+		m.ResetTargetID()
+		return nil
+	case documentshare.FieldEmployeeID:
+		m.ResetEmployeeID()
+		return nil
+	case documentshare.FieldParams:
+		m.ResetParams()
+		return nil
+	case documentshare.FieldTokenHash:
+		m.ResetTokenHash()
+		return nil
+	case documentshare.FieldAllowedFormats:
+		m.ResetAllowedFormats()
+		return nil
+	case documentshare.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case documentshare.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	case documentshare.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
+	case documentshare.FieldAccessCount:
+		m.ResetAccessCount()
+		return nil
+	case documentshare.FieldLastAccessedAt:
+		m.ResetLastAccessedAt()
+		return nil
+	case documentshare.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown DocumentShare field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DocumentShareMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DocumentShareMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DocumentShareMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DocumentShareMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DocumentShareMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DocumentShareMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DocumentShareMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown DocumentShare unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DocumentShareMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown DocumentShare edge %s", name)
 }
 
 // ESSSettingsMutation represents an operation that mutates the ESSSettings nodes in the graph.
