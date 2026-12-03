@@ -127,6 +127,10 @@ func run() error {
 	// link, exit) writes erp.employee.upserted to the outbox in the same transaction.
 	orm.Employee.Use(employees.UpsertedEventHook(cfg.Events.SourceService))
 
+	// Push erp's role catalogue to auth-api in the background (bounded retries with backoff;
+	// never blocks the start). It stops with the shutdown signal.
+	newRoleSync(cfg.Auth.ServiceURL, cfg.Auth.APIKey, orm, log).Start(ctx)
+
 	// Schema changes only through cmd/migrate (direct connection, advisory lock). An unlocked
 	// in-process auto-migrate on every replica start was removed.
 

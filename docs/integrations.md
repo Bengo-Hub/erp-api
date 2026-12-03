@@ -22,7 +22,7 @@ data. ERP = client only for all of them.
   projected into employees from `auth.user.created|updated` (2026-06-15, `modules/consumers/auth_user_sync`;
   staff only since 2026-12-03).
   Outbound S2S to auth: `GET /api/v1/s2s/{tenant}/users` (employee backfill and non-staff review, `cmd/sync-employees`)
-  and `POST /api/v1/s2s/roles/sync` (idempotent service-role registry push from `cmd/seed`).
+  and `POST /api/v1/s2s/roles/sync` (role catalogue push from the server at start, `internal/rolesync`; see section 2).
 - **treasury (finance-service)** — payroll disbursement `POST /api/v1/s2s/{tenant}/payouts/disburse`
   (`internal/platform/treasury`, transport via `shared-service-client` with `X-API-Key:
   INTERNAL_SERVICE_KEY` + per-batch `Idempotency-Key`); ERP publishes `erp.payroll.processed` (treasury posts the GL
@@ -130,12 +130,19 @@ tenant-scoped. Base URLs come from `internal/config/config.go`.
 | auth-api | `GET /api/v1/tenants/{slug}/outlets` | `services/usersync` | outlets to mirror |
 | auth-api | `GET /.well-known/jwks.json` | `shared-auth-client` | RS256 public keys |
 | auth-api | `GET /api/v1/s2s/{tenant}/users` | `cmd/sync-employees`, `platform/auth/members.go` | employee backfill (`?kind=staff`) and non-staff review (all members) (`id`, `email`, `name`, `roles`, `outlet_id`, `account_type`, `kind`); membership checks for roles given in ERP |
-| auth-api | `POST /api/v1/s2s/roles/sync` | `cmd/seed` | idempotent push of the service role catalogue |
+| auth-api | `POST /api/v1/s2s/roles/sync` | `cmd/server` (`rbac.SSOCatalogue`, `internal/rolesync`) | role catalogue push, see "Role sync to the SSO" below |
 | treasury-api | `GET /api/v1/s2s/{tenant}/taxes`, `.../taxes/{code}` | `platform/treasury` | sales tax codes (not used for payroll) |
 | treasury-api | `POST /api/v1/s2s/{tenant}/payouts/disburse` | `platform/treasury`, `modules/payroll` | disburse net pay; per-batch `Idempotency-Key`; body `{payouts:[{recipient_id, amount, currency, payment_method, reference_id, description}]}` |
 | treasury-api | `POST /api/v1/s2s/{tenant}/budgets/claim-check` | `platform/treasury` | budget check before a claim is approved |
 | subscriptions-api | `GET /api/v1/tenants/{id}/subscription` | `platform/subscriptions` | feature entitlement |
 | projects-api | project lookups | `platform/lookups` | project names for pickers and cost splits |
+
+### Role sync to the SSO (2026-12-03)
+
+- **What:** every built-in role (`rbac.BuiltInRoleCodes`, the roles `cmd/seed` creates) under its seed name, scope `erp`, as one complete catalogue (`complete: true`). Each role carries the permission codes of its global row as the seed wrote them; if that read fails the roles go without them and a warning is logged. A company's own roles stay in erp.
+- **When:** `cmd/server` pushes it in the background at every start through `internal/rolesync` (the package the other Go services share). The seed's one-shot push was removed: the seed runs in the entrypoint before the server, so retries there would hold up the start.
+- **Retries:** 6 attempts, 15 s per call, exponential backoff with jitter from 2 s capped at 2 minutes. A 408, 429, 5xx or network error is retried and any other 4xx is not. After the last attempt it logs an error and waits for the next start; startup never waits. Auth: `X-API-Key: INTERNAL_SERVICE_KEY`.
+- Auth records the permissions with the push and does not link them to its roles, so tokens are unchanged. `staff` is a core platform role in auth, so auth keeps it as it is and lists it as a conflict in its response.
 
 ### Inbound endpoints
 
