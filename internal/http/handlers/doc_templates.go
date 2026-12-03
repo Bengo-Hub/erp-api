@@ -359,6 +359,9 @@ func (h *DocTemplatesHandler) PreviewTemplate(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusOK, map[string]any{"key": key, "title": in.DocumentTitle(), "html": body})
 		return
 	}
+	if wordExportRefused(w, r, scope.TenantID, format) {
+		return
+	}
 	file, mime, err := exportDocument(format, in, body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "format must be html, pdf or docx")

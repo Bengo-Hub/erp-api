@@ -301,7 +301,9 @@ func run() error {
 	// HR document upload/streaming + branded employment-contract PDF (tenant letterhead).
 	employeesHandler.WithMedia(mediaStore).WithBranding(brandingClient).WithTemplates(docTemplatesSvc)
 	docTemplatesHandler := handlers.NewDocTemplatesHandler(log, docTemplatesSvc, employeesSvc, brandingClient)
-	docSharesHandler := handlers.NewDocSharesHandler(log, docTemplatesSvc, employeesSvc, brandingClient, mediaStore)
+	docSharesHandler := handlers.NewDocSharesHandler(log, docTemplatesSvc, employeesSvc, brandingClient, mediaStore).
+		WithSubscriptions(subsGate)
+	handlers.SetDocumentSharingGate(subsGate)
 	// Cost-allocation lookups: proxy projects-service + treasury cost-centers (JWT-forwarded);
 	// falls back to ERP-derived distinct ids when an upstream is unconfigured/unavailable.
 	lookupsClient := lookups.NewClient(cfg.Services.ProjectsURL, cfg.Services.TreasuryURL, cfg.Auth.APIKey, log)

@@ -270,6 +270,13 @@ contract and attendance rows stay.
 standard library only (headings, paragraphs, bold, italic, underline, lists, line breaks, simple
 tables, a page header with the company name).
 
+**Plan gate (2026-12-03).** Share links and Word (.docx) downloads need the subscriptions feature
+`document_sharing` (ERP tier 2+, PowerSuite Professional, use-case tier 3+; subscriptions-api
+f025679). Creating a share link and the authenticated contract and template Word downloads answer
+403 `feature_not_in_plan` without it; links already created keep working. PDF, templates and
+contracts themselves are core HR and never gated. The gate is the subscriptions client, which fails
+open, so a subscriptions outage never blocks a paying tenant.
+
 **Share links.** `document_shares` (migration `20261202160000_document_shares_drop_officer_policy`)
 stores one row per link: tenant, `target_type` (`contract`, `employee_document`, `document_template`),
 `target_id` (employee id, document id or template key), optional `employee_id`, render `params`,

@@ -1225,6 +1225,9 @@ func (h *EmployeesHandler) ContractPDF(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("format") == doctemplates.FormatDOCX {
 		format = doctemplates.FormatDOCX
 	}
+	if wordExportRefused(w, r, scope.TenantID, format) {
+		return
+	}
 	body, mime, filename, err := h.contractFile(scope, id, r.URL.Query().Get("type"), r.URL.Query().Get("role"), format)
 	if ent.IsNotFound(err) {
 		writeError(w, http.StatusNotFound, "not_found", "employee not found")

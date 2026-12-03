@@ -30,6 +30,46 @@ type DocSharesHandler struct {
 	emp   *employees.Service
 	brd   *platformauth.BrandingClient
 	media *media.Store
+	// subs gates link creation on the plan feature DocumentSharingFeature (nil: not gated).
+	subs featureChecker
+}
+
+// DocumentSharingFeature is the subscriptions-api feature code for share links and Word export.
+// Templates and contracts themselves are core HR and never plan-gated.
+const DocumentSharingFeature = "document_sharing"
+
+// featureChecker is the subscriptions gate (platform/subscriptions.Client.HasFeature, which fails
+// open on errors so a pricing-API outage never blocks a paying tenant).
+type featureChecker interface {
+	HasFeature(ctx context.Context, tenantID uuid.UUID, code string) bool
+}
+
+// WithSubscriptions sets the plan gate for share links.
+func (h *DocSharesHandler) WithSubscriptions(c featureChecker) *DocSharesHandler {
+	h.subs = c
+	return h
+}
+
+// wordExportGate gates authenticated Word (.docx) downloads of contracts and templates on the same
+// plan feature as share links (SetDocumentSharingGate at startup; nil: not gated). PDF stays core.
+var wordExportGate featureChecker
+
+// SetDocumentSharingGate sets the plan gate for Word downloads (the subscriptions client).
+func SetDocumentSharingGate(c featureChecker) { wordExportGate = c }
+
+// wordExportRefused answers 403 feature_not_in_plan when format is docx and the tenant's plan lacks
+// document sharing. It answers true after writing the refusal.
+func wordExportRefused(w http.ResponseWriter, r *http.Request, tenantID uuid.UUID, format string) bool {
+	if format != doctemplates.FormatDOCX || wordExportGate == nil || wordExportGate.HasFeature(r.Context(), tenantID, DocumentSharingFeature) {
+		return false
+	}
+	writeError(w, http.StatusForbidden, "feature_not_in_plan", "Word downloads are not included in your plan. Download the PDF, or upgrade to export Word documents.")
+	return true
+}
+
+// sharingAllowed reports whether the tenant's plan includes document sharing.
+func (h *DocSharesHandler) sharingAllowed(ctx context.Context, tenantID uuid.UUID) bool {
+	return h.subs == nil || h.subs.HasFeature(ctx, tenantID, DocumentSharingFeature)
 }
 
 func NewDocSharesHandler(log *zap.Logger, svc *doctemplates.Service, emp *employees.Service, branding *platformauth.BrandingClient, m *media.Store) *DocSharesHandler {
@@ -168,6 +208,10 @@ func (h *DocSharesHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !requireSharePermission(w, scope, guard, true) {
+		return
+	}
+	if !h.sharingAllowed(r.Context(), scope.TenantID) {
+		writeError(w, http.StatusForbidden, "feature_not_in_plan", "Share links are not included in your plan. Upgrade to share documents by link.")
 		return
 	}
 	if err := h.checkTarget(r.Context(), scope.TenantID, &b); err != nil {
