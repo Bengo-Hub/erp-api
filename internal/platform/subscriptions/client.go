@@ -116,3 +116,23 @@ func (c *Client) getEntitlements(ctx context.Context, tenantID uuid.UUID) (*Enti
 	c.cache.Set(tenantID, &ent)
 	return &ent, nil
 }
+
+// ReportSeats sends the tenant's current count for a seat metric ("employees") to
+// subscriptions-api, which bills seats above the plan limit on the next invoice and never
+// refuses. The shared client's retry is bounded (see NewClient); a failed report is simply sent
+// again on the next run.
+func (c *Client) ReportSeats(ctx context.Context, tenantID uuid.UUID, metric string, count int) error {
+	if !c.Enabled() || tenantID == uuid.Nil {
+		return nil
+	}
+	headers := map[string]string{"X-API-Key": c.apiKey, "X-Tenant-ID": tenantID.String()}
+	body := map[string]any{"tenant_id": tenantID.String(), "metric": metric, "count": count}
+	resp, err := c.sc.Post(ctx, "/api/v1/s2s/usage/seats", body, headers)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("seat report: status %d", resp.StatusCode)
+	}
+	return nil
+}

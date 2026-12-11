@@ -41,3 +41,11 @@ Before planning or building any item here, research the products people already 
 ### Platform
 
 - Projects lookup client sends `X-Tenant-ID`; the fallback is a bounded `SELECT DISTINCT ... LIMIT`. Commit `0f794f2`.
+
+## HR and workforce (December 2026)
+
+Source: [cash control and commerce backlog](https://github.com/Bengo-Hub/codevertex-private-docs/blob/main/shared-docs-internal/backlog/2026-12-cash-control-commerce-backlog.md) (private), raised from a client proposal in December 2026. Item numbers (C1, C2 ...) match that doc.
+
+- [ ] C16: Offboarding and clearance, grievance cases, headcount plans with budgeted positions (linked to treasury budgets, C15), succession planning, employee asset assignment (inventory assets).
+- [ ] C16: Driver to employee link with logistics.
+- [x] C35: `internal/modules/seatreport` reports each tenant's active employee count (not terminated, not deleted; 0 once everyone has left) to subscriptions-api `POST /api/v1/s2s/usage/seats` every 6 hours on one replica (`ClaimPeriod`). Subscriptions bills the employees above the plan's `max_employees` at `overage_employee_price_per_month` and never refuses. ERP owns the count.

@@ -56,6 +56,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/rbac"
 	"github.com/Bengo-Hub/erp-api/internal/modules/recruitment"
 	"github.com/Bengo-Hub/erp-api/internal/modules/reports"
+	"github.com/Bengo-Hub/erp-api/internal/modules/seatreport"
 	"github.com/Bengo-Hub/erp-api/internal/modules/staffpurchase"
 	"github.com/Bengo-Hub/erp-api/internal/modules/tasks"
 	"github.com/Bengo-Hub/erp-api/internal/modules/training"
@@ -292,6 +293,8 @@ func run() error {
 	payrollDisburser := payroll.NewDisburser(orm, notifyPublisher, treasuryClient, log)
 	// POS↔ERP staff-credit: premium-gated recoverable created S2S by pos-api (staff_fund_from_salary).
 	subsGate := subs.NewClient(cfg.Services.SubscriptionsURL, cfg.Auth.APIKey, log)
+	// Active employee counts for plans that bill extra employees (C35).
+	seatreport.NewCron(orm, subsGate, log, 6*time.Hour).Start(ctx)
 	staffPurchaseSvc := staffpurchase.NewService(orm, employeesSvc, subsGate, notifyPublisher, log)
 	staffPurchaseHandler := handlers.NewStaffPurchaseHandler(log, staffPurchaseSvc)
 	// HR files (resumes, claim receipts, employee documents) on the shared object storage, all
