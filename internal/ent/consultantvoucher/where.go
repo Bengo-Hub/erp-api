@@ -1146,6 +1146,16 @@ func ApprovedAtNotNil() predicate.ConsultantVoucher {
 	return predicate.ConsultantVoucher(sql.FieldNotNull(FieldApprovedAt))
 }
 
+// MetadataIsNil applies the IsNil predicate on the "metadata" field.
+func MetadataIsNil() predicate.ConsultantVoucher {
+	return predicate.ConsultantVoucher(sql.FieldIsNull(FieldMetadata))
+}
+
+// MetadataNotNil applies the NotNil predicate on the "metadata" field.
+func MetadataNotNil() predicate.ConsultantVoucher {
+	return predicate.ConsultantVoucher(sql.FieldNotNull(FieldMetadata))
+}
+
 // DeleteStatusEQ applies the EQ predicate on the "delete_status" field.
 func DeleteStatusEQ(v bool) predicate.ConsultantVoucher {
 	return predicate.ConsultantVoucher(sql.FieldEQ(FieldDeleteStatus, v))

@@ -10612,6 +10612,7 @@ type ApprovalStepActionMutation struct {
 	acted_by             *uuid.UUID
 	acted_at             *time.Time
 	comment              *string
+	metadata             *map[string]interface{}
 	created_at           *time.Time
 	clearedFields        map[string]struct{}
 	request              *uuid.UUID
@@ -11219,6 +11220,55 @@ func (m *ApprovalStepActionMutation) ResetComment() {
 	delete(m.clearedFields, approvalstepaction.FieldComment)
 }
 
+// SetMetadata sets the "metadata" field.
+func (m *ApprovalStepActionMutation) SetMetadata(value map[string]interface{}) {
+	m.metadata = &value
+}
+
+// Metadata returns the value of the "metadata" field in the mutation.
+func (m *ApprovalStepActionMutation) Metadata() (r map[string]interface{}, exists bool) {
+	v := m.metadata
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMetadata returns the old "metadata" field's value of the ApprovalStepAction entity.
+// If the ApprovalStepAction object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ApprovalStepActionMutation) OldMetadata(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMetadata is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMetadata requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMetadata: %w", err)
+	}
+	return oldValue.Metadata, nil
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (m *ApprovalStepActionMutation) ClearMetadata() {
+	m.metadata = nil
+	m.clearedFields[approvalstepaction.FieldMetadata] = struct{}{}
+}
+
+// MetadataCleared returns if the "metadata" field was cleared in this mutation.
+func (m *ApprovalStepActionMutation) MetadataCleared() bool {
+	_, ok := m.clearedFields[approvalstepaction.FieldMetadata]
+	return ok
+}
+
+// ResetMetadata resets all changes to the "metadata" field.
+func (m *ApprovalStepActionMutation) ResetMetadata() {
+	m.metadata = nil
+	delete(m.clearedFields, approvalstepaction.FieldMetadata)
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (m *ApprovalStepActionMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -11316,7 +11366,7 @@ func (m *ApprovalStepActionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ApprovalStepActionMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.tenant_id != nil {
 		fields = append(fields, approvalstepaction.FieldTenantID)
 	}
@@ -11349,6 +11399,9 @@ func (m *ApprovalStepActionMutation) Fields() []string {
 	}
 	if m.comment != nil {
 		fields = append(fields, approvalstepaction.FieldComment)
+	}
+	if m.metadata != nil {
+		fields = append(fields, approvalstepaction.FieldMetadata)
 	}
 	if m.created_at != nil {
 		fields = append(fields, approvalstepaction.FieldCreatedAt)
@@ -11383,6 +11436,8 @@ func (m *ApprovalStepActionMutation) Field(name string) (ent.Value, bool) {
 		return m.ActedAt()
 	case approvalstepaction.FieldComment:
 		return m.Comment()
+	case approvalstepaction.FieldMetadata:
+		return m.Metadata()
 	case approvalstepaction.FieldCreatedAt:
 		return m.CreatedAt()
 	}
@@ -11416,6 +11471,8 @@ func (m *ApprovalStepActionMutation) OldField(ctx context.Context, name string) 
 		return m.OldActedAt(ctx)
 	case approvalstepaction.FieldComment:
 		return m.OldComment(ctx)
+	case approvalstepaction.FieldMetadata:
+		return m.OldMetadata(ctx)
 	case approvalstepaction.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	}
@@ -11504,6 +11561,13 @@ func (m *ApprovalStepActionMutation) SetField(name string, value ent.Value) erro
 		}
 		m.SetComment(v)
 		return nil
+	case approvalstepaction.FieldMetadata:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMetadata(v)
+		return nil
 	case approvalstepaction.FieldCreatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -11574,6 +11638,9 @@ func (m *ApprovalStepActionMutation) ClearedFields() []string {
 	if m.FieldCleared(approvalstepaction.FieldComment) {
 		fields = append(fields, approvalstepaction.FieldComment)
 	}
+	if m.FieldCleared(approvalstepaction.FieldMetadata) {
+		fields = append(fields, approvalstepaction.FieldMetadata)
+	}
 	return fields
 }
 
@@ -11605,6 +11672,9 @@ func (m *ApprovalStepActionMutation) ClearField(name string) error {
 		return nil
 	case approvalstepaction.FieldComment:
 		m.ClearComment()
+		return nil
+	case approvalstepaction.FieldMetadata:
+		m.ClearMetadata()
 		return nil
 	}
 	return fmt.Errorf("unknown ApprovalStepAction nullable field %s", name)
@@ -11646,6 +11716,9 @@ func (m *ApprovalStepActionMutation) ResetField(name string) error {
 		return nil
 	case approvalstepaction.FieldComment:
 		m.ResetComment()
+		return nil
+	case approvalstepaction.FieldMetadata:
+		m.ResetMetadata()
 		return nil
 	case approvalstepaction.FieldCreatedAt:
 		m.ResetCreatedAt()
@@ -29280,6 +29353,7 @@ type ConsultantVoucherMutation struct {
 	created_by        *uuid.UUID
 	approver_id       *uuid.UUID
 	approved_at       *time.Time
+	metadata          *map[string]interface{}
 	delete_status     *bool
 	created_at        *time.Time
 	updated_at        *time.Time
@@ -30266,6 +30340,55 @@ func (m *ConsultantVoucherMutation) ResetApprovedAt() {
 	delete(m.clearedFields, consultantvoucher.FieldApprovedAt)
 }
 
+// SetMetadata sets the "metadata" field.
+func (m *ConsultantVoucherMutation) SetMetadata(value map[string]interface{}) {
+	m.metadata = &value
+}
+
+// Metadata returns the value of the "metadata" field in the mutation.
+func (m *ConsultantVoucherMutation) Metadata() (r map[string]interface{}, exists bool) {
+	v := m.metadata
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMetadata returns the old "metadata" field's value of the ConsultantVoucher entity.
+// If the ConsultantVoucher object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ConsultantVoucherMutation) OldMetadata(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMetadata is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMetadata requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMetadata: %w", err)
+	}
+	return oldValue.Metadata, nil
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (m *ConsultantVoucherMutation) ClearMetadata() {
+	m.metadata = nil
+	m.clearedFields[consultantvoucher.FieldMetadata] = struct{}{}
+}
+
+// MetadataCleared returns if the "metadata" field was cleared in this mutation.
+func (m *ConsultantVoucherMutation) MetadataCleared() bool {
+	_, ok := m.clearedFields[consultantvoucher.FieldMetadata]
+	return ok
+}
+
+// ResetMetadata resets all changes to the "metadata" field.
+func (m *ConsultantVoucherMutation) ResetMetadata() {
+	m.metadata = nil
+	delete(m.clearedFields, consultantvoucher.FieldMetadata)
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (m *ConsultantVoucherMutation) SetDeleteStatus(b bool) {
 	m.delete_status = &b
@@ -30408,7 +30531,7 @@ func (m *ConsultantVoucherMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ConsultantVoucherMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
 	if m.tenant_id != nil {
 		fields = append(fields, consultantvoucher.FieldTenantID)
 	}
@@ -30472,6 +30595,9 @@ func (m *ConsultantVoucherMutation) Fields() []string {
 	if m.approved_at != nil {
 		fields = append(fields, consultantvoucher.FieldApprovedAt)
 	}
+	if m.metadata != nil {
+		fields = append(fields, consultantvoucher.FieldMetadata)
+	}
 	if m.delete_status != nil {
 		fields = append(fields, consultantvoucher.FieldDeleteStatus)
 	}
@@ -30531,6 +30657,8 @@ func (m *ConsultantVoucherMutation) Field(name string) (ent.Value, bool) {
 		return m.ApproverID()
 	case consultantvoucher.FieldApprovedAt:
 		return m.ApprovedAt()
+	case consultantvoucher.FieldMetadata:
+		return m.Metadata()
 	case consultantvoucher.FieldDeleteStatus:
 		return m.DeleteStatus()
 	case consultantvoucher.FieldCreatedAt:
@@ -30588,6 +30716,8 @@ func (m *ConsultantVoucherMutation) OldField(ctx context.Context, name string) (
 		return m.OldApproverID(ctx)
 	case consultantvoucher.FieldApprovedAt:
 		return m.OldApprovedAt(ctx)
+	case consultantvoucher.FieldMetadata:
+		return m.OldMetadata(ctx)
 	case consultantvoucher.FieldDeleteStatus:
 		return m.OldDeleteStatus(ctx)
 	case consultantvoucher.FieldCreatedAt:
@@ -30750,6 +30880,13 @@ func (m *ConsultantVoucherMutation) SetField(name string, value ent.Value) error
 		}
 		m.SetApprovedAt(v)
 		return nil
+	case consultantvoucher.FieldMetadata:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMetadata(v)
+		return nil
 	case consultantvoucher.FieldDeleteStatus:
 		v, ok := value.(bool)
 		if !ok {
@@ -30828,6 +30965,9 @@ func (m *ConsultantVoucherMutation) ClearedFields() []string {
 	if m.FieldCleared(consultantvoucher.FieldApprovedAt) {
 		fields = append(fields, consultantvoucher.FieldApprovedAt)
 	}
+	if m.FieldCleared(consultantvoucher.FieldMetadata) {
+		fields = append(fields, consultantvoucher.FieldMetadata)
+	}
 	return fields
 }
 
@@ -30868,6 +31008,9 @@ func (m *ConsultantVoucherMutation) ClearField(name string) error {
 		return nil
 	case consultantvoucher.FieldApprovedAt:
 		m.ClearApprovedAt()
+		return nil
+	case consultantvoucher.FieldMetadata:
+		m.ClearMetadata()
 		return nil
 	}
 	return fmt.Errorf("unknown ConsultantVoucher nullable field %s", name)
@@ -30939,6 +31082,9 @@ func (m *ConsultantVoucherMutation) ResetField(name string) error {
 		return nil
 	case consultantvoucher.FieldApprovedAt:
 		m.ResetApprovedAt()
+		return nil
+	case consultantvoucher.FieldMetadata:
+		m.ResetMetadata()
 		return nil
 	case consultantvoucher.FieldDeleteStatus:
 		m.ResetDeleteStatus()

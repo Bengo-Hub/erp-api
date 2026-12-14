@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -41,6 +42,8 @@ type ApprovalStepAction struct {
 	ActedAt *time.Time `json:"acted_at,omitempty"`
 	// Comment holds the value of the "comment" field.
 	Comment string `json:"comment,omitempty"`
+	// signature_version + signature_key: the approver's signature at sign-off, a fixed private copy in object storage
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -76,6 +79,8 @@ func (*ApprovalStepAction) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case approvalstepaction.FieldApproverEmployeeID, approvalstepaction.FieldActedBy:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case approvalstepaction.FieldMetadata:
+			values[i] = new([]byte)
 		case approvalstepaction.FieldSequence:
 			values[i] = new(sql.NullInt64)
 		case approvalstepaction.FieldName, approvalstepaction.FieldApproverType, approvalstepaction.FieldApproverRole, approvalstepaction.FieldStatus, approvalstepaction.FieldComment:
@@ -174,6 +179,14 @@ func (_m *ApprovalStepAction) assignValues(columns []string, values []any) error
 			} else if value.Valid {
 				_m.Comment = value.String
 			}
+		case approvalstepaction.FieldMetadata:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field metadata", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Metadata); err != nil {
+					return fmt.Errorf("unmarshal field metadata: %w", err)
+				}
+			}
 		case approvalstepaction.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field created_at", values[i])
@@ -259,6 +272,9 @@ func (_m *ApprovalStepAction) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("comment=")
 	builder.WriteString(_m.Comment)
+	builder.WriteString(", ")
+	builder.WriteString("metadata=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Metadata))
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

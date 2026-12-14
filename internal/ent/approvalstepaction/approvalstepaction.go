@@ -38,6 +38,8 @@ const (
 	FieldActedAt = "acted_at"
 	// FieldComment holds the string denoting the comment field in the database.
 	FieldComment = "comment"
+	// FieldMetadata holds the string denoting the metadata field in the database.
+	FieldMetadata = "metadata"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
 	// EdgeRequest holds the string denoting the request edge name in mutations.
@@ -67,6 +69,7 @@ var Columns = []string{
 	FieldActedBy,
 	FieldActedAt,
 	FieldComment,
+	FieldMetadata,
 	FieldCreatedAt,
 }
 

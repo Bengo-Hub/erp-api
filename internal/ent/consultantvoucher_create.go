@@ -303,6 +303,12 @@ func (_c *ConsultantVoucherCreate) SetNillableApprovedAt(v *time.Time) *Consulta
 	return _c
 }
 
+// SetMetadata sets the "metadata" field.
+func (_c *ConsultantVoucherCreate) SetMetadata(v map[string]interface{}) *ConsultantVoucherCreate {
+	_c.mutation.SetMetadata(v)
+	return _c
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (_c *ConsultantVoucherCreate) SetDeleteStatus(v bool) *ConsultantVoucherCreate {
 	_c.mutation.SetDeleteStatus(v)
@@ -623,6 +629,10 @@ func (_c *ConsultantVoucherCreate) createSpec() (*ConsultantVoucher, *sqlgraph.C
 	if value, ok := _c.mutation.ApprovedAt(); ok {
 		_spec.SetField(consultantvoucher.FieldApprovedAt, field.TypeTime, value)
 		_node.ApprovedAt = &value
+	}
+	if value, ok := _c.mutation.Metadata(); ok {
+		_spec.SetField(consultantvoucher.FieldMetadata, field.TypeJSON, value)
+		_node.Metadata = value
 	}
 	if value, ok := _c.mutation.DeleteStatus(); ok {
 		_spec.SetField(consultantvoucher.FieldDeleteStatus, field.TypeBool, value)
@@ -991,6 +1001,24 @@ func (u *ConsultantVoucherUpsert) UpdateApprovedAt() *ConsultantVoucherUpsert {
 // ClearApprovedAt clears the value of the "approved_at" field.
 func (u *ConsultantVoucherUpsert) ClearApprovedAt() *ConsultantVoucherUpsert {
 	u.SetNull(consultantvoucher.FieldApprovedAt)
+	return u
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *ConsultantVoucherUpsert) SetMetadata(v map[string]interface{}) *ConsultantVoucherUpsert {
+	u.Set(consultantvoucher.FieldMetadata, v)
+	return u
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *ConsultantVoucherUpsert) UpdateMetadata() *ConsultantVoucherUpsert {
+	u.SetExcluded(consultantvoucher.FieldMetadata)
+	return u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *ConsultantVoucherUpsert) ClearMetadata() *ConsultantVoucherUpsert {
+	u.SetNull(consultantvoucher.FieldMetadata)
 	return u
 }
 
@@ -1423,6 +1451,27 @@ func (u *ConsultantVoucherUpsertOne) UpdateApprovedAt() *ConsultantVoucherUpsert
 func (u *ConsultantVoucherUpsertOne) ClearApprovedAt() *ConsultantVoucherUpsertOne {
 	return u.Update(func(s *ConsultantVoucherUpsert) {
 		s.ClearApprovedAt()
+	})
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *ConsultantVoucherUpsertOne) SetMetadata(v map[string]interface{}) *ConsultantVoucherUpsertOne {
+	return u.Update(func(s *ConsultantVoucherUpsert) {
+		s.SetMetadata(v)
+	})
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *ConsultantVoucherUpsertOne) UpdateMetadata() *ConsultantVoucherUpsertOne {
+	return u.Update(func(s *ConsultantVoucherUpsert) {
+		s.UpdateMetadata()
+	})
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *ConsultantVoucherUpsertOne) ClearMetadata() *ConsultantVoucherUpsertOne {
+	return u.Update(func(s *ConsultantVoucherUpsert) {
+		s.ClearMetadata()
 	})
 }
 
@@ -2026,6 +2075,27 @@ func (u *ConsultantVoucherUpsertBulk) UpdateApprovedAt() *ConsultantVoucherUpser
 func (u *ConsultantVoucherUpsertBulk) ClearApprovedAt() *ConsultantVoucherUpsertBulk {
 	return u.Update(func(s *ConsultantVoucherUpsert) {
 		s.ClearApprovedAt()
+	})
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *ConsultantVoucherUpsertBulk) SetMetadata(v map[string]interface{}) *ConsultantVoucherUpsertBulk {
+	return u.Update(func(s *ConsultantVoucherUpsert) {
+		s.SetMetadata(v)
+	})
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *ConsultantVoucherUpsertBulk) UpdateMetadata() *ConsultantVoucherUpsertBulk {
+	return u.Update(func(s *ConsultantVoucherUpsert) {
+		s.UpdateMetadata()
+	})
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *ConsultantVoucherUpsertBulk) ClearMetadata() *ConsultantVoucherUpsertBulk {
+	return u.Update(func(s *ConsultantVoucherUpsert) {
+		s.ClearMetadata()
 	})
 }
 

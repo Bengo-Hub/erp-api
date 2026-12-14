@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -61,6 +62,8 @@ type ConsultantVoucher struct {
 	ApproverID *uuid.UUID `json:"approver_id,omitempty"`
 	// ApprovedAt holds the value of the "approved_at" field.
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	// signature_version + signature_key: the approver's signature at sign-off, a fixed private copy in object storage
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// DeleteStatus holds the value of the "delete_status" field.
 	DeleteStatus bool `json:"delete_status,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -77,6 +80,8 @@ func (*ConsultantVoucher) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case consultantvoucher.FieldProjectID, consultantvoucher.FieldCostCenterID, consultantvoucher.FieldCreatedBy, consultantvoucher.FieldApproverID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case consultantvoucher.FieldMetadata:
+			values[i] = new([]byte)
 		case consultantvoucher.FieldGrossAmount, consultantvoucher.FieldDeductionsAmount, consultantvoucher.FieldWhtRate, consultantvoucher.FieldWhtAmount, consultantvoucher.FieldNetAmount:
 			values[i] = new(decimal.Decimal)
 		case consultantvoucher.FieldIsResident, consultantvoucher.FieldPublished, consultantvoucher.FieldDeleteStatus:
@@ -240,6 +245,14 @@ func (_m *ConsultantVoucher) assignValues(columns []string, values []any) error 
 				_m.ApprovedAt = new(time.Time)
 				*_m.ApprovedAt = value.Time
 			}
+		case consultantvoucher.FieldMetadata:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field metadata", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Metadata); err != nil {
+					return fmt.Errorf("unmarshal field metadata: %w", err)
+				}
+			}
 		case consultantvoucher.FieldDeleteStatus:
 			if value, ok := values[i].(*sql.NullBool); !ok {
 				return fmt.Errorf("unexpected type %T for field delete_status", values[i])
@@ -368,6 +381,9 @@ func (_m *ConsultantVoucher) String() string {
 		builder.WriteString("approved_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("metadata=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Metadata))
 	builder.WriteString(", ")
 	builder.WriteString("delete_status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DeleteStatus))

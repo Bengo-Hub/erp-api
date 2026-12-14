@@ -621,6 +621,16 @@ func CommentContainsFold(v string) predicate.ApprovalStepAction {
 	return predicate.ApprovalStepAction(sql.FieldContainsFold(FieldComment, v))
 }
 
+// MetadataIsNil applies the IsNil predicate on the "metadata" field.
+func MetadataIsNil() predicate.ApprovalStepAction {
+	return predicate.ApprovalStepAction(sql.FieldIsNull(FieldMetadata))
+}
+
+// MetadataNotNil applies the NotNil predicate on the "metadata" field.
+func MetadataNotNil() predicate.ApprovalStepAction {
+	return predicate.ApprovalStepAction(sql.FieldNotNull(FieldMetadata))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.ApprovalStepAction {
 	return predicate.ApprovalStepAction(sql.FieldEQ(FieldCreatedAt, v))

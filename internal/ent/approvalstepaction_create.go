@@ -155,6 +155,12 @@ func (_c *ApprovalStepActionCreate) SetNillableComment(v *string) *ApprovalStepA
 	return _c
 }
 
+// SetMetadata sets the "metadata" field.
+func (_c *ApprovalStepActionCreate) SetMetadata(v map[string]interface{}) *ApprovalStepActionCreate {
+	_c.mutation.SetMetadata(v)
+	return _c
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (_c *ApprovalStepActionCreate) SetCreatedAt(v time.Time) *ApprovalStepActionCreate {
 	_c.mutation.SetCreatedAt(v)
@@ -349,6 +355,10 @@ func (_c *ApprovalStepActionCreate) createSpec() (*ApprovalStepAction, *sqlgraph
 	if value, ok := _c.mutation.Comment(); ok {
 		_spec.SetField(approvalstepaction.FieldComment, field.TypeString, value)
 		_node.Comment = value
+	}
+	if value, ok := _c.mutation.Metadata(); ok {
+		_spec.SetField(approvalstepaction.FieldMetadata, field.TypeJSON, value)
+		_node.Metadata = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(approvalstepaction.FieldCreatedAt, field.TypeTime, value)
@@ -594,6 +604,24 @@ func (u *ApprovalStepActionUpsert) UpdateComment() *ApprovalStepActionUpsert {
 // ClearComment clears the value of the "comment" field.
 func (u *ApprovalStepActionUpsert) ClearComment() *ApprovalStepActionUpsert {
 	u.SetNull(approvalstepaction.FieldComment)
+	return u
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *ApprovalStepActionUpsert) SetMetadata(v map[string]interface{}) *ApprovalStepActionUpsert {
+	u.Set(approvalstepaction.FieldMetadata, v)
+	return u
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *ApprovalStepActionUpsert) UpdateMetadata() *ApprovalStepActionUpsert {
+	u.SetExcluded(approvalstepaction.FieldMetadata)
+	return u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *ApprovalStepActionUpsert) ClearMetadata() *ApprovalStepActionUpsert {
+	u.SetNull(approvalstepaction.FieldMetadata)
 	return u
 }
 
@@ -848,6 +876,27 @@ func (u *ApprovalStepActionUpsertOne) UpdateComment() *ApprovalStepActionUpsertO
 func (u *ApprovalStepActionUpsertOne) ClearComment() *ApprovalStepActionUpsertOne {
 	return u.Update(func(s *ApprovalStepActionUpsert) {
 		s.ClearComment()
+	})
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *ApprovalStepActionUpsertOne) SetMetadata(v map[string]interface{}) *ApprovalStepActionUpsertOne {
+	return u.Update(func(s *ApprovalStepActionUpsert) {
+		s.SetMetadata(v)
+	})
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *ApprovalStepActionUpsertOne) UpdateMetadata() *ApprovalStepActionUpsertOne {
+	return u.Update(func(s *ApprovalStepActionUpsert) {
+		s.UpdateMetadata()
+	})
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *ApprovalStepActionUpsertOne) ClearMetadata() *ApprovalStepActionUpsertOne {
+	return u.Update(func(s *ApprovalStepActionUpsert) {
+		s.ClearMetadata()
 	})
 }
 
@@ -1269,6 +1318,27 @@ func (u *ApprovalStepActionUpsertBulk) UpdateComment() *ApprovalStepActionUpsert
 func (u *ApprovalStepActionUpsertBulk) ClearComment() *ApprovalStepActionUpsertBulk {
 	return u.Update(func(s *ApprovalStepActionUpsert) {
 		s.ClearComment()
+	})
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *ApprovalStepActionUpsertBulk) SetMetadata(v map[string]interface{}) *ApprovalStepActionUpsertBulk {
+	return u.Update(func(s *ApprovalStepActionUpsert) {
+		s.SetMetadata(v)
+	})
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *ApprovalStepActionUpsertBulk) UpdateMetadata() *ApprovalStepActionUpsertBulk {
+	return u.Update(func(s *ApprovalStepActionUpsert) {
+		s.UpdateMetadata()
+	})
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *ApprovalStepActionUpsertBulk) ClearMetadata() *ApprovalStepActionUpsertBulk {
+	return u.Update(func(s *ApprovalStepActionUpsert) {
+		s.ClearMetadata()
 	})
 }
 

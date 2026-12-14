@@ -401,6 +401,7 @@ var (
 		{Name: "acted_by", Type: field.TypeUUID, Nullable: true},
 		{Name: "acted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "comment", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "metadata", Type: field.TypeJSON, Nullable: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "request_id", Type: field.TypeUUID},
 	}
@@ -412,7 +413,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "approval_step_actions_approval_requests_actions",
-				Columns:    []*schema.Column{ApprovalStepActionsColumns[12]},
+				Columns:    []*schema.Column{ApprovalStepActionsColumns[13]},
 				RefColumns: []*schema.Column{ApprovalRequestsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -421,7 +422,7 @@ var (
 			{
 				Name:    "approvalstepaction_request_id_sequence",
 				Unique:  false,
-				Columns: []*schema.Column{ApprovalStepActionsColumns[12], ApprovalStepActionsColumns[2]},
+				Columns: []*schema.Column{ApprovalStepActionsColumns[13], ApprovalStepActionsColumns[2]},
 			},
 			{
 				Name:    "approvalstepaction_tenant_id",
@@ -1035,6 +1036,7 @@ var (
 		{Name: "created_by", Type: field.TypeUUID, Nullable: true},
 		{Name: "approver_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "approved_at", Type: field.TypeTime, Nullable: true},
+		{Name: "metadata", Type: field.TypeJSON, Nullable: true},
 		{Name: "delete_status", Type: field.TypeBool, Default: false},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},

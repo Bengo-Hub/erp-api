@@ -363,7 +363,7 @@ func init() {
 	approvalstepactionFields := schema.ApprovalStepAction{}.Fields()
 	_ = approvalstepactionFields
 	// approvalstepactionDescCreatedAt is the schema descriptor for created_at field.
-	approvalstepactionDescCreatedAt := approvalstepactionFields[12].Descriptor()
+	approvalstepactionDescCreatedAt := approvalstepactionFields[13].Descriptor()
 	// approvalstepaction.DefaultCreatedAt holds the default value on creation for the created_at field.
 	approvalstepaction.DefaultCreatedAt = approvalstepactionDescCreatedAt.Default.(func() time.Time)
 	// approvalstepactionDescID is the schema descriptor for id field.
@@ -855,15 +855,15 @@ func init() {
 	// consultantvoucher.DefaultPublished holds the default value on creation for the published field.
 	consultantvoucher.DefaultPublished = consultantvoucherDescPublished.Default.(bool)
 	// consultantvoucherDescDeleteStatus is the schema descriptor for delete_status field.
-	consultantvoucherDescDeleteStatus := consultantvoucherFields[22].Descriptor()
+	consultantvoucherDescDeleteStatus := consultantvoucherFields[23].Descriptor()
 	// consultantvoucher.DefaultDeleteStatus holds the default value on creation for the delete_status field.
 	consultantvoucher.DefaultDeleteStatus = consultantvoucherDescDeleteStatus.Default.(bool)
 	// consultantvoucherDescCreatedAt is the schema descriptor for created_at field.
-	consultantvoucherDescCreatedAt := consultantvoucherFields[23].Descriptor()
+	consultantvoucherDescCreatedAt := consultantvoucherFields[24].Descriptor()
 	// consultantvoucher.DefaultCreatedAt holds the default value on creation for the created_at field.
 	consultantvoucher.DefaultCreatedAt = consultantvoucherDescCreatedAt.Default.(func() time.Time)
 	// consultantvoucherDescUpdatedAt is the schema descriptor for updated_at field.
-	consultantvoucherDescUpdatedAt := consultantvoucherFields[24].Descriptor()
+	consultantvoucherDescUpdatedAt := consultantvoucherFields[25].Descriptor()
 	// consultantvoucher.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	consultantvoucher.DefaultUpdatedAt = consultantvoucherDescUpdatedAt.Default.(func() time.Time)
 	// consultantvoucher.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

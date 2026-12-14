@@ -227,6 +227,18 @@ func (_u *ApprovalStepActionUpdate) ClearComment() *ApprovalStepActionUpdate {
 	return _u
 }
 
+// SetMetadata sets the "metadata" field.
+func (_u *ApprovalStepActionUpdate) SetMetadata(v map[string]interface{}) *ApprovalStepActionUpdate {
+	_u.mutation.SetMetadata(v)
+	return _u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (_u *ApprovalStepActionUpdate) ClearMetadata() *ApprovalStepActionUpdate {
+	_u.mutation.ClearMetadata()
+	return _u
+}
+
 // SetRequest sets the "request" edge to the ApprovalRequest entity.
 func (_u *ApprovalStepActionUpdate) SetRequest(v *ApprovalRequest) *ApprovalStepActionUpdate {
 	return _u.SetRequestID(v.ID)
@@ -350,6 +362,12 @@ func (_u *ApprovalStepActionUpdate) sqlSave(ctx context.Context) (_node int, err
 	}
 	if _u.mutation.CommentCleared() {
 		_spec.ClearField(approvalstepaction.FieldComment, field.TypeString)
+	}
+	if value, ok := _u.mutation.Metadata(); ok {
+		_spec.SetField(approvalstepaction.FieldMetadata, field.TypeJSON, value)
+	}
+	if _u.mutation.MetadataCleared() {
+		_spec.ClearField(approvalstepaction.FieldMetadata, field.TypeJSON)
 	}
 	if _u.mutation.RequestCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -597,6 +615,18 @@ func (_u *ApprovalStepActionUpdateOne) ClearComment() *ApprovalStepActionUpdateO
 	return _u
 }
 
+// SetMetadata sets the "metadata" field.
+func (_u *ApprovalStepActionUpdateOne) SetMetadata(v map[string]interface{}) *ApprovalStepActionUpdateOne {
+	_u.mutation.SetMetadata(v)
+	return _u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (_u *ApprovalStepActionUpdateOne) ClearMetadata() *ApprovalStepActionUpdateOne {
+	_u.mutation.ClearMetadata()
+	return _u
+}
+
 // SetRequest sets the "request" edge to the ApprovalRequest entity.
 func (_u *ApprovalStepActionUpdateOne) SetRequest(v *ApprovalRequest) *ApprovalStepActionUpdateOne {
 	return _u.SetRequestID(v.ID)
@@ -750,6 +780,12 @@ func (_u *ApprovalStepActionUpdateOne) sqlSave(ctx context.Context) (_node *Appr
 	}
 	if _u.mutation.CommentCleared() {
 		_spec.ClearField(approvalstepaction.FieldComment, field.TypeString)
+	}
+	if value, ok := _u.mutation.Metadata(); ok {
+		_spec.SetField(approvalstepaction.FieldMetadata, field.TypeJSON, value)
+	}
+	if _u.mutation.MetadataCleared() {
+		_spec.ClearField(approvalstepaction.FieldMetadata, field.TypeJSON)
 	}
 	if _u.mutation.RequestCleared() {
 		edge := &sqlgraph.EdgeSpec{

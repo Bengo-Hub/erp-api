@@ -378,6 +378,18 @@ func (_u *ConsultantVoucherUpdate) ClearApprovedAt() *ConsultantVoucherUpdate {
 	return _u
 }
 
+// SetMetadata sets the "metadata" field.
+func (_u *ConsultantVoucherUpdate) SetMetadata(v map[string]interface{}) *ConsultantVoucherUpdate {
+	_u.mutation.SetMetadata(v)
+	return _u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (_u *ConsultantVoucherUpdate) ClearMetadata() *ConsultantVoucherUpdate {
+	_u.mutation.ClearMetadata()
+	return _u
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (_u *ConsultantVoucherUpdate) SetDeleteStatus(v bool) *ConsultantVoucherUpdate {
 	_u.mutation.SetDeleteStatus(v)
@@ -550,6 +562,12 @@ func (_u *ConsultantVoucherUpdate) sqlSave(ctx context.Context) (_node int, err 
 	}
 	if _u.mutation.ApprovedAtCleared() {
 		_spec.ClearField(consultantvoucher.FieldApprovedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Metadata(); ok {
+		_spec.SetField(consultantvoucher.FieldMetadata, field.TypeJSON, value)
+	}
+	if _u.mutation.MetadataCleared() {
+		_spec.ClearField(consultantvoucher.FieldMetadata, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.DeleteStatus(); ok {
 		_spec.SetField(consultantvoucher.FieldDeleteStatus, field.TypeBool, value)
@@ -925,6 +943,18 @@ func (_u *ConsultantVoucherUpdateOne) ClearApprovedAt() *ConsultantVoucherUpdate
 	return _u
 }
 
+// SetMetadata sets the "metadata" field.
+func (_u *ConsultantVoucherUpdateOne) SetMetadata(v map[string]interface{}) *ConsultantVoucherUpdateOne {
+	_u.mutation.SetMetadata(v)
+	return _u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (_u *ConsultantVoucherUpdateOne) ClearMetadata() *ConsultantVoucherUpdateOne {
+	_u.mutation.ClearMetadata()
+	return _u
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (_u *ConsultantVoucherUpdateOne) SetDeleteStatus(v bool) *ConsultantVoucherUpdateOne {
 	_u.mutation.SetDeleteStatus(v)
@@ -1127,6 +1157,12 @@ func (_u *ConsultantVoucherUpdateOne) sqlSave(ctx context.Context) (_node *Consu
 	}
 	if _u.mutation.ApprovedAtCleared() {
 		_spec.ClearField(consultantvoucher.FieldApprovedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.Metadata(); ok {
+		_spec.SetField(consultantvoucher.FieldMetadata, field.TypeJSON, value)
+	}
+	if _u.mutation.MetadataCleared() {
+		_spec.ClearField(consultantvoucher.FieldMetadata, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.DeleteStatus(); ok {
 		_spec.SetField(consultantvoucher.FieldDeleteStatus, field.TypeBool, value)
