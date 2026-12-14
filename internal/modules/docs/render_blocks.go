@@ -1,6 +1,11 @@
 package docs
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+
+	"github.com/go-pdf/fpdf"
+)
 
 // drawLowerBlocks renders the side-by-side detail boxes beneath the body. For
 // payslips it shows the employee Bank Details (when present) + Notes & Terms; the
@@ -45,9 +50,46 @@ func (p *painter) drawLowerBlocks(d *Document, lY float64) float64 {
 func (p *painter) drawSignatures(d *Document, sY float64) float64 {
 	sigW := 80.0
 	leftRole, rightRole := "Prepared By", "Approved By"
+	p.drawSignatureImage("sig-prepared", leftX, sY, sigW, d.PreparedBySignature)
+	p.drawSignatureImage("sig-approved", rightX-sigW, sY, sigW, d.ApprovedBySignature)
 	p.drawSig(leftX, sY, sigW, leftRole, d.PreparedBy)
 	p.drawSig(rightX-sigW, sY, sigW, rightRole, d.ApprovedBy)
 	return sY
+}
+
+// Signature image box above a signature line (mm).
+const (
+	sigImageMaxH = 11.0
+	sigImageMaxW = 45.0
+)
+
+// drawSignatureImage draws a saved signature PNG sitting on the line at sY, scaled to fit the box
+// and keeping its aspect ratio. Anything it cannot read is skipped without failing the document:
+// the line simply stays blank.
+func (p *painter) drawSignatureImage(name string, x, sY, sigW float64, png []byte) {
+	if len(png) == 0 || p.pdf.Err() {
+		return
+	}
+	info := p.pdf.RegisterImageOptionsReader(name, fpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(png))
+	if p.pdf.Err() || info == nil {
+		p.pdf.ClearError()
+		return
+	}
+	iw, ih := info.Width(), info.Height()
+	if iw <= 0 || ih <= 0 {
+		return
+	}
+	h := sigImageMaxH
+	w := iw * h / ih
+	maxW := sigImageMaxW
+	if sigW < maxW {
+		maxW = sigW
+	}
+	if w > maxW {
+		w = maxW
+		h = ih * w / iw
+	}
+	p.pdf.ImageOptions(name, x+2, sY-h-0.5, w, h, false, fpdf.ImageOptions{ImageType: "PNG"}, 0, "")
 }
 
 func (p *painter) drawSig(x, sY, sigW float64, role, name string) {

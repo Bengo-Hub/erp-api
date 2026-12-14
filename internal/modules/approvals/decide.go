@@ -9,6 +9,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalstepaction"
+	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 )
 
 // DecisionInput captures an actor's decision on the current step of a request.
@@ -29,6 +30,13 @@ type DecisionInput struct {
 // All transitions are atomic and tenant-scoped. Returns the updated request + action and a
 // Finished flag the caller uses to apply the domain side-effect (e.g. deduct leave balance).
 func (s *Service) Decide(ctx context.Context, tenantID uuid.UUID, in DecisionInput) (*Decision, error) {
+	// An approval is a sign-off: keep a fixed copy of the approver's saved signature. None saved
+	// (or auth-api down) approves unsigned; the PDF prints a blank line. Escalating signs nothing.
+	var sig signatures.Copy
+	if in.Approve && !in.Escalate {
+		sig = s.captureSignature(ctx, tenantID, in.ActedBy)
+	}
+
 	tx, err := s.orm.Tx(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("approvals: begin tx: %w", err)
@@ -60,6 +68,9 @@ func (s *Service) Decide(ctx context.Context, tenantID uuid.UUID, in DecisionInp
 	}
 	if in.Comment != "" {
 		actBuilder = actBuilder.SetComment(in.Comment)
+	}
+	if sig.Version != "" {
+		actBuilder = actBuilder.SetMetadata(sig.Metadata(action.Metadata))
 	}
 
 	finished := false

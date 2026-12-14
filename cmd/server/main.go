@@ -66,6 +66,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/lookups"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
+	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 	subs "github.com/Bengo-Hub/erp-api/internal/platform/subscriptions"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
 	"github.com/Bengo-Hub/erp-api/internal/services/usersync"
@@ -351,7 +352,17 @@ func run() error {
 
 	// Generic approvals engine wired into leave and appraisals (replaces their direct
 	// approve/reject when a tenant configures a workflow).
-	approvalsSvc := approvals.NewService(orm, approvals.NewOutboxEmitter(notifyPublisher))
+	// Approver signatures: auth-api owns each user's signature; an approval keeps a fixed private
+	// copy in erp's object storage (key + version in the record's metadata), PDFs print it.
+	signatureSvc := signatures.New(cfg.Auth.ServiceURL, cfg.Auth.APIKey, objStore, log)
+	if signatureSvc == nil {
+		log.Warn("no INTERNAL_SERVICE_KEY: approvals carry no signature and PDF approver lines stay blank")
+	}
+	if _, err := signatures.SubscribeInvalidation(natsConn, log); err != nil {
+		log.Warn("signature invalidation subscription failed; cached signatures refresh on their TTL", zap.Error(err))
+	}
+	approvalsSvc := approvals.NewService(orm, approvals.NewOutboxEmitter(notifyPublisher)).
+		WithSignatures(signatureSvc)
 	approvalsHandler := handlers.NewApprovalsHandler(log, approvalsSvc)
 	leaveSvc.SetApprovals(approvalsSvc)
 	appraisalsSvc.SetApprovals(approvalsSvc)
@@ -377,7 +388,8 @@ func run() error {
 	recruitmentSvc.WithStaffNumbers(docSeq) // employees created on hire
 	documentsHandler := handlers.NewDocumentsHandler(log, orm, brandingClient, payrollSvc, docService, docSeq).
 		WithNotifications(events.NewNotifications(notifyPublisher)).
-		WithTreasury(treasuryClient)
+		WithTreasury(treasuryClient).
+		WithSignatures(approvalsSvc, signatureSvc)
 	reportsHandler.SetDocuments(documentsHandler) // enable /reports/{type}/export
 
 	// Sprint 4: slim business config (company settings + document numbering).

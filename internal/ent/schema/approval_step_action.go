@@ -33,6 +33,8 @@ func (ApprovalStepAction) Fields() []ent.Field {
 		field.UUID("acted_by", uuid.UUID{}).Optional().Nillable().Comment("Acting user id"),
 		field.Time("acted_at").Optional().Nillable(),
 		field.Text("comment").Optional(),
+		field.JSON("metadata", map[string]any{}).Optional().
+			Comment("signature_version + signature_key: the approver's signature at sign-off, a fixed private copy in object storage"),
 		field.Time("created_at").Default(time.Now).Immutable(),
 	}
 }

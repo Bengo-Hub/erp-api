@@ -217,7 +217,10 @@ func (h *DocumentsHandler) ApproveConsultantVoucher(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
 		return
 	}
-	v, err := h.payroll.ApproveConsultantVoucher(r.Context(), scope.TenantID, id, scope.UserID)
+	// Keep a fixed copy of the approver's saved signature for the voucher PDF. None saved (or
+	// auth-api down) approves unsigned and the line prints blank.
+	sig := h.signatures.Capture(r.Context(), scope.TenantID, scope.UserID)
+	v, err := h.payroll.ApproveConsultantVoucherSigned(r.Context(), scope.TenantID, id, scope.UserID, sig)
 	if ent.IsNotFound(err) {
 		writeError(w, http.StatusNotFound, "not_found", "voucher not found")
 		return
@@ -271,7 +274,7 @@ func (h *DocumentsHandler) voucherDocument(ctx context.Context, tenantID uuid.UU
 	if title == "" {
 		title = "Consultant Payment Voucher"
 	}
-	return &docs.Document{
+	doc := &docs.Document{
 		Type:               docs.DocTypePaymentVoucher,
 		DocNumber:          v.DocNumber,
 		TenantName:         ti.Name,
@@ -288,6 +291,8 @@ func (h *DocumentsHandler) voucherDocument(ctx context.Context, tenantID uuid.UU
 		Notes:              title,
 		Status:             strings.ToUpper(string(v.Status)),
 	}
+	h.applyVoucherSignoff(ctx, tenantID, v, doc)
+	return doc
 }
 
 func (h *DocumentsHandler) ConsultantVoucherPDF(w http.ResponseWriter, r *http.Request) {

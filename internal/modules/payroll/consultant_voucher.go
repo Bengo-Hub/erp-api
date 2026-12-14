@@ -12,6 +12,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/appsetting"
 	"github.com/Bengo-Hub/erp-api/internal/ent/consultantvoucher"
+	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
@@ -192,6 +193,13 @@ func (s *Service) DeleteConsultantVoucher(ctx context.Context, tenantID, id uuid
 // posts the GL (DR 5600 consultant fees / CR 2050 AP net / CR 2550 WHT payable), attributed to the
 // project/cost-center. Idempotent. The caller (handler) then pays the net via the treasury payout S2S.
 func (s *Service) ApproveConsultantVoucher(ctx context.Context, tenantID, id, approverID uuid.UUID) (*ent.ConsultantVoucher, error) {
+	return s.ApproveConsultantVoucherSigned(ctx, tenantID, id, approverID, signatures.Copy{})
+}
+
+// ApproveConsultantVoucherSigned is ApproveConsultantVoucher that also records the approver's
+// signature copy (key + version, taken by the caller before approving) in the voucher's metadata.
+// An empty copy approves unsigned.
+func (s *Service) ApproveConsultantVoucherSigned(ctx context.Context, tenantID, id, approverID uuid.UUID, sig signatures.Copy) (*ent.ConsultantVoucher, error) {
 	existing, err := s.GetConsultantVoucher(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
@@ -199,11 +207,14 @@ func (s *Service) ApproveConsultantVoucher(ctx context.Context, tenantID, id, ap
 	if existing.Status == consultantvoucher.StatusApproved || existing.Status == consultantvoucher.StatusPaid {
 		return existing, nil // idempotent
 	}
-	updated, err := existing.Update().
+	upd := existing.Update().
 		SetStatus(consultantvoucher.StatusApproved).
 		SetNillableApproverID(&approverID).
-		SetApprovedAt(time.Now()).
-		Save(ctx)
+		SetApprovedAt(time.Now())
+	if sig.Version != "" {
+		upd = upd.SetMetadata(sig.Metadata(existing.Metadata))
+	}
+	updated, err := upd.Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("consultant voucher: approve: %w", err)
 	}

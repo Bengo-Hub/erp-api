@@ -77,7 +77,7 @@ scripts/entrypoint.sh       container start: migrate, seed, then serve
 | `leave` | categories, entitlements, requests, balances, accrual job |
 | `attendance` | shifts, records, rules, rosters, timesheets, ESS settings |
 | `appraisals`, `performance`, `recruitment`, `training` | people management |
-| `approvals` | typed, tenant-scoped approval engine wired into leave and appraisals |
+| `approvals` | typed, tenant-scoped approval engine wired into leave, appraisals, payroll runs, attendance regularisations and overtime; keeps the approver's signature at sign-off (section 5b) |
 | `business`, `orgsettings`, `defaults` | company settings, document sequences, per-tenant defaults |
 | `fx` | exchange rates and the scheduled fetch |
 | `reports` | P9, P10A, SHIF, NHIF, NSSF, NITA, withholding tax, bank schedule, variance, HR analytics |
@@ -297,6 +297,37 @@ nofollow`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` an
 scripts. Uploaded employee documents stream through the private media store after the token check and
 are never converted; Word export applies to contracts and templates only. Access counts are recorded
 off the request path.
+
+## 5b. Approver signatures (2026-12-14)
+
+auth-api owns one saved signature per user, and ERP reuses it on every approval. I never store
+signature bytes in the ERP database or on local disk.
+
+**At sign-off.** When someone approves a step through the approvals engine (`approvals.Decide`, so
+leave, appraisals, payroll runs, attendance regularisations, overtime and the generic
+`/approvals/{id}/approve` route all get it) or approves a consultant voucher,
+`platform/signatures.Capture` asks auth-api for their current signature through the shared
+auth-client `SignatureClient` (cached metadata dropped first, so a signature saved in the approve
+dialog a second earlier is seen). It keeps a fixed private copy in ERP's own object storage under a
+tenant-owned key of media type `signatures`, named after the user and a hash of the version, so many
+approvals with the same signature share one object. The key and version go into the record's
+`metadata` (`signature_key`, `signature_version`): `approval_step_actions.metadata` next to
+`acted_by`, and `consultant_vouchers.metadata` next to `approver_id` (migration
+`20261214120000_approval_signature_metadata`). Escalations and rejections sign nothing. When the
+approver has no saved signature, or auth-api is down, the approval goes ahead unsigned. Without
+remote object storage (local development) only the version is recorded.
+
+**On documents.** The shared renderer draws a signature PNG above the "Approved By" line
+(`Document.ApprovedBySignature`, scaled into an 11 mm box). An approved payslip is signed by the
+final approver of its payroll run (company-wide or outlet scope); a consultant voucher by its
+approver; the line also shows the approver's employee name instead of the tenant default. The PDF
+prints the fixed copy. An approval made before copies existed prints the user's current signature.
+A copy that cannot be read, or an image fpdf cannot decode, leaves the line blank and never fails the
+document.
+
+**Cache.** `auth.user.signature_updated` drops the cached metadata on every pod through a plain core
+NATS subscription. A pod that misses the event refreshes within the client's 5 minute TTL. Fixed
+copies never change.
 
 ---
 

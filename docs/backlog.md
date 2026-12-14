@@ -9,6 +9,7 @@ Before planning or building any item here, research the products people already 
 ## Open
 
 - Calculation preview (`POST /hrm/payroll/calculation-preview`) still runs inside the request. Since the run inputs are batched it costs a few grouped reads plus pure computation, so it fits the 20s write timeout for normal payrolls; move it to the background job too if a tenant with several thousand employees hits the limit. Source: 2026-10-16 review.
+- Approver signature copies (`erp/<tenant>/signatures/...`) stay in object storage after a tenant purge, because the purger only deletes rows. Add them to the tenant purge with the other media. Source: 2026-12-14 signatures work.
 - Per-employee writes in a persisted run (payslip upsert, payslip lines, recovery lines, attendance applied) are still one small batch per employee; acceptable now the run is a background job. Source: 2026-10-16 review.
 
 ## Data clean-up (needs the database owner)
@@ -48,4 +49,5 @@ Source: [cash control and commerce backlog](https://github.com/Bengo-Hub/codever
 
 - [ ] C16: Offboarding and clearance, grievance cases, headcount plans with budgeted positions (linked to treasury budgets, C15), succession planning, employee asset assignment (inventory assets).
 - [ ] C16: Driver to employee link with logistics.
+- [x] Approver signatures (2026-12-14): every approval keeps a fixed private copy of the approver's auth-api signature (key and version in the record's metadata) and payslip and consultant voucher PDFs print it on the "Approved By" line. See architecture.md section 5b.
 - [x] C35: `internal/modules/seatreport` reports each tenant's active employee count (not terminated, not deleted; 0 once everyone has left) to subscriptions-api `POST /api/v1/s2s/usage/seats` every 6 hours on one replica (`ClaimPeriod`). Subscriptions bills the employees above the plan's `max_employees` at `overage_employee_price_per_month` and never refuses. ERP owns the count.

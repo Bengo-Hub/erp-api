@@ -47,6 +47,8 @@ func (ConsultantVoucher) Fields() []ent.Field {
 		field.UUID("created_by", uuid.UUID{}).Optional().Nillable(),
 		field.UUID("approver_id", uuid.UUID{}).Optional().Nillable(),
 		field.Time("approved_at").Optional().Nillable(),
+		field.JSON("metadata", map[string]any{}).Optional().
+			Comment("signature_version + signature_key: the approver's signature at sign-off, a fixed private copy in object storage"),
 		field.Bool("delete_status").Default(false),
 		field.Time("created_at").Default(time.Now).Immutable(),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now),

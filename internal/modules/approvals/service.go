@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalworkflow"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalworkflowstep"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
+	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 )
 
 // Emitter publishes approval lifecycle events to the outbox. Optional (nil disables events).
@@ -25,15 +26,40 @@ type Emitter interface {
 	EmitApprovalEvent(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest, eventType string) error
 }
 
+// SignatureCapturer keeps a fixed private copy of an approver's saved signature at sign-off
+// (platform/signatures.Service). An empty Copy means none: the approval goes ahead unsigned.
+type SignatureCapturer interface {
+	Capture(ctx context.Context, tenantID, userID uuid.UUID) signatures.Copy
+}
+
 // Service is the approval engine. Every query is tenant-scoped.
 type Service struct {
 	orm   *ent.Client
 	emit  Emitter
+	sigs  SignatureCapturer
 	hooks hookRegistry // per-module apply functions run when a request finishes (hooks.go)
 }
 
 func NewService(orm *ent.Client, emit Emitter) *Service {
 	return &Service{orm: orm, emit: emit}
+}
+
+// WithSignatures makes every approve or escalate keep the approver's signature: a fixed private
+// copy in object storage, its key and version in the step action's metadata, next to acted_by.
+func (s *Service) WithSignatures(c SignatureCapturer) *Service {
+	if c != nil {
+		s.sigs = c
+	}
+	return s
+}
+
+// captureSignature is the approver's signature copy, or an empty Copy (no capturer, no user, none
+// saved). Called before the decision transaction opens, so auth-api latency never holds a lock.
+func (s *Service) captureSignature(ctx context.Context, tenantID uuid.UUID, userID *uuid.UUID) signatures.Copy {
+	if s.sigs == nil || userID == nil || *userID == uuid.Nil {
+		return signatures.Copy{}
+	}
+	return s.sigs.Capture(ctx, tenantID, *userID)
 }
 
 // Decision is the terminal/intermediate outcome reported by Decide.

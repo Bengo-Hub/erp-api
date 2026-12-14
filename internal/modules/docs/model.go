@@ -124,6 +124,11 @@ type Document struct {
 
 	PreparedBy string // signatory (left signature line)
 	ApprovedBy string // signatory (right signature line)
+	// Signature images (PNG) drawn above the lines. Held in memory for one render only: the
+	// approver's fixed copy from object storage, or their current auth-api signature. nil or an
+	// unreadable image leaves the line blank.
+	PreparedBySignature []byte
+	ApprovedBySignature []byte
 
 	// Delivery / acknowledgement (unused by ERP docs but kept for the shared renderer)
 	AcknowledgementText string

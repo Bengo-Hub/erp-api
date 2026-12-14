@@ -110,6 +110,7 @@ from each employee's project allocations and department cost centre.
 | `auth.tenant.*` | `modules/consumers/tenant_sync` | upsert the tenant shadow |
 | `auth.outlet.*` | `modules/consumers/tenant_sync` | upsert or archive the outlet shadow |
 | `auth.user.created`, `.updated`, `.deleted` | `modules/consumers/auth_user_sync` | project staff into employees (name, email, outlet) through `employees.ProjectAuthMember`; customers, system accounts and members whose roles are all non-staff never become employees (see "Staff role policy" in architecture.md); reads `roles`, `account_type` and `kind` |
+| `auth.user.signature_updated` | `platform/signatures.SubscribeInvalidation` | drops the user's cached signature metadata on every pod (plain core NATS subscription, not a queue group, because each pod holds its own cache); fixed copies on approvals are never touched |
 
 Treasury's payout completion event is not consumed: the disburse flow marks payslips published
 synchronously when the S2S call succeeds.
@@ -130,6 +131,7 @@ tenant-scoped. Base URLs come from `internal/config/config.go`.
 | auth-api | `GET /api/v1/tenants/{slug}/outlets` | `services/usersync` | outlets to mirror |
 | auth-api | `GET /.well-known/jwks.json` | `shared-auth-client` | RS256 public keys |
 | auth-api | `GET /api/v1/s2s/{tenant}/users` | `cmd/sync-employees`, `platform/auth/members.go` | employee backfill (`?kind=staff`) and non-staff review (all members) (`id`, `email`, `name`, `roles`, `outlet_id`, `account_type`, `kind`); membership checks for roles given in ERP |
+| auth-api | `GET /api/v1/s2s/users/{user_id}/signature?tenant_id=` | `platform/signatures` (shared-auth-client `SignatureClient`) | the approver's saved signature at sign-off and for older approvals at render time; metadata cached 5 min, image cached by version in memory |
 | auth-api | `POST /api/v1/s2s/roles/sync` | `cmd/server` (`rbac.SSOCatalogue`, `internal/rolesync`) | role catalogue push, see "Role sync to the SSO" below |
 | treasury-api | `GET /api/v1/s2s/{tenant}/taxes`, `.../taxes/{code}` | `platform/treasury` | sales tax codes (not used for payroll) |
 | treasury-api | `POST /api/v1/s2s/{tenant}/payouts/disburse` | `platform/treasury`, `modules/payroll` | disburse net pay; per-batch `Idempotency-Key`; body `{payouts:[{recipient_id, amount, currency, payment_method, reference_id, description}]}` |

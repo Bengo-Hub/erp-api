@@ -16,6 +16,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/region"
+	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs/adapters"
 	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
@@ -23,6 +24,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/reports"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
+	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
 )
 
@@ -37,6 +39,9 @@ type DocumentsHandler struct {
 	seq      *docseq.Service
 	notify   *events.Notifications
 	treasury *treasury.Client
+	// Approver signatures on "Approved By" lines (documents_signatures.go). Both optional.
+	approvals  *approvals.Service
+	signatures *signatures.Service
 }
 
 func NewDocumentsHandler(
@@ -139,6 +144,7 @@ func (h *DocumentsHandler) payslipPDFBytes(ctx context.Context, tenantID uuid.UU
 	lines, _ := h.payroll.LoadPayslipLines(ctx, tenantID, ps.ID)
 	breakdown := payroll.BuildPayslipBreakdownWithLines(ps, lines)
 	doc := adapters.PayslipToDocument(in, breakdown, ti)
+	h.applyPayslipSignoff(ctx, tenantID, ps, doc)
 	body, mime, err := h.docs.Generate(doc, docs.FormatPDF)
 	if err != nil {
 		return nil, "", "", err
