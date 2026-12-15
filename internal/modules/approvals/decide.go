@@ -69,8 +69,8 @@ func (s *Service) Decide(ctx context.Context, tenantID uuid.UUID, in DecisionInp
 	if in.Comment != "" {
 		actBuilder = actBuilder.SetComment(in.Comment)
 	}
-	if sig.Version != "" {
-		actBuilder = actBuilder.SetMetadata(sig.Metadata(action.Metadata))
+	if meta := sig.Metadata(action.Metadata); meta != nil {
+		actBuilder = actBuilder.SetMetadata(meta)
 	}
 
 	finished := false

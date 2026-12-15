@@ -32,11 +32,16 @@ import (
 const (
 	MetaVersion = "signature_version"
 	MetaKey     = "signature_key"
+	// MetaUnsigned marks an approval by someone who had no saved signature, so one they save later
+	// never appears on it. An approval made before signatures were recorded has no marker.
+	MetaUnsigned = "signature_unsigned"
 )
 
 // lookupTimeout bounds one auth-api or storage call so an approval or a PDF never waits long. The
-// auth-client already retries a few times with jittered backoff inside this window.
-const lookupTimeout = 5 * time.Second
+// auth-client retries a few times with jittered backoff and ignores the caller's deadline (its
+// lookups are shared), so fetch stops waiting on its own; a late answer still warms the cache. A
+// variable so tests can shorten it.
+var lookupTimeout = 5 * time.Second
 
 // source is the part of authclient.SignatureClient this package uses (a fake in tests).
 type source interface {
@@ -51,6 +56,7 @@ type blobStore interface {
 	Put(ctx context.Context, key string, data []byte, contentType string) error
 	Get(ctx context.Context, ref string) ([]byte, string, error)
 	Owned(ref string) bool
+	Delete(ctx context.Context, ref string) error
 }
 
 // Service fetches and copies signatures. A nil *Service is valid and always answers "no
@@ -80,27 +86,42 @@ func New(authURL, apiKey string, store *objectstore.Store, log *zap.Logger) *Ser
 
 // Copy is what an approval records about the approver's signature.
 type Copy struct {
-	Version string // auth-api version at sign-off; "" when the approver had none
-	Key     string // erp's fixed private copy; "" when no copy could be kept
+	Version  string // auth-api version at sign-off; "" when the approver had none
+	Key      string // erp's fixed private copy; "" when no copy could be kept
+	Unsigned bool   // auth-api confirmed the approver had no saved signature at sign-off
 }
 
-// Metadata merges the copy into an approval record's metadata (a new map; nil when empty).
+// Metadata merges the copy into an approval record's metadata and answers a new map, leaving
+// existing untouched. An empty copy removes any signature an earlier approval of the same record
+// left behind, so a record approved again unsigned never prints the old signature. existing is
+// answered as is when there is nothing to add or remove.
 func (c Copy) Metadata(existing map[string]any) map[string]any {
-	if c.Version == "" {
+	_, hadVersion := existing[MetaVersion]
+	_, hadKey := existing[MetaKey]
+	_, hadUnsigned := existing[MetaUnsigned]
+	if c.Version == "" && !c.Unsigned && !hadVersion && !hadKey && !hadUnsigned {
 		return existing
 	}
 	out := make(map[string]any, len(existing)+2)
 	for k, v := range existing {
 		out[k] = v
 	}
-	out[MetaVersion] = c.Version
-	if c.Key != "" {
+	delete(out, MetaVersion)
+	delete(out, MetaKey)
+	delete(out, MetaUnsigned)
+	if c.Version != "" {
+		out[MetaVersion] = c.Version
+	} else if c.Unsigned {
+		out[MetaUnsigned] = true
+	}
+	if c.Version != "" && c.Key != "" {
 		out[MetaKey] = c.Key
-	} else {
-		delete(out, MetaKey)
 	}
 	return out
 }
+
+// Signed reports whether the record's metadata says the approver signed.
+func Signed(m map[string]any) bool { return FromMetadata(m).Version != "" }
 
 // FromMetadata reads a copy back from an approval record's metadata.
 func FromMetadata(m map[string]any) Copy {
@@ -111,22 +132,27 @@ func FromMetadata(m map[string]any) Copy {
 	if v, ok := m[MetaKey].(string); ok {
 		c.Key = v
 	}
+	c.Unsigned, _ = m[MetaUnsigned].(bool)
 	return c
 }
 
 // Capture reads the approver's current signature and keeps a fixed private copy of it. It drops
 // the cached metadata first, so a signature saved a moment ago (the approve dialog saves it just
 // before approving) is seen. The copy's key is derived from the user and version, so approving
-// many records with the same signature stores one object. Never fails: no signature, or an
-// unreachable auth-api, answers an empty Copy; a failed upload answers the version without a key.
+// many records with the same signature stores one object. Never fails: a user without a signature
+// answers an Unsigned copy, an unreachable auth-api an empty one, and a failed upload the version
+// without a key.
 func (s *Service) Capture(ctx context.Context, tenantID, userID uuid.UUID) Copy {
 	if s == nil || userID == uuid.Nil {
 		return Copy{}
 	}
 	s.src.Invalidate(userID.String())
-	png, version := s.fetch(ctx, tenantID, userID)
-	if version == "" || len(png) == 0 {
+	png, version, err := s.fetch(ctx, tenantID, userID)
+	if err != nil {
 		return Copy{}
+	}
+	if version == "" || len(png) == 0 {
+		return Copy{Unsigned: true}
 	}
 	c := Copy{Version: version}
 	if s.store == nil || !s.store.Remote() || tenantID == uuid.Nil {
@@ -154,11 +180,14 @@ func (s *Service) Capture(ctx context.Context, tenantID, userID uuid.UUID) Copy 
 	return c
 }
 
-// ForRecord answers the PNG to print for an approval: the fixed copy when the record has one,
-// else (an approval made before copies existed) the user's current signature. A copy that cannot
-// be read prints blank rather than a different signature. nil means a blank line.
+// ForRecord answers the PNG to print for an approval: the fixed copy when the record has one. A
+// record with only a version (its copy could not be stored) prints the user's current signature
+// while that is still the version they signed with. A record with nothing on it (approved before
+// signatures were recorded, or while auth-api was unreachable) prints their current signature.
+// Anything else, such as an unsigned approval or an unreadable copy, prints blank rather than a
+// signature the approver did not use. nil means a blank line.
 func (s *Service) ForRecord(ctx context.Context, tenantID, userID uuid.UUID, c Copy) []byte {
-	if s == nil {
+	if s == nil || c.Unsigned {
 		return nil
 	}
 	if c.Key != "" {
@@ -177,24 +206,44 @@ func (s *Service) ForRecord(ctx context.Context, tenantID, userID uuid.UUID, c C
 	if userID == uuid.Nil {
 		return nil
 	}
-	png, _ := s.fetch(ctx, tenantID, userID)
+	png, version, err := s.fetch(ctx, tenantID, userID)
+	if err != nil || (c.Version != "" && c.Version != version) {
+		return nil
+	}
 	return png
 }
 
-func (s *Service) fetch(ctx context.Context, tenantID, userID uuid.UUID) ([]byte, string) {
+// fetch asks for the user's current signature, waiting at most lookupTimeout. No signature is not
+// an error: it answers an empty version.
+func (s *Service) fetch(ctx context.Context, tenantID, userID uuid.UUID) ([]byte, string, error) {
 	lctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 	tenant := ""
 	if tenantID != uuid.Nil {
 		tenant = tenantID.String()
 	}
-	png, version, err := s.src.UserSignatureInTenant(lctx, tenant, userID.String())
-	if err != nil {
-		s.log.Warn("signature lookup failed; the line prints blank",
-			zap.String("tenant_id", tenant), zap.String("user_id", userID.String()), zap.Error(err))
-		return nil, ""
+	type answer struct {
+		png     []byte
+		version string
+		err     error
 	}
-	return png, version
+	done := make(chan answer, 1)
+	go func() {
+		png, version, err := s.src.UserSignatureInTenant(lctx, tenant, userID.String())
+		done <- answer{png, version, err}
+	}()
+	var a answer
+	select {
+	case a = <-done:
+	case <-lctx.Done():
+		a.err = lctx.Err()
+	}
+	if a.err != nil {
+		s.log.Warn("signature lookup failed; carrying on without it",
+			zap.String("tenant_id", tenant), zap.String("user_id", userID.String()), zap.Error(a.err))
+		return nil, "", a.err
+	}
+	return a.png, a.version, nil
 }
 
 // SubscribeInvalidation drops a user's cached signature metadata on every replica when auth-api

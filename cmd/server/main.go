@@ -238,14 +238,6 @@ func run() error {
 		if err := projectConsumer.Start(ctx, natsConn); err != nil {
 			log.Warn("project-sync consumer start failed", zap.Error(err))
 		}
-		// tenant.purge (dormancy, a deleted tenant, a declined registration): delete every row
-		// erp holds for the tenant (auth_tenants included), by the shared schema-driven purger.
-		if js, err := natsConn.JetStream(); err == nil {
-			purger := &eventslib.TenantPurger{DB: sqlDB, Log: log.Named("tenant-purge"), Service: "erp"}
-			if err := purger.Subscribe(js); err != nil {
-				log.Warn("tenant purge consumer not started", zap.Error(err))
-			}
-		}
 	}
 
 	// --- RBAC + handlers ---
@@ -357,6 +349,20 @@ func run() error {
 	signatureSvc := signatures.New(cfg.Auth.ServiceURL, cfg.Auth.APIKey, objStore, log)
 	if signatureSvc == nil {
 		log.Warn("no INTERNAL_SERVICE_KEY: approvals carry no signature and PDF approver lines stay blank")
+	}
+	// tenant.purge (dormancy, a deleted tenant, a declined registration): delete the tenant's
+	// signature copies, then every row erp holds for it (auth_tenants included), by the shared
+	// schema-driven purger.
+	if natsConn != nil {
+		if js, err := natsConn.JetStream(); err == nil {
+			purger := &eventslib.TenantPurger{DB: sqlDB, Log: log.Named("tenant-purge"), Service: "erp",
+				BeforePurge: func(ctx context.Context, tenantID uuid.UUID) {
+					signatureSvc.PurgeTenant(ctx, sqlDB, tenantID, "approval_step_actions", "consultant_vouchers")
+				}}
+			if err := purger.Subscribe(js); err != nil {
+				log.Warn("tenant purge consumer not started", zap.Error(err))
+			}
+		}
 	}
 	if _, err := signatures.SubscribeInvalidation(natsConn, log); err != nil {
 		log.Warn("signature invalidation subscription failed; cached signatures refresh on their TTL", zap.Error(err))

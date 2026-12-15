@@ -9,12 +9,11 @@ Before planning or building any item here, research the products people already 
 ## Open
 
 - Calculation preview (`POST /hrm/payroll/calculation-preview`) still runs inside the request. Since the run inputs are batched it costs a few grouped reads plus pure computation, so it fits the 20s write timeout for normal payrolls; move it to the background job too if a tenant with several thousand employees hits the limit. Source: 2026-10-16 review.
-- Approver signature copies (`erp/<tenant>/signatures/...`) stay in object storage after a tenant purge, because the purger only deletes rows. Add them to the tenant purge with the other media. Source: 2026-12-14 signatures work.
 - Per-employee writes in a persisted run (payslip upsert, payslip lines, recovery lines, attendance applied) are still one small batch per employee; acceptable now the run is a background job. Source: 2026-10-16 review.
 
 ## Data clean-up (needs the database owner)
 
-- Drop the retired legacy system's tables from the `public` schema of the production database `bengo_erp`. The service uses schema `erp` and never reads them. Take a dump first.
+- Do NOT drop the `public` schema of the production database `bengo_erp`. An earlier note here asked for that, but checked on 2026-12-15: the database has no `erp` schema, the runtime connection sets no `search_path` (pgbouncer), and the live ERP tables are the ones in `public`. If retired legacy tables remain, list them by name against the Ent schema first, take a dump, then drop only those.
 
 ## Done (2026-10-15 and 2026-10-16)
 

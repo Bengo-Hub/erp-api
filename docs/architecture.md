@@ -31,7 +31,7 @@ performance, recruitment, training), **approvals**, **business config**, a task 
 | Language | Go 1.26 |
 | ORM and schema | Ent (`entgo.io/ent`), schema as code in `internal/ent/schema` |
 | Migrations | Atlas versioned SQL in `internal/ent/migrate/migrations`, applied by `cmd/migrate` |
-| Database | PostgreSQL, schema `erp` (the connection pins `search_path` to it) |
+| Database | PostgreSQL, schema `public` (the connection sets no `search_path`, see `internal/config/config.go`) |
 | Auth | `shared-auth-client` (JWKS RS256, claims, middleware) |
 | HTTP middleware | `httpware` (CORS, request id, logging, recovery) |
 | Events | `shared-events` (`OutboxPoller` over NATS JetStream) |
@@ -130,7 +130,7 @@ flowchart TB
     H --> M[modules]
     M --> ENT[(Ent ORM)]
     M --> OB[(outbox_events)]
-    ENT --> PG[(PostgreSQL schema erp)]
+    ENT --> PG[(PostgreSQL schema public)]
     OB --> PG
     OP[OutboxPoller] --> OB
     CN[NATS consumers]
@@ -314,16 +314,22 @@ approvals with the same signature share one object. The key and version go into 
 `metadata` (`signature_key`, `signature_version`): `approval_step_actions.metadata` next to
 `acted_by`, and `consultant_vouchers.metadata` next to `approver_id` (migration
 `20261214120000_approval_signature_metadata`). Escalations and rejections sign nothing. When the
-approver has no saved signature, or auth-api is down, the approval goes ahead unsigned. Without
-remote object storage (local development) only the version is recorded.
+approver has no saved signature, the approval goes ahead and records that (`signature_unsigned`).
+When auth-api does not answer within 5 seconds it goes ahead with nothing recorded. Without remote
+object storage (local development) only the version is recorded.
 
 **On documents.** The shared renderer draws a signature PNG above the "Approved By" line
 (`Document.ApprovedBySignature`, scaled into an 11 mm box). An approved payslip is signed by the
 final approver of its payroll run (company-wide or outlet scope); a consultant voucher by its
 approver; the line also shows the approver's employee name instead of the tenant default. The PDF
-prints the fixed copy. An approval made before copies existed prints the user's current signature.
-A copy that cannot be read, or an image fpdf cannot decode, leaves the line blank and never fails the
-document.
+prints the fixed copy. An approval with nothing recorded (made before copies existed) prints the
+user's current signature. One recorded as unsigned stays blank, and one with only a version prints
+the current signature while it is still that version, so a later signature never appears on it. A copy that cannot be read, or an image fpdf cannot
+decode, leaves the line blank and never fails the document.
+
+**Tenant purge.** A confirmed `tenant.purge` deletes the tenant's copies from object storage first,
+while the rows still name them, then the rows. Each copy gets three tries; one that still fails is
+logged and never stops the purge.
 
 **Cache.** `auth.user.signature_updated` drops the cached metadata on every pod through a plain core
 NATS subscription. A pod that misses the event refreshes within the client's 5 minute TTL. Fixed

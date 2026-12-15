@@ -72,7 +72,7 @@ uses a throwaway schema.
 | Symptom | Check |
 |---|---|
 | `migrate` cannot connect | `POSTGRES_MIGRATE_URL` (or `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`) |
-| Tables not found | the service pins `search_path` to schema `erp`; run `cmd/migrate` first |
+| Tables not found | the tables live in schema `public`; run `cmd/migrate` first |
 | 401 on every call | JWKS URL, issuer and audience must match the token; see `AUTH_*` settings |
 | Events not flowing | `EVENTS_ENABLED`, `EVENTS_NATS_URL`, and pending rows in `outbox_events` |
 | Payroll numbers look wrong | run `cmd/seed-payroll`; tenants without their own formula inherit the system tenant's |

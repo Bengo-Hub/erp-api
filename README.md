@@ -5,7 +5,7 @@ leave, attendance, appraisals, performance, recruitment, training, approvals, bu
 tracker and FX rates. Money, stock, CRM, orders and POS live in other services; see
 [docs/architecture.md](docs/architecture.md).
 
-- Go 1.26, Ent ORM, Atlas migrations, PostgreSQL (schema `erp`), Redis, NATS JetStream
+- Go 1.26, Ent ORM, Atlas migrations, PostgreSQL (schema `public`), Redis, NATS JetStream
 - Identity comes from auth-api (RS256 JWT, JWKS). Payroll money movement goes through treasury-api.
 - UI: `erp/erp-ui`
 

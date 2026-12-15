@@ -211,8 +211,8 @@ func (s *Service) ApproveConsultantVoucherSigned(ctx context.Context, tenantID, 
 		SetStatus(consultantvoucher.StatusApproved).
 		SetNillableApproverID(&approverID).
 		SetApprovedAt(time.Now())
-	if sig.Version != "" {
-		upd = upd.SetMetadata(sig.Metadata(existing.Metadata))
+	if meta := sig.Metadata(existing.Metadata); meta != nil {
+		upd = upd.SetMetadata(meta)
 	}
 	updated, err := upd.Save(ctx)
 	if err != nil {
