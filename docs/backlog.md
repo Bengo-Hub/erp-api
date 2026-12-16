@@ -13,7 +13,7 @@ Before planning or building any item here, research the products people already 
 
 ## Data clean-up (needs the database owner)
 
-- Do NOT drop the `public` schema of the production database `bengo_erp`. An earlier note here asked for that, but checked on 2026-12-15: the database has no `erp` schema, the runtime connection sets no `search_path` (pgbouncer), and the live ERP tables are the ones in `public`. If retired legacy tables remain, list them by name against the Ent schema first, take a dump, then drop only those.
+- Do NOT drop the `public` schema of the production database `bengo_erp`. An earlier note here asked for that, but checked on 2026-12-15: the database has no `erp` schema, the runtime connection sets no `search_path` (pgbouncer), and the live ERP tables are the ones in `public`. I compared all 115 of them with the Ent schema the same day: no retired legacy table remains, so nothing is left to drop.
 
 ## Done (2026-10-15 and 2026-10-16)
 

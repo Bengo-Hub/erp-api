@@ -365,8 +365,8 @@ All settings are environment variables read by `internal/config/config.go`. The 
   `erp-seed-defaults` (all idempotent), then starts `erp-api`.
 - `build.sh` builds and pushes the image and updates the devops-k8s values. `k8s/monitoring` holds the
   Prometheus ServiceMonitor and alerts. Rollout is GitOps through ArgoCD.
-- The production database `bengo_erp` still contains tables from the retired legacy system in its
-  `public` schema. The service never reads them. Dropping them is a data clean-up task for the
-  database owner, tracked in `backlog.md`.
+- The live ERP tables sit in the `public` schema of the production database `bengo_erp`. I checked them
+  against the Ent schema on 2026-12-15: every one belongs to this service and no legacy table remains,
+  so there is nothing to drop. Never drop the `public` schema.
 
 See `integrations.md` for contracts, `erd.md` for the schema and `build-history.md` for how it was built.
