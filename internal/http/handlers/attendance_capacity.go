@@ -21,7 +21,7 @@ import (
 // @Router /hrm/attendance/capacity [get]
 func (h *AttendanceHandler) Capacity(w http.ResponseWriter, r *http.Request) {
 	var tenantID uuid.UUID
-	if claims, ok := authclient.ClaimsFromContext(r.Context()); ok && claims != nil && claims.IsService {
+	if claims, ok := authclient.ClaimsFromContext(r.Context()); ok && claims != nil && claims.TrustedService() {
 		id, ok := resolveTenant(w, r)
 		if !ok {
 			return

@@ -15,7 +15,7 @@ import (
 // projectHoursTenant resolves the tenant of a project hours read: X-Tenant-ID for a service caller
 // (X-API-Key), or the user's tenant with hrm.attendance.view.
 func projectHoursTenant(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
-	if claims, ok := authclient.ClaimsFromContext(r.Context()); ok && claims != nil && claims.IsService {
+	if claims, ok := authclient.ClaimsFromContext(r.Context()); ok && claims != nil && claims.TrustedService() {
 		return resolveTenant(w, r)
 	}
 	scope, ok := scopeFromRequest(w, r)

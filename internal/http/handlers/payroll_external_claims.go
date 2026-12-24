@@ -35,7 +35,7 @@ func externalCaller(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "missing claims")
 		return uuid.Nil, false
 	}
-	if !claims.IsService && !claims.IsPlatformOwner {
+	if !claims.TrustedService() && !claims.IsPlatformOwner {
 		scope, ok := scopeFromRequest(w, r)
 		if !ok || !requirePermission(w, scope, permPayrollManage) {
 			return uuid.Nil, false
@@ -155,7 +155,7 @@ func (h *PayrollHandler) externalClaimView(c *ent.ExpenseClaim, name string) map
 func (h *PayrollHandler) GetPerDiemPolicy(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authclient.ClaimsFromContext(r.Context())
 	var tenantID uuid.UUID
-	if claims != nil && claims.IsService {
+	if claims != nil && claims.TrustedService() {
 		id, ok := resolveTenant(w, r)
 		if !ok {
 			return

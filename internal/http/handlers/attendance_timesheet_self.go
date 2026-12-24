@@ -38,7 +38,7 @@ func timesheetUser(w http.ResponseWriter, r *http.Request, authUserID string) (u
 		return uuid.Nil, uuid.Nil, false
 	}
 	var tenantID uuid.UUID
-	if claims.IsService || claims.IsPlatformOwner {
+	if claims.TrustedService() || claims.IsPlatformOwner {
 		if tenantID, ok = resolveTenant(w, r); !ok {
 			return uuid.Nil, uuid.Nil, false
 		}

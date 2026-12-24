@@ -157,7 +157,7 @@ func (h *DocumentsHandler) payslipPDFBytes(ctx context.Context, tenantID uuid.UU
 // download only the payslip of the employee linked to their SSO user.
 func (h *DocumentsHandler) canDownloadPayslip(scope RequestScope, emp *ent.Employee) bool {
 	c := scope.Claims
-	if c != nil && (c.IsPlatformOwner || c.IsSuperuser() || c.IsService ||
+	if c != nil && (c.IsPlatformOwner || c.IsSuperuser() || c.TrustedService() ||
 		c.HasPermission(permPayrollManage) || c.HasPermission(permPayrollProcess)) {
 		return true
 	}

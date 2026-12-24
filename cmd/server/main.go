@@ -627,7 +627,8 @@ func buildAuthMiddleware(cfg *config.Config) (*authclient.AuthMiddleware, error)
 		return nil, fmt.Errorf("auth validator init: %w", err)
 	}
 	if cfg.Auth.EnableAPIKeyAuth {
-		return authclient.NewAuthMiddlewareWithAPIKey(validator, authclient.NewAPIKeyValidator(cfg.Auth.ServiceURL, nil)), nil
+		// A tenant's App key needs an erp scope; platform keys and user tokens are unaffected.
+		return authclient.NewAuthMiddlewareWithAPIKey(validator, authclient.NewAPIKeyValidator(cfg.Auth.ServiceURL, nil)).WithService("erp"), nil
 	}
 	return authclient.NewAuthMiddleware(validator), nil
 }

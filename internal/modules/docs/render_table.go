@@ -242,28 +242,92 @@ func (p *painter) drawItems(d *Document, ty float64) float64 {
 	xTaxR := xRateR + colTax
 	xAmtR := rightX
 
-	p.setFill(p.pal.navy)
-	p.pdf.Rect(leftX, ty, contentW, 8.0, "F")
-	p.text(xNum+2, ty+2.7, "#", "B", 8, p.pal.white)
-	p.text(xDesc+1, ty+2.7, "DESCRIPTION", "B", 8, p.pal.white)
-	p.textR(xQtyR-1, ty+2.7, "QTY", "B", 8, p.pal.white)
-	p.textR(xRateR-1, ty+2.7, "RATE", "B", 8, p.pal.white)
-	p.textR(xTaxR-1, ty+2.7, "TAX%", "B", 8, p.pal.white)
-	p.textR(xAmtR-2, ty+2.7, "AMOUNT ("+currencyCode(d.Currency)+")", "B", 8, p.pal.white)
+	// Header bar, repeated at the top of every page the table continues onto.
+	drawHeaderBar := func(ty float64) {
+		p.setFill(p.pal.navy)
+		p.pdf.Rect(leftX, ty, contentW, 8.0, "F")
+		p.text(xNum+2, ty+2.7, "#", "B", 8, p.pal.white)
+		p.text(xDesc+1, ty+2.7, "DESCRIPTION", "B", 8, p.pal.white)
+		p.textR(xQtyR-1, ty+2.7, "QTY", "B", 8, p.pal.white)
+		p.textR(xRateR-1, ty+2.7, "RATE", "B", 8, p.pal.white)
+		p.textR(xTaxR-1, ty+2.7, "TAX%", "B", 8, p.pal.white)
+		p.textR(xAmtR-2, ty+2.7, "AMOUNT ("+currencyCode(d.Currency)+")", "B", 8, p.pal.white)
+	}
 
+	// A row never straddles a page. fpdf's auto break carried a long description onto the next
+	// page while the number, quantity, rate and amount, drawn at the row's first y, printed over
+	// the new page's footer (ported from treasury-api 163caf8b). A row that does not fit starts a
+	// new page under a repeated header bar; the header moves with the first row.
+	rowH := func(i int) float64 {
+		return p.wrappedHeight(d.Lines[i].Description, "B", 9.3, colDesc-2, itemTitleLineH)
+	}
+	if len(d.Lines) > 0 {
+		ty = p.roomFor(ty, 8.0+itemRowPadTop+rowH(0))
+	}
+	drawHeaderBar(ty)
 	ry := ty + 8.0
 	for i, it := range d.Lines {
-		rowTop := ry + 2.5
-		endY := p.multiCell(xDesc+1, rowTop, colDesc-2, 4.0, it.Description, "B", 9.3, p.pal.navy)
+		if i > 0 {
+			if h := itemRowPadTop + rowH(i); ry+h > pageBodyBottom && h < pageBodyBottom-continuedTopY-8.0 {
+				p.pdf.AddPage()
+				drawHeaderBar(continuedTopY)
+				ry = continuedTopY + 8.0
+			}
+		}
+		rowTop := ry + itemRowPadTop
+		rowPage := p.pdf.PageNo()
+		endY := p.multiCell(xDesc+1, rowTop, colDesc-2, itemTitleLineH, it.Description, "B", 9.3, p.pal.navy)
+		// Only a description taller than a whole page still flows over a break; its figures stay
+		// beside its first line instead of following the text onto the next page.
+		endPage := p.pdf.PageNo()
+		if endPage != rowPage {
+			p.pdf.SetPage(rowPage)
+		}
 		p.text(xNum+2, rowTop, fmt.Sprintf("%d", i+1), "", 9.3, p.pal.ink)
 		p.textR(xQtyR-1, rowTop, trimDecimal(it.Quantity), "", 9.3, p.pal.ink)
 		p.textR(xRateR-1, rowTop, builders.FormatFloat(it.UnitPrice.InexactFloat64()), "", 9.3, p.pal.ink)
 		p.textR(xTaxR-1, rowTop, it.TaxRate.StringFixed(0)+"%", "", 9.3, p.pal.muted)
 		p.textR(xAmtR-2, rowTop, builders.FormatFloat(it.LineTotal.InexactFloat64()), "B", 9.3, p.pal.ink)
+		if endPage != rowPage {
+			p.pdf.SetPage(endPage)
+		}
 		ry = endY + 2.0
 		p.hline(leftX, ry, rightX)
 	}
 	return ry
+}
+
+// Line-item row geometry, shared by drawItems and its measurement so the measured height is the
+// drawn height.
+const (
+	itemRowPadTop  = 2.5 // from the row's top hairline to its first text line
+	itemTitleLineH = 4.0 // description line height
+)
+
+// wrappedHeight is how tall MultiCell prints s at width w: its wrapped line count times lineH.
+func (p *painter) wrappedHeight(s, font string, sz, w, lineH float64) float64 {
+	p.pdf.SetFont("Helvetica", font, sz)
+	n := len(p.splitText(p.tr(s), w))
+	if n < 1 {
+		n = 1
+	}
+	return float64(n) * lineH
+}
+
+// Totals stack geometry, shared by drawTotals and totalsHeight.
+const (
+	totalsFirstRow = 8.3  // subtotal box and its gap
+	totalsRow      = 6.5  // the tax row
+	totalsBar      = 10.0 // the 9 mm grand-total bar and the 1 mm gap above it
+)
+
+// totalsHeight is the height drawTotals prints for d, so the block can move whole to a new page.
+func totalsHeight(d *Document) float64 {
+	h := totalsFirstRow + totalsBar
+	if !d.TaxAmount.IsZero() {
+		h += totalsRow
+	}
+	return h
 }
 
 // drawTotals renders the subtotal/tax stack and the gradient grand total.
@@ -276,12 +340,12 @@ func (p *painter) drawTotals(d *Document, top float64) float64 {
 	p.pdf.RoundedRect(tlX, y, tlW, 7.5, 1.2, "1234", "F")
 	p.text(tlX+4, y+2.6, "Subtotal", "", 10, p.pal.grey)
 	p.textR(rightX-4, y+2.6, money(d.Currency, d.Subtotal), "B", 10, p.pal.navy)
-	y += 8.3
+	y += totalsFirstRow
 
 	if !d.TaxAmount.IsZero() {
 		p.text(tlX+4, y+1.0, "Tax", "", 10, p.pal.grey)
 		p.textR(rightX-4, y+1.0, money(d.Currency, d.TaxAmount), "B", 10, p.pal.navy)
-		y += 6.5
+		y += totalsRow
 	}
 
 	gtY := y + 1.0

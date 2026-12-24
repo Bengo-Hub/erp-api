@@ -21,7 +21,7 @@ func (h *EmployeesHandler) Lookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var tenantID uuid.UUID
-	if claims.IsService {
+	if claims.TrustedService() {
 		if tenantID, ok = resolveTenant(w, r); !ok {
 			return
 		}

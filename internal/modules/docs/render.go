@@ -14,7 +14,7 @@ import (
 func renderPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(margin, 12, margin)
-	pdf.SetAutoPageBreak(true, 14)
+	pdf.SetAutoPageBreak(true, autoBreakMargin)
 	pdf.AddPage()
 
 	p := newPainter(pdf, newPalette(d.TenantPrimaryColor))
@@ -37,12 +37,14 @@ func renderPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 		y = p.drawReportTable(d, y+6.0)
 	default:
 		y = p.drawItems(d, y+6.0)
+		// Totals and the lower boxes are raw Rect/Text draws that never page by themselves: each
+		// moves whole to a new page when it would run past the page body.
 		if prof.showTotals {
-			y = p.drawTotals(d, y+4.0)
+			y = p.drawTotals(d, p.roomFor(y+4.0, totalsHeight(d)))
 		}
 	}
 
-	y = p.drawLowerBlocks(d, y+6.0)
+	y = p.drawLowerBlocks(d, p.roomFor(y+6.0, lowerBlocksHeight(d)))
 
 	// Pin signatures + footer to the bottom of the page so the footer always sits at
 	// the foot of the document regardless of content length.
@@ -65,6 +67,25 @@ func renderPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 		return nil, fmt.Errorf("pdf output: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// autoBreakMargin is the bottom margin of fpdf's automatic page break: wrapping text that would
+// pass pageBodyBottom moves to the next page. continuedTopY is where content resumes on a page the
+// document breaks onto.
+const (
+	autoBreakMargin = 14.0
+	pageBodyBottom  = pageH - autoBreakMargin
+	continuedTopY   = 14.0
+)
+
+// roomFor returns y when a block h mm tall fits above the page body bottom, otherwise starts a new
+// page and returns continuedTopY. A block taller than a whole page stays where it is.
+func (p *painter) roomFor(y, h float64) float64 {
+	if h <= 0 || y+h <= pageBodyBottom || h > pageBodyBottom-continuedTopY {
+		return y
+	}
+	p.pdf.AddPage()
+	return continuedTopY
 }
 
 // drawHeader renders the logo (left), document title + subtitle (right) and the

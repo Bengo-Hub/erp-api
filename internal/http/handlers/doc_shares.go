@@ -129,7 +129,7 @@ func requireSharePermission(w http.ResponseWriter, scope RequestScope, g shareGu
 	case g == shareGuardBusiness:
 		return requirePermission(w, scope, permBusinessView)
 	}
-	if c := scope.Claims; c != nil && (c.IsPlatformOwner || c.IsSuperuser() || c.IsService) {
+	if c := scope.Claims; c != nil && (c.IsPlatformOwner || c.IsSuperuser() || c.TrustedService()) {
 		return true
 	}
 	writeError(w, http.StatusForbidden, "forbidden", "missing permission for this share target")

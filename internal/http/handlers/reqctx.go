@@ -150,7 +150,7 @@ func hasPermission(scope RequestScope, perm string) bool {
 	if c == nil {
 		return false
 	}
-	if c.IsPlatformOwner || c.IsSuperuser() || c.IsService || c.HasPermission(perm) {
+	if c.IsPlatformOwner || c.IsSuperuser() || c.TrustedService() || c.HasPermission(perm) {
 		return true
 	}
 	// Fall back to locally-assigned erp service permissions (Trinity Layer 3): a global SSO

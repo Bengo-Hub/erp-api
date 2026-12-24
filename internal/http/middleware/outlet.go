@@ -26,7 +26,7 @@ func OutletContext(next http.Handler) http.Handler {
 		headerOutletID := r.Header.Get("X-Outlet-ID")
 
 		if hasClaims && claims != nil {
-			if claims.IsService {
+			if claims.TrustedService() {
 				next.ServeHTTP(w, r)
 				return
 			}

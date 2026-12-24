@@ -396,7 +396,7 @@ func (h *LeaveHandler) Accrue(w http.ResponseWriter, r *http.Request) {
 // @Produce json
 // @Router /hrm/leave/holidays [get]
 func (h *LeaveHandler) ListHolidays(w http.ResponseWriter, r *http.Request) {
-	if claims, ok := authclient.ClaimsFromContext(r.Context()); ok && claims != nil && claims.IsService {
+	if claims, ok := authclient.ClaimsFromContext(r.Context()); ok && claims != nil && claims.TrustedService() {
 		tenantID, ok := resolveTenant(w, r)
 		if !ok {
 			return

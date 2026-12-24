@@ -123,6 +123,11 @@ Transport is `shared-service-client` (retry, circuit breaker, tracing, tenant an
 propagation). Auth header `X-API-Key: INTERNAL_SERVICE_KEY`, plus `X-Tenant-ID` where the call is
 tenant-scoped. Base URLs come from `internal/config/config.go`.
 
+Every "service caller" check here means an internal service or a platform key
+(`claims.TrustedService()`, auth-client v0.22.1). A tenant's own App key is a service caller too, but
+it gets none of those shortcuts, and the auth middleware (`WithService("erp")`) refuses it without an
+`erp:` scope. Before 24 December 2026 any App key passed every permission check.
+
 ### Outbound calls
 
 | Target | Method and path | Code | Purpose |

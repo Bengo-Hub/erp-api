@@ -26,7 +26,7 @@ func (h *AttendanceHandler) registerTimesheetBillingRoutes(ar chi.Router) {
 // serviceTenant resolves the tenant of an S2S call and refuses any other caller.
 func serviceTenant(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	claims, ok := authclient.ClaimsFromContext(r.Context())
-	if !ok || claims == nil || !claims.IsService {
+	if !ok || claims == nil || !claims.TrustedService() {
 		writeError(w, http.StatusForbidden, "forbidden", "service credentials required")
 		return uuid.Nil, false
 	}

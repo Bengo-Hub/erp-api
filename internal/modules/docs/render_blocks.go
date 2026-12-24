@@ -7,6 +7,23 @@ import (
 	"github.com/go-pdf/fpdf"
 )
 
+// lowerBlockH is the height of each lower box (bank details, notes and terms).
+const lowerBlockH = 30.0
+
+// lowerBlocksShown reports which lower boxes drawLowerBlocks draws for d.
+func lowerBlocksShown(d *Document) (bank, notes bool) {
+	return d.BankDetails != nil && !d.BankDetails.IsEmpty(), d.Notes != "" || d.Terms != ""
+}
+
+// lowerBlocksHeight is the height drawLowerBlocks prints for d (0 when it draws nothing), so the
+// boxes can move whole to a new page.
+func lowerBlocksHeight(d *Document) float64 {
+	if bank, notes := lowerBlocksShown(d); bank || notes {
+		return lowerBlockH
+	}
+	return 0
+}
+
 // drawLowerBlocks renders the side-by-side detail boxes beneath the body. For
 // payslips it shows the employee Bank Details (when present) + Notes & Terms; the
 // report body uses neither. Boxes are only drawn when they have content. Returns the
@@ -14,10 +31,9 @@ import (
 func (p *painter) drawLowerBlocks(d *Document, lY float64) float64 {
 	bw := (contentW - 6.0) / 2
 	bx2 := leftX + bw + 6.0
-	lowH := 30.0
+	lowH := lowerBlockH
 
-	hasBank := d.BankDetails != nil && !d.BankDetails.IsEmpty()
-	hasNotes := d.Notes != "" || d.Terms != ""
+	hasBank, hasNotes := lowerBlocksShown(d)
 	if !hasBank && !hasNotes {
 		return lY
 	}

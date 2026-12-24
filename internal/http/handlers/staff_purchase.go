@@ -42,7 +42,7 @@ func resolveTenant(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	if tp, err := claims.TenantUUID(); err == nil && tp != nil {
 		tenantID = *tp
 	}
-	if claims.IsService || claims.IsPlatformOwner {
+	if claims.TrustedService() || claims.IsPlatformOwner {
 		if hv := r.Header.Get("X-Tenant-ID"); hv != "" {
 			if id, err := uuid.Parse(hv); err == nil && id != uuid.Nil {
 				tenantID = id
