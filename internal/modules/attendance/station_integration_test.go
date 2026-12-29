@@ -297,8 +297,6 @@ func TestIntegration_MonthRegister(t *testing.T) {
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func isRefusal(err error) bool {
 	var r *refuse.Error
 	return errors.As(err, &r)

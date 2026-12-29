@@ -42,7 +42,7 @@ func TestAppendCorrectionKeepsHistory(t *testing.T) {
 	}
 }
 
-func ptr(t time.Time) *time.Time { return &t }
+func ptr[T any](v T) *T { return &v }
 
 // A regularisation approved through the generic approvals decision changes the record and keeps
 // before and after; an overtime request is decided the same way.
