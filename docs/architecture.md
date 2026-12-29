@@ -176,8 +176,10 @@ moves cash.
 tenant (`PAYROLL_SYSTEM_TENANT_ID`) holds the default as an `AppSetting` row; until that row exists a
 code default stands in, so every company works from day one. A company row holds only the fields or
 templates it changes (copy on write), the effective value is the platform default overlaid by the
-company row, and Reset deletes the company row. `internal/modules/inherited` (`Fields`, `Overlay`,
-`Diff`, `Delete`, `Load`, `Save`) does the overlay; `internal/modules/doctemplates` holds the settings.
+company row, and Reset deletes the company row. The layering of a typed setting is the shared package
+`httpware/settings`; `inherited.Spec` puts it on the `app_settings` table and maps the platform tenant
+to the platform's row. A setting that is a map of overrides (the document templates) uses
+`inherited.Load`, `Save` and `Delete`. `internal/modules/doctemplates` holds the settings.
 
 | AppSetting key | Shape | Default |
 |---|---|---|
