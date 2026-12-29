@@ -37,7 +37,7 @@ type AttendancePunch struct {
 	VerifyMode int `json:"verify_mode,omitempty"`
 	// WorkCode holds the value of the "work_code" field.
 	WorkCode string `json:"work_code,omitempty"`
-	// Source holds the value of the "source" field.
+	// kiosk = clock-in station, pos = the till
 	Source attendancepunch.Source `json:"source,omitempty"`
 	// Processed holds the value of the "processed" field.
 	Processed bool `json:"processed,omitempty"`

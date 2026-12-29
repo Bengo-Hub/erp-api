@@ -182,6 +182,15 @@ func (s *TenantSyncer) ArchiveOutlet(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+// SlugOf is the slug of a company this service knows.
+func (s *TenantSyncer) SlugOf(ctx context.Context, id uuid.UUID) (string, error) {
+	t, err := s.orm.AuthTenant.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return t.Slug, nil
+}
+
 // TenantBySlug returns the local tenant shadow for a slug, if present.
 func (s *TenantSyncer) TenantBySlug(ctx context.Context, slug string) (*ent.AuthTenant, error) {
 	return s.orm.AuthTenant.Query().Where(authtenant.Slug(slug)).Only(ctx)

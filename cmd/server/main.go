@@ -61,6 +61,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/reports"
 	"github.com/Bengo-Hub/erp-api/internal/modules/seatreport"
 	"github.com/Bengo-Hub/erp-api/internal/modules/staffpurchase"
+	"github.com/Bengo-Hub/erp-api/internal/modules/staffsync"
 	"github.com/Bengo-Hub/erp-api/internal/modules/tasks"
 	"github.com/Bengo-Hub/erp-api/internal/modules/training"
 	"github.com/Bengo-Hub/erp-api/internal/modules/workforce"
@@ -199,13 +200,25 @@ func run() error {
 	docTemplatesSvc := doctemplates.NewService(orm, platformTenant)
 	authUserEmployeesSvc := employees.NewService(orm).WithSystemTenant(platformTenant).
 		WithStaffRoles(docTemplatesSvc.EffectiveStaffRoles)
+	// One shared plan check for the erp consumers, the clock-in stations and the till: no shadow,
+	// outlet or employee rows, and no attendance, for a tenant whose plan does not include erp.
+	erpEntitlement := authclient.NewEntitlementClient(cfg.Services.SubscriptionsURL, cfg.Auth.APIKey)
+	erpEntitled := func(ctx context.Context, tenantID uuid.UUID) bool {
+		return erpEntitlement.UsesService(ctx, tenantID.String(), "erp")
+	}
+	// Brings a company's outlets and staff logins in: by HR's button, and by itself when a company
+	// without employees gets a plan with erp.
+	staffSync := staffsync.New(platformauth.NewMemberDirectory(cfg.Auth.ServiceURL, cfg.Auth.APIKey).WithTimeout(20*time.Second),
+		authUserEmployeesSvc, tenantSyncer, log)
 	if natsConn != nil {
 		idem := eventslib.NewIdempotencyStore(sqlDB)
-		// One shared plan check for every erp consumer: no shadow, outlet or employee rows for a
-		// tenant whose plan does not include erp.
-		erpEntitlement := authclient.NewEntitlementClient(cfg.Services.SubscriptionsURL, cfg.Auth.APIKey)
-		erpEntitled := func(ctx context.Context, tenantID uuid.UUID) bool {
-			return erpEntitlement.UsesService(ctx, tenantID.String(), "erp")
+		if err := staffSync.SubscribePlanChanges(ctx, natsConn, func(ctx context.Context, tenantID uuid.UUID) bool {
+			// Asked fresh and only a clear yes counts: the shared check above may remember the old
+			// plan for a minute, and answers yes when subscriptions-api cannot be reached.
+			plan := authclient.NewEntitlementClient(cfg.Services.SubscriptionsURL, cfg.Auth.APIKey).Get(ctx, tenantID.String())
+			return plan != nil && plan.UsesService("erp")
+		}); err != nil {
+			log.Warn("first staff sync subscription failed", zap.Error(err))
 		}
 		tenantConsumer := consumers.NewTenantSyncConsumer(log, tenantSyncer, idem)
 		tenantConsumer.Entitled = erpEntitled
@@ -267,7 +280,7 @@ func run() error {
 	employeesSvc := employees.NewService(orm).WithSystemTenant(platformTenant).
 		WithStaffRoles(docTemplatesSvc.EffectiveStaffRoles)
 	handlers.SetEmployeeResolver(employeesSvc.EmployeeIDForExternalUser) // ESS self-scoping (?mine=true)
-	employeesHandler := handlers.NewEmployeesHandler(log, employeesSvc)
+	employeesHandler := handlers.NewEmployeesHandler(log, employeesSvc).WithStaffSync(staffSync)
 	orgSettingsSvc := orgsettings.NewService(orm).WithSystemTenant(platformTenant)
 	orgSettingsHandler := handlers.NewOrgSettingsHandler(log, orgSettingsSvc)
 	contractsHandler := handlers.NewContractsHandler(log, contracts.NewService(orm))
@@ -334,7 +347,15 @@ func run() error {
 	leaveHandler := handlers.NewLeaveHandler(log, leaveSvc)
 	attendanceSvc := attendance.NewService(orm).WithPublisher(notifyPublisher).WithLogger(log.Named("attendance")).WithSystemTenant(systemTenant)
 	leaveSvc.SetCalendar(attendanceSvc) // counts the working days of leave requests
-	attendanceHandler := handlers.NewAttendanceHandler(log, attendanceSvc).WithMedia(mediaStore)
+	attendanceHandler := handlers.NewAttendanceHandler(log, attendanceSvc).WithMedia(mediaStore).WithEntitlement(erpEntitled)
+	if natsConn != nil {
+		// A shift started or ended on the till clocks the person in or out.
+		tillConsumer := consumers.NewTillShiftConsumer(log, attendanceSvc, authUserEmployeesSvc, eventslib.NewIdempotencyStore(sqlDB))
+		tillConsumer.Entitled = erpEntitled
+		if err := tillConsumer.Start(ctx, natsConn); err != nil {
+			log.Warn("till-shifts consumer start failed", zap.Error(err))
+		}
+	}
 	// Rotation advance, auto-absent per tenant and day, and the punch processor sweep.
 	attendance.NewCron(attendanceSvc, redisClient, log, 0).Start(ctx)
 	employeesHandler.WithAttendance(attendanceSvc) // PUT /hrm/employees/{id}/device-pin
@@ -500,6 +521,12 @@ func run() error {
 		api.Route("/public", func(pub chi.Router) {
 			pub.Use(rateLimiter.EndpointRateLimiter("public-docs", 60, time.Minute))
 			docSharesHandler.RegisterPublicRoutes(pub)
+		})
+		// Clock-in stations: a shared tablet without a login, known by its own token. A shift change
+		// sends many calls from one address, so it has its own, wider limit.
+		api.Route("/clock-station", func(st chi.Router) {
+			st.Use(rateLimiter.EndpointRateLimiter("clock-station", 180, time.Minute))
+			attendanceHandler.RegisterPublicStationRoutes(st)
 		})
 		// Authenticated surface.
 		api.Group(func(priv chi.Router) {

@@ -26,6 +26,7 @@ FROM employees e
 WHERE e.tenant_id = $1
   AND e.id = ANY($3)
   AND e.deleted = false AND e.terminated = false
+  AND COALESCE(e.metadata->>'attendance_mode', '') <> 'none'
   AND NOT EXISTS (
     SELECT 1 FROM leave_requests l
     WHERE l.tenant_id = $1 AND l.employee_id = e.id AND l.status = 'approved'

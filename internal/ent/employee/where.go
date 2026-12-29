@@ -160,6 +160,21 @@ func DevicePin(v string) predicate.Employee {
 	return predicate.Employee(sql.FieldEQ(FieldDevicePin, v))
 }
 
+// ClockPinHash applies equality check predicate on the "clock_pin_hash" field. It's identical to ClockPinHashEQ.
+func ClockPinHash(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldEQ(FieldClockPinHash, v))
+}
+
+// ClockPinFailures applies equality check predicate on the "clock_pin_failures" field. It's identical to ClockPinFailuresEQ.
+func ClockPinFailures(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldEQ(FieldClockPinFailures, v))
+}
+
+// ClockPinLockedUntil applies equality check predicate on the "clock_pin_locked_until" field. It's identical to ClockPinLockedUntilEQ.
+func ClockPinLockedUntil(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldEQ(FieldClockPinLockedUntil, v))
+}
+
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.Employee {
 	return predicate.Employee(sql.FieldEQ(FieldCreatedAt, v))
@@ -1323,6 +1338,171 @@ func DevicePinEqualFold(v string) predicate.Employee {
 // DevicePinContainsFold applies the ContainsFold predicate on the "device_pin" field.
 func DevicePinContainsFold(v string) predicate.Employee {
 	return predicate.Employee(sql.FieldContainsFold(FieldDevicePin, v))
+}
+
+// ClockPinHashEQ applies the EQ predicate on the "clock_pin_hash" field.
+func ClockPinHashEQ(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldEQ(FieldClockPinHash, v))
+}
+
+// ClockPinHashNEQ applies the NEQ predicate on the "clock_pin_hash" field.
+func ClockPinHashNEQ(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldNEQ(FieldClockPinHash, v))
+}
+
+// ClockPinHashIn applies the In predicate on the "clock_pin_hash" field.
+func ClockPinHashIn(vs ...string) predicate.Employee {
+	return predicate.Employee(sql.FieldIn(FieldClockPinHash, vs...))
+}
+
+// ClockPinHashNotIn applies the NotIn predicate on the "clock_pin_hash" field.
+func ClockPinHashNotIn(vs ...string) predicate.Employee {
+	return predicate.Employee(sql.FieldNotIn(FieldClockPinHash, vs...))
+}
+
+// ClockPinHashGT applies the GT predicate on the "clock_pin_hash" field.
+func ClockPinHashGT(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldGT(FieldClockPinHash, v))
+}
+
+// ClockPinHashGTE applies the GTE predicate on the "clock_pin_hash" field.
+func ClockPinHashGTE(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldGTE(FieldClockPinHash, v))
+}
+
+// ClockPinHashLT applies the LT predicate on the "clock_pin_hash" field.
+func ClockPinHashLT(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldLT(FieldClockPinHash, v))
+}
+
+// ClockPinHashLTE applies the LTE predicate on the "clock_pin_hash" field.
+func ClockPinHashLTE(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldLTE(FieldClockPinHash, v))
+}
+
+// ClockPinHashContains applies the Contains predicate on the "clock_pin_hash" field.
+func ClockPinHashContains(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldContains(FieldClockPinHash, v))
+}
+
+// ClockPinHashHasPrefix applies the HasPrefix predicate on the "clock_pin_hash" field.
+func ClockPinHashHasPrefix(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldHasPrefix(FieldClockPinHash, v))
+}
+
+// ClockPinHashHasSuffix applies the HasSuffix predicate on the "clock_pin_hash" field.
+func ClockPinHashHasSuffix(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldHasSuffix(FieldClockPinHash, v))
+}
+
+// ClockPinHashIsNil applies the IsNil predicate on the "clock_pin_hash" field.
+func ClockPinHashIsNil() predicate.Employee {
+	return predicate.Employee(sql.FieldIsNull(FieldClockPinHash))
+}
+
+// ClockPinHashNotNil applies the NotNil predicate on the "clock_pin_hash" field.
+func ClockPinHashNotNil() predicate.Employee {
+	return predicate.Employee(sql.FieldNotNull(FieldClockPinHash))
+}
+
+// ClockPinHashEqualFold applies the EqualFold predicate on the "clock_pin_hash" field.
+func ClockPinHashEqualFold(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldEqualFold(FieldClockPinHash, v))
+}
+
+// ClockPinHashContainsFold applies the ContainsFold predicate on the "clock_pin_hash" field.
+func ClockPinHashContainsFold(v string) predicate.Employee {
+	return predicate.Employee(sql.FieldContainsFold(FieldClockPinHash, v))
+}
+
+// ClockPinFailuresEQ applies the EQ predicate on the "clock_pin_failures" field.
+func ClockPinFailuresEQ(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldEQ(FieldClockPinFailures, v))
+}
+
+// ClockPinFailuresNEQ applies the NEQ predicate on the "clock_pin_failures" field.
+func ClockPinFailuresNEQ(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldNEQ(FieldClockPinFailures, v))
+}
+
+// ClockPinFailuresIn applies the In predicate on the "clock_pin_failures" field.
+func ClockPinFailuresIn(vs ...int) predicate.Employee {
+	return predicate.Employee(sql.FieldIn(FieldClockPinFailures, vs...))
+}
+
+// ClockPinFailuresNotIn applies the NotIn predicate on the "clock_pin_failures" field.
+func ClockPinFailuresNotIn(vs ...int) predicate.Employee {
+	return predicate.Employee(sql.FieldNotIn(FieldClockPinFailures, vs...))
+}
+
+// ClockPinFailuresGT applies the GT predicate on the "clock_pin_failures" field.
+func ClockPinFailuresGT(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldGT(FieldClockPinFailures, v))
+}
+
+// ClockPinFailuresGTE applies the GTE predicate on the "clock_pin_failures" field.
+func ClockPinFailuresGTE(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldGTE(FieldClockPinFailures, v))
+}
+
+// ClockPinFailuresLT applies the LT predicate on the "clock_pin_failures" field.
+func ClockPinFailuresLT(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldLT(FieldClockPinFailures, v))
+}
+
+// ClockPinFailuresLTE applies the LTE predicate on the "clock_pin_failures" field.
+func ClockPinFailuresLTE(v int) predicate.Employee {
+	return predicate.Employee(sql.FieldLTE(FieldClockPinFailures, v))
+}
+
+// ClockPinLockedUntilEQ applies the EQ predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilEQ(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldEQ(FieldClockPinLockedUntil, v))
+}
+
+// ClockPinLockedUntilNEQ applies the NEQ predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilNEQ(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldNEQ(FieldClockPinLockedUntil, v))
+}
+
+// ClockPinLockedUntilIn applies the In predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilIn(vs ...time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldIn(FieldClockPinLockedUntil, vs...))
+}
+
+// ClockPinLockedUntilNotIn applies the NotIn predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilNotIn(vs ...time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldNotIn(FieldClockPinLockedUntil, vs...))
+}
+
+// ClockPinLockedUntilGT applies the GT predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilGT(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldGT(FieldClockPinLockedUntil, v))
+}
+
+// ClockPinLockedUntilGTE applies the GTE predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilGTE(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldGTE(FieldClockPinLockedUntil, v))
+}
+
+// ClockPinLockedUntilLT applies the LT predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilLT(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldLT(FieldClockPinLockedUntil, v))
+}
+
+// ClockPinLockedUntilLTE applies the LTE predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilLTE(v time.Time) predicate.Employee {
+	return predicate.Employee(sql.FieldLTE(FieldClockPinLockedUntil, v))
+}
+
+// ClockPinLockedUntilIsNil applies the IsNil predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilIsNil() predicate.Employee {
+	return predicate.Employee(sql.FieldIsNull(FieldClockPinLockedUntil))
+}
+
+// ClockPinLockedUntilNotNil applies the NotNil predicate on the "clock_pin_locked_until" field.
+func ClockPinLockedUntilNotNil() predicate.Employee {
+	return predicate.Employee(sql.FieldNotNull(FieldClockPinLockedUntil))
 }
 
 // MetadataIsNil applies the IsNil predicate on the "metadata" field.

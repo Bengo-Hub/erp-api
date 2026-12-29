@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Bengo-Hub/httpware/settings"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"go.uber.org/zap"
 
-	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/appsetting"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
+	"github.com/Bengo-Hub/erp-api/internal/modules/inherited"
 )
 
 // SettingsKey is the AppSetting key holding a tenant's attendance settings.
@@ -52,6 +55,13 @@ type Settings struct {
 	// StandardMonthlyHours turns a monthly salary into an hourly rate when the employee's
 	// shift does not give weekly hours.
 	StandardMonthlyHours decimal.Decimal `json:"standard_monthly_hours"`
+	// StationPIN asks staff for their own PIN on a clock-in station.
+	StationPIN bool `json:"station_pin"`
+	// StationPhoto takes a picture with every clock-in and clock-out on a station. One without a
+	// picture (no camera, camera refused) still counts and is flagged for HR.
+	StationPhoto bool `json:"station_photo"`
+	// TillClock lets a shift started or ended on the till (POS) clock the person in or out.
+	TillClock bool `json:"till_clock"`
 }
 
 // DefaultSettings is what a tenant gets until HR saves its own.
@@ -71,6 +81,9 @@ func DefaultSettings() Settings {
 		OvernightCutoffHours:   4,
 		DefaultWorkingDays:     []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
 		StandardMonthlyHours:   decimal.NewFromInt(195), // 45 hours a week, 52 weeks over 12 months
+		StationPIN:             true,
+		StationPhoto:           true,
+		TillClock:              true,
 	}
 }
 
@@ -110,67 +123,73 @@ func (st Settings) Validate() error {
 	return nil
 }
 
-// GetSettings returns the tenant's attendance settings merged over the defaults, so a key
-// added later still has a value for tenants that saved before it existed.
+// settingsSpec layers the attendance settings: the default above, then what the platform set, then
+// what the company changed. A company keeps following the platform for the rest.
+var settingsSpec = inherited.Spec[Settings]{Key: SettingsKey, Default: DefaultSettings, Validate: Settings.Validate}
+
+// SystemTenant is the platform's own tenant, whose rows every company inherits.
+func (s *Service) SystemTenant() uuid.UUID { return s.systemTenant }
+
+// GetSettings returns the attendance settings that apply to the tenant.
 func (s *Service) GetSettings(ctx context.Context, tenantID uuid.UUID) (Settings, error) {
-	st := DefaultSettings()
-	row, err := s.orm.AppSetting.Query().
-		Where(appsetting.TenantID(tenantID), appsetting.AppKey(SettingsKey)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return st, nil
-	}
+	rec, err := s.LayeredSettings(ctx, tenantID)
 	if err != nil {
-		return st, fmt.Errorf("attendance: load settings: %w", err)
+		return DefaultSettings(), err
 	}
-	if row.Value != "" {
-		if err := json.Unmarshal([]byte(row.Value), &st); err != nil {
-			return DefaultSettings(), fmt.Errorf("attendance: decode settings: %w", err)
-		}
-	}
-	return st, nil
+	return rec.Value, nil
 }
 
-// SaveSettings applies a partial JSON patch over the current settings, validates and stores it.
-func (s *Service) SaveSettings(ctx context.Context, tenantID uuid.UUID, patch json.RawMessage) (Settings, error) {
-	st, err := s.GetSettings(ctx, tenantID)
+// LayeredSettings is GetSettings with the source of every field.
+func (s *Service) LayeredSettings(ctx context.Context, tenantID uuid.UUID) (inherited.Record[Settings], error) {
+	rec, err := settingsSpec.Effective(ctx, s.orm, s.systemTenant, tenantID)
 	if err != nil {
-		return st, err
+		return rec, fmt.Errorf("attendance: load settings: %w", err)
 	}
-	if err := json.Unmarshal(patch, &st); err != nil {
-		return st, fmt.Errorf("invalid settings: %w", err)
-	}
-	if err := st.Validate(); err != nil {
-		return st, err
-	}
-	raw, err := json.Marshal(st)
-	if err != nil {
-		return st, err
-	}
-	err = s.orm.AppSetting.Create().
-		SetTenantID(tenantID).SetAppKey(SettingsKey).SetValue(string(raw)).
-		OnConflictColumns(appsetting.FieldTenantID, appsetting.FieldAppKey).
-		UpdateNewValues().Exec(ctx)
-	if err != nil {
-		return st, fmt.Errorf("attendance: save settings: %w", err)
-	}
-	return st, nil
+	return rec, nil
 }
 
-// tenantsWithSettings lists tenants that saved attendance settings, with the decoded value.
-// The nightly jobs use it to find tenants that switched auto-absent on.
-func (s *Service) tenantsWithSettings(ctx context.Context) (map[uuid.UUID]Settings, error) {
+// SaveSettings applies a partial JSON patch and stores only what differs from the inherited values.
+func (s *Service) SaveSettings(ctx context.Context, tenantID uuid.UUID, patch []byte) (inherited.Record[Settings], error) {
+	return settingsSpec.Save(ctx, s.orm, s.systemTenant, tenantID, patch)
+}
+
+// ResetSettings goes back to the inherited values.
+func (s *Service) ResetSettings(ctx context.Context, tenantID uuid.UUID) (inherited.Record[Settings], error) {
+	return settingsSpec.Reset(ctx, s.orm, s.systemTenant, tenantID)
+}
+
+// autoAbsentTenants lists the companies with current staff that mark absences on their own, each
+// with its settings, read in two queries however many companies there are.
+func (s *Service) autoAbsentTenants(ctx context.Context) (map[uuid.UUID]Settings, error) {
 	rows, err := s.orm.AppSetting.Query().
 		Where(appsetting.AppKey(SettingsKey), appsetting.TenantIDNotNil()).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("attendance: list settings: %w", err)
 	}
-	out := make(map[uuid.UUID]Settings, len(rows))
+	stored := make(map[uuid.UUID]settings.Fields, len(rows))
 	for _, r := range rows {
-		st := DefaultSettings()
-		if r.Value != "" && json.Unmarshal([]byte(r.Value), &st) != nil {
+		var f settings.Fields
+		if r.Value != "" && json.Unmarshal([]byte(r.Value), &f) == nil {
+			stored[*r.TenantID] = f
+		}
+	}
+	var staffed []struct {
+		TenantID uuid.UUID `json:"tenant_id"`
+	}
+	if err := s.orm.Employee.Query().Where(employee.Deleted(false), employee.Terminated(false)).
+		GroupBy(employee.FieldTenantID).Scan(ctx, &staffed); err != nil {
+		return nil, fmt.Errorf("attendance: list companies: %w", err)
+	}
+	out := map[uuid.UUID]Settings{}
+	for _, t := range staffed {
+		rec, err := settings.Overlay(DefaultSettings(), stored[s.systemTenant], stored[t.TenantID])
+		if err != nil {
+			s.log.Warn("attendance settings not readable", zap.String("tenant", t.TenantID.String()), zap.Error(err))
 			continue
 		}
-		out[*r.TenantID] = st
+		if rec.Value.AutoAbsentEnabled {
+			out[t.TenantID] = rec.Value
+		}
 	}
 	return out, nil
 }

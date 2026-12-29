@@ -109,6 +109,11 @@ func (c *AuthUserSyncConsumer) handleUserEvent(ctx context.Context, evt *sharede
 	if err != nil {
 		return err
 	}
+	if str(evt.Payload, "status") == "active" {
+		if err := c.svc.ReactivateAuthUser(ctx, authUserID); err != nil {
+			return err
+		}
+	}
 	c.log.Info("auth user event applied to employees",
 		zap.String("tenant_id", tenantID.String()),
 		zap.String("auth_user_id", authUserID.String()),

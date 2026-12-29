@@ -61,6 +61,12 @@ type Employee struct {
 	Deleted bool `json:"deleted,omitempty"`
 	// DevicePin holds the value of the "device_pin" field.
 	DevicePin *string `json:"device_pin,omitempty"`
+	// ClockPinHash holds the value of the "clock_pin_hash" field.
+	ClockPinHash *string `json:"-"`
+	// Wrong PINs in a row since the last right one
+	ClockPinFailures int `json:"-"`
+	// ClockPinLockedUntil holds the value of the "clock_pin_locked_until" field.
+	ClockPinLockedUntil *time.Time `json:"-"`
 	// Metadata holds the value of the "metadata" field.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -81,9 +87,11 @@ func (*Employee) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case employee.FieldIsDirector, employee.FieldIsShareholder, employee.FieldTerminated, employee.FieldDeleted:
 			values[i] = new(sql.NullBool)
-		case employee.FieldEmployeeNumber, employee.FieldFirstName, employee.FieldLastName, employee.FieldEmail, employee.FieldGender, employee.FieldResidentialStatus, employee.FieldNationalID, employee.FieldPinNo, employee.FieldShifOrNhifNumber, employee.FieldNssfNo, employee.FieldDevicePin:
+		case employee.FieldClockPinFailures:
+			values[i] = new(sql.NullInt64)
+		case employee.FieldEmployeeNumber, employee.FieldFirstName, employee.FieldLastName, employee.FieldEmail, employee.FieldGender, employee.FieldResidentialStatus, employee.FieldNationalID, employee.FieldPinNo, employee.FieldShifOrNhifNumber, employee.FieldNssfNo, employee.FieldDevicePin, employee.FieldClockPinHash:
 			values[i] = new(sql.NullString)
-		case employee.FieldDateOfBirth, employee.FieldTerminatedAt, employee.FieldCreatedAt, employee.FieldUpdatedAt:
+		case employee.FieldDateOfBirth, employee.FieldTerminatedAt, employee.FieldClockPinLockedUntil, employee.FieldCreatedAt, employee.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		case employee.FieldID, employee.FieldTenantID:
 			values[i] = new(uuid.UUID)
@@ -242,6 +250,26 @@ func (_m *Employee) assignValues(columns []string, values []any) error {
 				_m.DevicePin = new(string)
 				*_m.DevicePin = value.String
 			}
+		case employee.FieldClockPinHash:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field clock_pin_hash", values[i])
+			} else if value.Valid {
+				_m.ClockPinHash = new(string)
+				*_m.ClockPinHash = value.String
+			}
+		case employee.FieldClockPinFailures:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field clock_pin_failures", values[i])
+			} else if value.Valid {
+				_m.ClockPinFailures = int(value.Int64)
+			}
+		case employee.FieldClockPinLockedUntil:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field clock_pin_locked_until", values[i])
+			} else if value.Valid {
+				_m.ClockPinLockedUntil = new(time.Time)
+				*_m.ClockPinLockedUntil = value.Time
+			}
 		case employee.FieldMetadata:
 			if value, ok := values[i].(*[]byte); !ok {
 				return fmt.Errorf("unexpected type %T for field metadata", values[i])
@@ -375,6 +403,16 @@ func (_m *Employee) String() string {
 	if v := _m.DevicePin; v != nil {
 		builder.WriteString("device_pin=")
 		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	builder.WriteString("clock_pin_hash=<sensitive>")
+	builder.WriteString(", ")
+	builder.WriteString("clock_pin_failures=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ClockPinFailures))
+	builder.WriteString(", ")
+	if v := _m.ClockPinLockedUntil; v != nil {
+		builder.WriteString("clock_pin_locked_until=")
+		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")
 	builder.WriteString("metadata=")

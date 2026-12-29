@@ -48,4 +48,16 @@ func TestIntegration_AuthUserDeactivated(t *testing.T) {
 	if len(dash.LoginDisabled) != 1 || dash.LoginDisabled[0].EmployeeID != current.ID || dash.LoginDisabled[0].EmployeeNumber != "W/1" {
 		t.Errorf("dashboard login_disabled = %+v", dash.LoginDisabled)
 	}
+
+	// The login is opened again: the ERP user works and HR has nothing left to review.
+	again := sharedevents.NewEvent("updated", "auth.user", user, tenant, map[string]any{"user_id": user.String(), "status": "active", "roles": []any{"staff"}})
+	if err := c.handleUserEvent(ctx, again); err != nil {
+		t.Fatal(err)
+	}
+	if !client.CustomUser.GetX(ctx, user).IsActive {
+		t.Error("ERP login still inactive after it was opened again")
+	}
+	if meta := client.Employee.GetX(ctx, current.ID).Metadata; meta[employees.MetaLoginDisabledAt] != nil || meta[employees.MetaLoginStatus] != nil {
+		t.Errorf("login flag left on the employee: %v", meta)
+	}
 }

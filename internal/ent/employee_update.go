@@ -419,6 +419,67 @@ func (_u *EmployeeUpdate) ClearDevicePin() *EmployeeUpdate {
 	return _u
 }
 
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (_u *EmployeeUpdate) SetClockPinHash(v string) *EmployeeUpdate {
+	_u.mutation.SetClockPinHash(v)
+	return _u
+}
+
+// SetNillableClockPinHash sets the "clock_pin_hash" field if the given value is not nil.
+func (_u *EmployeeUpdate) SetNillableClockPinHash(v *string) *EmployeeUpdate {
+	if v != nil {
+		_u.SetClockPinHash(*v)
+	}
+	return _u
+}
+
+// ClearClockPinHash clears the value of the "clock_pin_hash" field.
+func (_u *EmployeeUpdate) ClearClockPinHash() *EmployeeUpdate {
+	_u.mutation.ClearClockPinHash()
+	return _u
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (_u *EmployeeUpdate) SetClockPinFailures(v int) *EmployeeUpdate {
+	_u.mutation.ResetClockPinFailures()
+	_u.mutation.SetClockPinFailures(v)
+	return _u
+}
+
+// SetNillableClockPinFailures sets the "clock_pin_failures" field if the given value is not nil.
+func (_u *EmployeeUpdate) SetNillableClockPinFailures(v *int) *EmployeeUpdate {
+	if v != nil {
+		_u.SetClockPinFailures(*v)
+	}
+	return _u
+}
+
+// AddClockPinFailures adds value to the "clock_pin_failures" field.
+func (_u *EmployeeUpdate) AddClockPinFailures(v int) *EmployeeUpdate {
+	_u.mutation.AddClockPinFailures(v)
+	return _u
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (_u *EmployeeUpdate) SetClockPinLockedUntil(v time.Time) *EmployeeUpdate {
+	_u.mutation.SetClockPinLockedUntil(v)
+	return _u
+}
+
+// SetNillableClockPinLockedUntil sets the "clock_pin_locked_until" field if the given value is not nil.
+func (_u *EmployeeUpdate) SetNillableClockPinLockedUntil(v *time.Time) *EmployeeUpdate {
+	if v != nil {
+		_u.SetClockPinLockedUntil(*v)
+	}
+	return _u
+}
+
+// ClearClockPinLockedUntil clears the value of the "clock_pin_locked_until" field.
+func (_u *EmployeeUpdate) ClearClockPinLockedUntil() *EmployeeUpdate {
+	_u.mutation.ClearClockPinLockedUntil()
+	return _u
+}
+
 // SetMetadata sets the "metadata" field.
 func (_u *EmployeeUpdate) SetMetadata(v map[string]interface{}) *EmployeeUpdate {
 	_u.mutation.SetMetadata(v)
@@ -597,6 +658,24 @@ func (_u *EmployeeUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.DevicePinCleared() {
 		_spec.ClearField(employee.FieldDevicePin, field.TypeString)
+	}
+	if value, ok := _u.mutation.ClockPinHash(); ok {
+		_spec.SetField(employee.FieldClockPinHash, field.TypeString, value)
+	}
+	if _u.mutation.ClockPinHashCleared() {
+		_spec.ClearField(employee.FieldClockPinHash, field.TypeString)
+	}
+	if value, ok := _u.mutation.ClockPinFailures(); ok {
+		_spec.SetField(employee.FieldClockPinFailures, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedClockPinFailures(); ok {
+		_spec.AddField(employee.FieldClockPinFailures, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ClockPinLockedUntil(); ok {
+		_spec.SetField(employee.FieldClockPinLockedUntil, field.TypeTime, value)
+	}
+	if _u.mutation.ClockPinLockedUntilCleared() {
+		_spec.ClearField(employee.FieldClockPinLockedUntil, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Metadata(); ok {
 		_spec.SetField(employee.FieldMetadata, field.TypeJSON, value)
@@ -1017,6 +1096,67 @@ func (_u *EmployeeUpdateOne) ClearDevicePin() *EmployeeUpdateOne {
 	return _u
 }
 
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (_u *EmployeeUpdateOne) SetClockPinHash(v string) *EmployeeUpdateOne {
+	_u.mutation.SetClockPinHash(v)
+	return _u
+}
+
+// SetNillableClockPinHash sets the "clock_pin_hash" field if the given value is not nil.
+func (_u *EmployeeUpdateOne) SetNillableClockPinHash(v *string) *EmployeeUpdateOne {
+	if v != nil {
+		_u.SetClockPinHash(*v)
+	}
+	return _u
+}
+
+// ClearClockPinHash clears the value of the "clock_pin_hash" field.
+func (_u *EmployeeUpdateOne) ClearClockPinHash() *EmployeeUpdateOne {
+	_u.mutation.ClearClockPinHash()
+	return _u
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (_u *EmployeeUpdateOne) SetClockPinFailures(v int) *EmployeeUpdateOne {
+	_u.mutation.ResetClockPinFailures()
+	_u.mutation.SetClockPinFailures(v)
+	return _u
+}
+
+// SetNillableClockPinFailures sets the "clock_pin_failures" field if the given value is not nil.
+func (_u *EmployeeUpdateOne) SetNillableClockPinFailures(v *int) *EmployeeUpdateOne {
+	if v != nil {
+		_u.SetClockPinFailures(*v)
+	}
+	return _u
+}
+
+// AddClockPinFailures adds value to the "clock_pin_failures" field.
+func (_u *EmployeeUpdateOne) AddClockPinFailures(v int) *EmployeeUpdateOne {
+	_u.mutation.AddClockPinFailures(v)
+	return _u
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (_u *EmployeeUpdateOne) SetClockPinLockedUntil(v time.Time) *EmployeeUpdateOne {
+	_u.mutation.SetClockPinLockedUntil(v)
+	return _u
+}
+
+// SetNillableClockPinLockedUntil sets the "clock_pin_locked_until" field if the given value is not nil.
+func (_u *EmployeeUpdateOne) SetNillableClockPinLockedUntil(v *time.Time) *EmployeeUpdateOne {
+	if v != nil {
+		_u.SetClockPinLockedUntil(*v)
+	}
+	return _u
+}
+
+// ClearClockPinLockedUntil clears the value of the "clock_pin_locked_until" field.
+func (_u *EmployeeUpdateOne) ClearClockPinLockedUntil() *EmployeeUpdateOne {
+	_u.mutation.ClearClockPinLockedUntil()
+	return _u
+}
+
 // SetMetadata sets the "metadata" field.
 func (_u *EmployeeUpdateOne) SetMetadata(v map[string]interface{}) *EmployeeUpdateOne {
 	_u.mutation.SetMetadata(v)
@@ -1225,6 +1365,24 @@ func (_u *EmployeeUpdateOne) sqlSave(ctx context.Context) (_node *Employee, err 
 	}
 	if _u.mutation.DevicePinCleared() {
 		_spec.ClearField(employee.FieldDevicePin, field.TypeString)
+	}
+	if value, ok := _u.mutation.ClockPinHash(); ok {
+		_spec.SetField(employee.FieldClockPinHash, field.TypeString, value)
+	}
+	if _u.mutation.ClockPinHashCleared() {
+		_spec.ClearField(employee.FieldClockPinHash, field.TypeString)
+	}
+	if value, ok := _u.mutation.ClockPinFailures(); ok {
+		_spec.SetField(employee.FieldClockPinFailures, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedClockPinFailures(); ok {
+		_spec.AddField(employee.FieldClockPinFailures, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ClockPinLockedUntil(); ok {
+		_spec.SetField(employee.FieldClockPinLockedUntil, field.TypeTime, value)
+	}
+	if _u.mutation.ClockPinLockedUntilCleared() {
+		_spec.ClearField(employee.FieldClockPinLockedUntil, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Metadata(); ok {
 		_spec.SetField(employee.FieldMetadata, field.TypeJSON, value)

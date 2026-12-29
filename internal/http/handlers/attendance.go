@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -25,7 +26,16 @@ const (
 type AttendanceHandler struct {
 	log   *zap.Logger
 	svc   *attendance.Service
-	media *media.Store // clock-in selfies (attendance_self.go)
+	media *media.Store // clock-in pictures (attendance_self.go, attendance_station.go)
+	// entitled says whether a company's plan has ERP; it guards the calls that carry no user login
+	// (nil: not checked).
+	entitled func(ctx context.Context, tenantID uuid.UUID) bool
+}
+
+// WithEntitlement sets the plan check for clock-in stations and the till.
+func (h *AttendanceHandler) WithEntitlement(fn func(ctx context.Context, tenantID uuid.UUID) bool) *AttendanceHandler {
+	h.entitled = fn
+	return h
 }
 
 // WithMedia enables ESS clock-in photo uploads.
@@ -84,6 +94,8 @@ func (h *AttendanceHandler) RegisterRoutes(r chi.Router) {
 		// Settings, devices, punches, access events, work sites and ESS clock-in.
 		h.registerSettingsRoutes(ar)
 		h.registerDeviceRoutes(ar)
+		h.registerStationRoutes(ar)
+		h.registerRegisterRoutes(ar)
 		h.registerWorkSiteRoutes(ar)
 		h.registerSelfClockRoutes(ar)
 		h.registerCorrectionRoutes(ar) // regularisations + overtime requests (S5)

@@ -108,6 +108,8 @@ const (
 	SourceMobile Source = "mobile"
 	SourceWeb    Source = "web"
 	SourceManual Source = "manual"
+	SourceKiosk  Source = "kiosk"
+	SourcePos    Source = "pos"
 )
 
 func (s Source) String() string {
@@ -117,7 +119,7 @@ func (s Source) String() string {
 // SourceValidator is a validator for the "source" field enum values. It is called by the builders before save.
 func SourceValidator(s Source) error {
 	switch s {
-	case SourceDevice, SourceMobile, SourceWeb, SourceManual:
+	case SourceDevice, SourceMobile, SourceWeb, SourceManual, SourceKiosk, SourcePos:
 		return nil
 	default:
 		return fmt.Errorf("attendancepunch: invalid enum value for source field: %q", s)

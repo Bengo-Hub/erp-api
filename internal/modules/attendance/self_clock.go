@@ -2,7 +2,6 @@ package attendance
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/Bengo-Hub/httpware/geo"
 	"github.com/google/uuid"
-	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancepunch"
@@ -26,8 +24,12 @@ var (
 	ErrClockedIn     = errors.New("attendance: already clocked in today")
 )
 
-// AttendanceModeField marks staff who may clock in anywhere (every punch geo-tagged).
-const AttendanceModeField = "field"
+// How a person's attendance is kept (employee metadata attendance_mode). Anyone else clocks in at
+// the work site.
+const (
+	AttendanceModeField = "field" // may clock in anywhere, every punch geo-tagged
+	AttendanceModeNone  = "none"  // hours are not followed: not on stations, never marked absent
+)
 
 // SelfClockInput is an ESS clock-in or clock-out from a phone or browser.
 type SelfClockInput struct {
@@ -131,7 +133,6 @@ func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out 
 	if blocked {
 		return &SelfClockResult{Fence: fence}, ErrOutsideFence
 	}
-	now := time.Now().UTC()
 	geoMeta := map[string]any{"lat": in.Lat, "lng": in.Lng, "accuracy_m": in.AccuracyM,
 		"checked": fence.Checked, "inside": fence.Inside, "distance_m": fence.DistanceM, "field": field}
 	if fence.SiteID != nil {
@@ -145,9 +146,9 @@ func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out 
 	if in.Note != "" {
 		punchMeta["note"] = in.Note
 	}
-	source := in.Source
-	if source != "web" {
-		source = "mobile"
+	source := attendancepunch.SourceMobile
+	if in.Source == "web" {
+		source = attendancepunch.SourceWeb
 	}
 	recMeta := map[string]any{"geo": geoMeta}
 	if out {
@@ -169,49 +170,13 @@ func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out 
 		recMeta["attendance_mode"] = AttendanceModeField
 	}
 
-	dc, err := s.resolveDay(ctx, tenantID, emp, nil, time.Time{}, now, nil, false)
+	rec, err := s.clock(ctx, tenantID, emp, clockEvent{Out: out, At: time.Now().UTC(), Source: source, Flagged: flagged,
+		Lat: fmt.Sprintf("%.6f", in.Lat), Lng: fmt.Sprintf("%.6f", in.Lng), Record: recMeta, Punch: punchMeta})
+	if errors.Is(err, ErrClockedIn) {
+		return &SelfClockResult{Record: rec, Fence: fence}, err
+	}
 	if err != nil {
 		return nil, err
-	}
-	open, err := s.orm.AttendanceRecord.Query().Where(
-		attendancerecord.TenantID(tenantID), attendancerecord.EmployeeID(empID),
-		attendancerecord.Date(dc.WorkDate), attendancerecord.CheckInNotNil()).Only(ctx)
-	if err != nil && !ent.IsNotFound(err) {
-		return nil, fmt.Errorf("attendance: open record: %w", err)
-	}
-	var rec *ent.AttendanceRecord
-	if out {
-		if open == nil {
-			return nil, ErrNotClockedIn
-		}
-		if open.Metadata["flagged"] == true {
-			recMeta["flagged"] = true
-		}
-		rec, err = s.CheckOutWith(ctx, tenantID, open.ID, now, recMeta)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		if open != nil {
-			return &SelfClockResult{Record: open, Fence: fence}, ErrClockedIn
-		}
-		rec, err = s.CheckIn(ctx, tenantID, CheckInInput{EmployeeID: empID, Date: dc.WorkDate, CheckIn: now, Source: source,
-			GPSLat: fmt.Sprintf("%.6f", in.Lat), GPSLng: fmt.Sprintf("%.6f", in.Lng), Metadata: recMeta})
-		if err != nil {
-			return nil, err
-		}
-	}
-	status := 0
-	if out {
-		status = stateOut
-	}
-	if err := s.orm.AttendancePunch.Create().SetTenantID(tenantID).SetDevicePin(empID.String()).
-		SetEmployeeID(empID).SetPunchedAt(now).SetStatus(status).
-		SetSource(attendancepunch.Source(source)).SetProcessed(true).SetAttendanceRecordID(rec.ID).
-		SetFlagged(flagged).SetMetadata(punchMeta).
-		OnConflictColumns(attendancepunch.FieldDeviceSn, attendancepunch.FieldDevicePin, attendancepunch.FieldPunchedAt).
-		DoNothing().Exec(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		s.log.Warn("self clock punch row not written", zap.Error(err))
 	}
 	return &SelfClockResult{Record: rec, Fence: fence, Flagged: flagged}, nil
 }

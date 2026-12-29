@@ -5,12 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Bengo-Hub/pagination"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/Bengo-Hub/erp-api/internal/ent/attendancedevice"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 )
 
@@ -82,12 +84,20 @@ func (h *AttendanceHandler) deviceError(w http.ResponseWriter, err error) {
 	}
 }
 
+// ListDevices lists the devices. GET /hrm/attendance/devices?mode=ta,ac (terminals) or ?mode=kiosk
+// (clock-in stations); every device without a mode.
 func (h *AttendanceHandler) ListDevices(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permAttendanceView) {
 		return
 	}
-	rows, err := h.svc.ListDevices(r.Context(), scope.TenantID)
+	var modes []attendancedevice.Mode
+	for _, v := range strings.Split(r.URL.Query().Get("mode"), ",") {
+		if m := attendancedevice.Mode(v); attendancedevice.ModeValidator(m) == nil {
+			modes = append(modes, m)
+		}
+	}
+	rows, err := h.svc.ListDevices(r.Context(), scope.TenantID, modes...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list devices")
 		return

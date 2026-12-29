@@ -38,7 +38,14 @@ func UpsertedEventHook(source string) ent.Hook {
 			if !ok || e == nil {
 				return v, nil
 			}
-			if perr := events.NewPublisher(m.Client(), source).Publish(ctx, e.TenantID, e.ID, EventEmployeeUpserted, upsertedPayload(e)); perr != nil {
+			payload := upsertedPayload(e)
+			// auth-api closes the login of a person who left and reopens it when they are taken back.
+			// It acts only on this flag, never on "terminated" alone, so a later change to a former
+			// employee's record cannot close a login that was opened again on purpose.
+			if _, set := m.Terminated(); set && m.Op().Is(ent.OpUpdateOne) {
+				payload["exit_changed"] = true
+			}
+			if perr := events.NewPublisher(m.Client(), source).Publish(ctx, e.TenantID, e.ID, EventEmployeeUpserted, payload); perr != nil {
 				return nil, perr
 			}
 			return v, nil

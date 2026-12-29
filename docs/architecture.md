@@ -75,7 +75,8 @@ scripts/entrypoint.sh       container start: migrate, seed, then serve
 | `payroll` (+ `payrollengine`) | payslips, earnings, deductions, loans, advances, expense and per diem claims, attendance deductions, background runs, reports; the statutory calculation engine |
 | `payrollsettings` | effective-dated formulas, reliefs, components, HR settings |
 | `leave` | categories, entitlements, requests, balances, accrual job |
-| `attendance` | shifts, records, rules, rosters, timesheets, ESS settings |
+| `attendance` | shifts, records, rules, rosters, timesheets, ESS settings, clock-in stations, the month sheet, layered settings. See [time-attendance.md](time-attendance.md) |
+| `staffsync` | brings a company's outlets and staff logins from auth-api into the ERP: by button and once when the company first gets ERP |
 | `appraisals`, `performance`, `recruitment`, `training` | people management |
 | `approvals` | typed, tenant-scoped approval engine wired into leave, appraisals, payroll runs, attendance regularisations and overtime; keeps the approver's signature at sign-off (section 5b) |
 | `business`, `orgsettings`, `defaults` | company settings, document sequences, per-tenant defaults |

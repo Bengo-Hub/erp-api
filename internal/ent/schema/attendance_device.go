@@ -24,7 +24,8 @@ func (AttendanceDevice) Fields() []ent.Field {
 		field.UUID("work_site_id", uuid.UUID{}).Optional().Nillable().Comment("FK -> work_sites.id"),
 		field.String("serial_number").NotEmpty().Comment("Device serial (SN) sent on every push"),
 		field.String("name"),
-		field.Enum("mode").Values("ta", "ac").Default("ta").Comment("ta = time attendance push, ac = access control push"),
+		field.Enum("mode").Values("ta", "ac", "kiosk").Default("ta").
+			Comment("ta = time attendance push, ac = access control push, kiosk = clock-in station (a shared tablet or computer)"),
 		field.Bool("active").Default(true),
 		field.String("timezone").Optional().Comment("IANA zone; empty means the tenant zone"),
 		field.Time("last_seen_at").Optional().Nillable(),

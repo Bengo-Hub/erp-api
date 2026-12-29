@@ -29,7 +29,8 @@ func (AttendancePunch) Fields() []ent.Field {
 		field.Int("status").Default(0).Comment("ZKTeco state: 0 in, 1 out, 2 break out, 3 break in, 4 OT in, 5 OT out, 255 auto"),
 		field.Int("verify_mode").Default(0).Comment("ZKTeco verify type: 1 finger, 15 face, 3 password, 4 card ..."),
 		field.String("work_code").Optional(),
-		field.Enum("source").Values("device", "mobile", "web", "manual").Default("device"),
+		field.Enum("source").Values("device", "mobile", "web", "manual", "kiosk", "pos").Default("device").
+			Comment("kiosk = clock-in station, pos = the till"),
 		field.Bool("processed").Default(false),
 		field.UUID("attendance_record_id", uuid.UUID{}).Optional().Nillable(),
 		field.Bool("flagged").Default(false).Comment("Outside the geo-fence, waiting for HR review"),

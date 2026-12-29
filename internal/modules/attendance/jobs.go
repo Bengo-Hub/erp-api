@@ -70,15 +70,12 @@ func (c *Cron) tick(ctx context.Context) {
 
 // autoAbsent closes the current work day for every tenant that switched auto-absent on.
 func (c *Cron) autoAbsent(ctx context.Context, now time.Time) {
-	tenants, err := c.svc.tenantsWithSettings(ctx)
+	tenants, err := c.svc.autoAbsentTenants(ctx)
 	if err != nil {
 		c.log.Error("auto-absent settings load failed", zap.Error(err))
 		return
 	}
 	for tenantID, st := range tenants {
-		if !st.AutoAbsentEnabled {
-			continue
-		}
 		zones, err := c.svc.loadZones(ctx, tenantID)
 		if err != nil {
 			c.log.Warn("auto-absent zone load failed", zap.String("tenant", tenantID.String()), zap.Error(err))

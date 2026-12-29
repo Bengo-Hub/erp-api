@@ -2,9 +2,8 @@
 // (GET /api/v1/s2s/{tenant}/users, X-API-Key: INTERNAL_SERVICE_KEY). It mirrors the cmd/seed
 // bootstrap (config.Load + Ent over the runtime DSN). It has three modes:
 //
-//   - default (backfill, writes): auth-api is asked for staff only (?kind=staff) and each member
-//     still goes through employees.ProjectAuthMember,
-//     the same staff decision the auth.user consumer uses: staff are created or updated; system
+//   - default (backfill, writes): the company sync of internal/modules/staffsync, the same as the
+//     "Bring in staff from logins" button: outlets first, then every staff login. System
 //     accounts and members whose roles are all non-staff (the staff role policy, see
 //     GET /business/staff-roles) are skipped. Then keyless junk employees (user_id IS NULL and
 //     blank names) are soft-deleted.
@@ -41,14 +40,16 @@ import (
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
+	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/config"
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/authtenant"
-	"github.com/Bengo-Hub/erp-api/internal/modules/consumers"
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/staffsync"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
+	"github.com/Bengo-Hub/erp-api/internal/services/usersync"
 )
 
 type target struct {
@@ -108,11 +109,16 @@ func main() {
 	if members == nil {
 		log.Fatalf("INTERNAL_SERVICE_KEY and AUTH_SERVICE_URL are required for the auth-api member list")
 	}
+	zlog, err := zap.NewProduction()
+	if err != nil {
+		log.Fatal(err)
+	}
+	syncer := staffsync.New(members, svc, usersync.NewTenantSyncer(client, zlog), zlog)
 	if *review {
-		reviewNonStaff(ctx, svc, members, targets)
+		reviewNonStaff(ctx, svc, syncer, targets)
 		return
 	}
-	backfill(ctx, svc, members, targets)
+	backfill(ctx, svc, syncer, targets)
 }
 
 // resolveTargets is every tenant of the local auth_tenant shadow (--all) or the one named.
@@ -142,66 +148,29 @@ func resolveTargets(ctx context.Context, client *ent.Client, all bool, arg strin
 	return out, nil
 }
 
-// authMembers reads a company's members (kind "staff" for staff only, "" for all) and turns them
-// into the staff decision's input. Each member is still judged by ProjectAuthMember, so an
-// auth-api without the kind filter (every member answered) is handled the same way.
-func authMembers(ctx context.Context, members *platformauth.MemberDirectory, t target, kind string) ([]employees.AuthMember, error) {
-	users, err := members.Members(ctx, t.ref, kind)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]employees.AuthMember, 0, len(users))
-	for _, u := range users {
-		id, perr := uuid.Parse(strings.TrimSpace(u.ID))
-		if perr != nil || id == uuid.Nil {
-			log.Printf("tenant %s: skip member with invalid id %q", t.ref, u.ID)
-			continue
-		}
-		m := employees.AuthMember{
-			TenantID: t.tenantID, AuthUserID: id, Email: u.Email, FullName: u.Name,
-			Roles: u.Roles, AccountType: u.AccountType, Kind: u.Kind,
-			PlatformAdmin: consumers.IsPlatformAdmin(u.Email, u.Roles),
-		}
-		if u.OutletID != nil {
-			if oid, oerr := uuid.Parse(strings.TrimSpace(*u.OutletID)); oerr == nil && oid != uuid.Nil {
-				m.OutletID = &oid
-			}
-		}
-		out = append(out, m)
-	}
-	return out, nil
-}
-
-func backfill(ctx context.Context, svc *employees.Service, members *platformauth.MemberDirectory, targets []target) {
+func backfill(ctx context.Context, svc *employees.Service, syncer *staffsync.Service, targets []target) {
 	totals := map[employees.SyncOutcome]int{}
 	totalDeleted := 0
 	for _, t := range targets {
-		list, err := authMembers(ctx, members, t, platformauth.MemberKindStaff)
+		res, err := syncer.Company(ctx, t.tenantID)
 		if err != nil {
-			log.Printf("tenant %s: list members failed: %v (skipping)", t.ref, err)
+			log.Printf("tenant %s: sync failed: %v (skipping)", t.ref, err)
 			continue
 		}
-		counts := map[employees.SyncOutcome]int{}
-		for _, m := range list {
-			_, outcome, uerr := svc.ProjectAuthMember(ctx, m)
-			if uerr != nil {
-				log.Printf("tenant %s: project member %s failed: %v", t.ref, m.AuthUserID, uerr)
-				continue
-			}
-			counts[outcome]++
-			totals[outcome]++
+		for outcome, n := range res.Outcomes {
+			totals[outcome] += n
 		}
 		deleted, derr := svc.SoftDeleteBlankPlaceholders(ctx, t.tenantID)
 		if derr != nil {
 			log.Printf("tenant %s: soft-delete blank placeholders failed: %v", t.ref, derr)
 		}
 		totalDeleted += deleted
-		log.Printf("tenant %s (%s): %v, blank placeholders soft_deleted: %d", t.ref, t.tenantID, counts, deleted)
+		log.Printf("tenant %s (%s): outlets %d, %v, failed %d, blank placeholders soft_deleted: %d", t.ref, t.tenantID, res.Outlets, res.Outcomes, res.Failed, deleted)
 	}
 	log.Printf("sync-employees complete: tenants %d, %v, blank placeholders soft_deleted: %d", len(targets), totals, totalDeleted)
 }
 
-func reviewNonStaff(ctx context.Context, svc *employees.Service, members *platformauth.MemberDirectory, targets []target) {
+func reviewNonStaff(ctx context.Context, svc *employees.Service, syncer *staffsync.Service, targets []target) {
 	type tenantReport struct {
 		Tenant     string                       `json:"tenant"`
 		TenantID   uuid.UUID                    `json:"tenant_id"`
@@ -211,7 +180,7 @@ func reviewNonStaff(ctx context.Context, svc *employees.Service, members *platfo
 	var report []tenantReport
 	for _, t := range targets {
 		// Every member: the review looks for employee records of non-staff members.
-		list, err := authMembers(ctx, members, t, "")
+		list, err := syncer.Members(ctx, t.tenantID, t.ref, "")
 		if err != nil {
 			log.Printf("tenant %s: list members failed: %v (skipping)", t.ref, err)
 			continue

@@ -60,7 +60,8 @@ func (s *Service) DeviceBySerial(ctx context.Context, sn string) (*ent.Attendanc
 		return nil, ErrUnknownDevice
 	}
 	dev, err := s.orm.AttendanceDevice.Query().Where(attendancedevice.SerialNumber(sn)).Only(ctx)
-	if ent.IsNotFound(err) || (err == nil && !dev.Active) {
+	// A clock-in station has its own token; its serial alone must not let anyone push punches.
+	if ent.IsNotFound(err) || (err == nil && (!dev.Active || dev.Mode == attendancedevice.ModeKiosk)) {
 		return nil, ErrUnknownDevice
 	}
 	if err != nil {

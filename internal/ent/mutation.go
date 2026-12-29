@@ -39936,37 +39936,41 @@ func (m *ESSSettingsMutation) ResetEdge(name string) error {
 // EmployeeMutation represents an operation that mutates the Employee nodes in the graph.
 type EmployeeMutation struct {
 	config
-	op                  Op
-	typ                 string
-	id                  *uuid.UUID
-	tenant_id           *uuid.UUID
-	outlet_id           *uuid.UUID
-	user_id             *uuid.UUID
-	employee_number     *string
-	first_name          *string
-	last_name           *string
-	email               *string
-	gender              *string
-	date_of_birth       *time.Time
-	residential_status  *string
-	national_id         *string
-	pin_no              *string
-	shif_or_nhif_number *string
-	nssf_no             *string
-	is_director         *bool
-	is_shareholder      *bool
-	terminated          *bool
-	terminated_at       *time.Time
-	work_shift_id       *uuid.UUID
-	deleted             *bool
-	device_pin          *string
-	metadata            *map[string]interface{}
-	created_at          *time.Time
-	updated_at          *time.Time
-	clearedFields       map[string]struct{}
-	done                bool
-	oldValue            func(context.Context) (*Employee, error)
-	predicates          []predicate.Employee
+	op                     Op
+	typ                    string
+	id                     *uuid.UUID
+	tenant_id              *uuid.UUID
+	outlet_id              *uuid.UUID
+	user_id                *uuid.UUID
+	employee_number        *string
+	first_name             *string
+	last_name              *string
+	email                  *string
+	gender                 *string
+	date_of_birth          *time.Time
+	residential_status     *string
+	national_id            *string
+	pin_no                 *string
+	shif_or_nhif_number    *string
+	nssf_no                *string
+	is_director            *bool
+	is_shareholder         *bool
+	terminated             *bool
+	terminated_at          *time.Time
+	work_shift_id          *uuid.UUID
+	deleted                *bool
+	device_pin             *string
+	clock_pin_hash         *string
+	clock_pin_failures     *int
+	addclock_pin_failures  *int
+	clock_pin_locked_until *time.Time
+	metadata               *map[string]interface{}
+	created_at             *time.Time
+	updated_at             *time.Time
+	clearedFields          map[string]struct{}
+	done                   bool
+	oldValue               func(context.Context) (*Employee, error)
+	predicates             []predicate.Employee
 }
 
 var _ ent.Mutation = (*EmployeeMutation)(nil)
@@ -41037,6 +41041,160 @@ func (m *EmployeeMutation) ResetDevicePin() {
 	delete(m.clearedFields, employee.FieldDevicePin)
 }
 
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (m *EmployeeMutation) SetClockPinHash(s string) {
+	m.clock_pin_hash = &s
+}
+
+// ClockPinHash returns the value of the "clock_pin_hash" field in the mutation.
+func (m *EmployeeMutation) ClockPinHash() (r string, exists bool) {
+	v := m.clock_pin_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClockPinHash returns the old "clock_pin_hash" field's value of the Employee entity.
+// If the Employee object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeMutation) OldClockPinHash(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClockPinHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClockPinHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClockPinHash: %w", err)
+	}
+	return oldValue.ClockPinHash, nil
+}
+
+// ClearClockPinHash clears the value of the "clock_pin_hash" field.
+func (m *EmployeeMutation) ClearClockPinHash() {
+	m.clock_pin_hash = nil
+	m.clearedFields[employee.FieldClockPinHash] = struct{}{}
+}
+
+// ClockPinHashCleared returns if the "clock_pin_hash" field was cleared in this mutation.
+func (m *EmployeeMutation) ClockPinHashCleared() bool {
+	_, ok := m.clearedFields[employee.FieldClockPinHash]
+	return ok
+}
+
+// ResetClockPinHash resets all changes to the "clock_pin_hash" field.
+func (m *EmployeeMutation) ResetClockPinHash() {
+	m.clock_pin_hash = nil
+	delete(m.clearedFields, employee.FieldClockPinHash)
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (m *EmployeeMutation) SetClockPinFailures(i int) {
+	m.clock_pin_failures = &i
+	m.addclock_pin_failures = nil
+}
+
+// ClockPinFailures returns the value of the "clock_pin_failures" field in the mutation.
+func (m *EmployeeMutation) ClockPinFailures() (r int, exists bool) {
+	v := m.clock_pin_failures
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClockPinFailures returns the old "clock_pin_failures" field's value of the Employee entity.
+// If the Employee object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeMutation) OldClockPinFailures(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClockPinFailures is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClockPinFailures requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClockPinFailures: %w", err)
+	}
+	return oldValue.ClockPinFailures, nil
+}
+
+// AddClockPinFailures adds i to the "clock_pin_failures" field.
+func (m *EmployeeMutation) AddClockPinFailures(i int) {
+	if m.addclock_pin_failures != nil {
+		*m.addclock_pin_failures += i
+	} else {
+		m.addclock_pin_failures = &i
+	}
+}
+
+// AddedClockPinFailures returns the value that was added to the "clock_pin_failures" field in this mutation.
+func (m *EmployeeMutation) AddedClockPinFailures() (r int, exists bool) {
+	v := m.addclock_pin_failures
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetClockPinFailures resets all changes to the "clock_pin_failures" field.
+func (m *EmployeeMutation) ResetClockPinFailures() {
+	m.clock_pin_failures = nil
+	m.addclock_pin_failures = nil
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (m *EmployeeMutation) SetClockPinLockedUntil(t time.Time) {
+	m.clock_pin_locked_until = &t
+}
+
+// ClockPinLockedUntil returns the value of the "clock_pin_locked_until" field in the mutation.
+func (m *EmployeeMutation) ClockPinLockedUntil() (r time.Time, exists bool) {
+	v := m.clock_pin_locked_until
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClockPinLockedUntil returns the old "clock_pin_locked_until" field's value of the Employee entity.
+// If the Employee object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeMutation) OldClockPinLockedUntil(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClockPinLockedUntil is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClockPinLockedUntil requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClockPinLockedUntil: %w", err)
+	}
+	return oldValue.ClockPinLockedUntil, nil
+}
+
+// ClearClockPinLockedUntil clears the value of the "clock_pin_locked_until" field.
+func (m *EmployeeMutation) ClearClockPinLockedUntil() {
+	m.clock_pin_locked_until = nil
+	m.clearedFields[employee.FieldClockPinLockedUntil] = struct{}{}
+}
+
+// ClockPinLockedUntilCleared returns if the "clock_pin_locked_until" field was cleared in this mutation.
+func (m *EmployeeMutation) ClockPinLockedUntilCleared() bool {
+	_, ok := m.clearedFields[employee.FieldClockPinLockedUntil]
+	return ok
+}
+
+// ResetClockPinLockedUntil resets all changes to the "clock_pin_locked_until" field.
+func (m *EmployeeMutation) ResetClockPinLockedUntil() {
+	m.clock_pin_locked_until = nil
+	delete(m.clearedFields, employee.FieldClockPinLockedUntil)
+}
+
 // SetMetadata sets the "metadata" field.
 func (m *EmployeeMutation) SetMetadata(value map[string]interface{}) {
 	m.metadata = &value
@@ -41192,7 +41350,7 @@ func (m *EmployeeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EmployeeMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 27)
 	if m.tenant_id != nil {
 		fields = append(fields, employee.FieldTenantID)
 	}
@@ -41256,6 +41414,15 @@ func (m *EmployeeMutation) Fields() []string {
 	if m.device_pin != nil {
 		fields = append(fields, employee.FieldDevicePin)
 	}
+	if m.clock_pin_hash != nil {
+		fields = append(fields, employee.FieldClockPinHash)
+	}
+	if m.clock_pin_failures != nil {
+		fields = append(fields, employee.FieldClockPinFailures)
+	}
+	if m.clock_pin_locked_until != nil {
+		fields = append(fields, employee.FieldClockPinLockedUntil)
+	}
 	if m.metadata != nil {
 		fields = append(fields, employee.FieldMetadata)
 	}
@@ -41315,6 +41482,12 @@ func (m *EmployeeMutation) Field(name string) (ent.Value, bool) {
 		return m.Deleted()
 	case employee.FieldDevicePin:
 		return m.DevicePin()
+	case employee.FieldClockPinHash:
+		return m.ClockPinHash()
+	case employee.FieldClockPinFailures:
+		return m.ClockPinFailures()
+	case employee.FieldClockPinLockedUntil:
+		return m.ClockPinLockedUntil()
 	case employee.FieldMetadata:
 		return m.Metadata()
 	case employee.FieldCreatedAt:
@@ -41372,6 +41545,12 @@ func (m *EmployeeMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldDeleted(ctx)
 	case employee.FieldDevicePin:
 		return m.OldDevicePin(ctx)
+	case employee.FieldClockPinHash:
+		return m.OldClockPinHash(ctx)
+	case employee.FieldClockPinFailures:
+		return m.OldClockPinFailures(ctx)
+	case employee.FieldClockPinLockedUntil:
+		return m.OldClockPinLockedUntil(ctx)
 	case employee.FieldMetadata:
 		return m.OldMetadata(ctx)
 	case employee.FieldCreatedAt:
@@ -41534,6 +41713,27 @@ func (m *EmployeeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetDevicePin(v)
 		return nil
+	case employee.FieldClockPinHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClockPinHash(v)
+		return nil
+	case employee.FieldClockPinFailures:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClockPinFailures(v)
+		return nil
+	case employee.FieldClockPinLockedUntil:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClockPinLockedUntil(v)
+		return nil
 	case employee.FieldMetadata:
 		v, ok := value.(map[string]interface{})
 		if !ok {
@@ -41562,13 +41762,21 @@ func (m *EmployeeMutation) SetField(name string, value ent.Value) error {
 // AddedFields returns all numeric fields that were incremented/decremented during
 // this mutation.
 func (m *EmployeeMutation) AddedFields() []string {
-	return nil
+	var fields []string
+	if m.addclock_pin_failures != nil {
+		fields = append(fields, employee.FieldClockPinFailures)
+	}
+	return fields
 }
 
 // AddedField returns the numeric value that was incremented/decremented on a field
 // with the given name. The second boolean return value indicates that this field
 // was not set, or was not defined in the schema.
 func (m *EmployeeMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case employee.FieldClockPinFailures:
+		return m.AddedClockPinFailures()
+	}
 	return nil, false
 }
 
@@ -41577,6 +41785,13 @@ func (m *EmployeeMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *EmployeeMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case employee.FieldClockPinFailures:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddClockPinFailures(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Employee numeric field %s", name)
 }
@@ -41632,6 +41847,12 @@ func (m *EmployeeMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(employee.FieldDevicePin) {
 		fields = append(fields, employee.FieldDevicePin)
+	}
+	if m.FieldCleared(employee.FieldClockPinHash) {
+		fields = append(fields, employee.FieldClockPinHash)
+	}
+	if m.FieldCleared(employee.FieldClockPinLockedUntil) {
+		fields = append(fields, employee.FieldClockPinLockedUntil)
 	}
 	if m.FieldCleared(employee.FieldMetadata) {
 		fields = append(fields, employee.FieldMetadata)
@@ -41697,6 +41918,12 @@ func (m *EmployeeMutation) ClearField(name string) error {
 		return nil
 	case employee.FieldDevicePin:
 		m.ClearDevicePin()
+		return nil
+	case employee.FieldClockPinHash:
+		m.ClearClockPinHash()
+		return nil
+	case employee.FieldClockPinLockedUntil:
+		m.ClearClockPinLockedUntil()
 		return nil
 	case employee.FieldMetadata:
 		m.ClearMetadata()
@@ -41771,6 +41998,15 @@ func (m *EmployeeMutation) ResetField(name string) error {
 		return nil
 	case employee.FieldDevicePin:
 		m.ResetDevicePin()
+		return nil
+	case employee.FieldClockPinHash:
+		m.ResetClockPinHash()
+		return nil
+	case employee.FieldClockPinFailures:
+		m.ResetClockPinFailures()
+		return nil
+	case employee.FieldClockPinLockedUntil:
+		m.ResetClockPinLockedUntil()
 		return nil
 	case employee.FieldMetadata:
 		m.ResetMetadata()

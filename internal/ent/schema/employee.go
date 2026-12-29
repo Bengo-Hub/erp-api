@@ -57,8 +57,14 @@ func (Employee) Fields() []ent.Field {
 		// DevicePIN is the employee's user PIN on biometric devices; every device batch resolves
 		// PINs to employees, so it is an indexed column, unique per tenant (NULLs never collide).
 		field.String("device_pin").Optional().Nillable(),
+		// The PIN the employee types on a clock-in station, kept as a bcrypt hash. It is their own
+		// choice and separate from DevicePIN, which is only a number that names them on a terminal.
+		field.String("clock_pin_hash").Optional().Nillable().Sensitive(),
+		field.Int("clock_pin_failures").Default(0).StructTag(`json:"-"`).Comment("Wrong PINs in a row since the last right one"),
+		field.Time("clock_pin_locked_until").Optional().Nillable().StructTag(`json:"-"`),
 		// Metadata holds attendance attributes such as attendance_mode ("site" by default,
-		// "field" for staff who may clock in anywhere with every punch geo-tagged).
+		// "field" for staff who may clock in anywhere with every punch geo-tagged, "none" for
+		// people whose hours are not followed, such as an owner).
 		field.JSON("metadata", map[string]any{}).Optional(),
 
 		field.Time("created_at").Default(time.Now).Immutable(),

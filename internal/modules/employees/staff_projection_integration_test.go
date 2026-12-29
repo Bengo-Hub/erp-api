@@ -128,6 +128,19 @@ func TestProjectAuthMember(t *testing.T) {
 		t.Fatalf("staff update: row=%v out=%s err=%v", again, out, err)
 	}
 
+	// HR's legal name and work email stay when the login changes later; what HR left alone follows.
+	hr := member([]string{"waiter"})
+	hr.FullName = "Brian"
+	named, _, err := svc.ProjectAuthMember(ctx, hr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named.Update().SetFirstName("Brian").SetLastName("Odhiambo Otieno").ExecX(ctx)
+	hr.FullName, hr.Email = "Brayo", "new-"+hr.Email
+	if named, _, err = svc.ProjectAuthMember(ctx, hr); err != nil || named.FirstName != "Brian" || named.LastName != "Odhiambo Otieno" || named.Email != hr.Email {
+		t.Fatalf("login renamed after HR edited the name: %s %s %s, %v", named.FirstName, named.LastName, named.Email, err)
+	}
+
 	// Staff turned customer: the record is kept untouched for review.
 	staff.Roles, staff.FullName = []string{"customer"}, "Changed Name"
 	kept, out, err := svc.ProjectAuthMember(ctx, staff)

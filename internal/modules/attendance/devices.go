@@ -67,6 +67,7 @@ func newDeviceView(dev *ent.AttendanceDevice, online bool, today int) DeviceView
 		switch k {
 		case "comm_key":
 			v.HasCommKey = metaString(dev.Metadata, "comm_key") != ""
+		case metaStationKey: // never leaves the server
 		case "allowed_cidrs":
 			if list, ok := val.([]any); ok {
 				for _, c := range list {
@@ -136,7 +137,7 @@ func (s *Service) UpdateDevice(ctx context.Context, tenantID, id uuid.UUID, in D
 	if in.WorkSiteID != nil {
 		u = u.SetWorkSiteID(*in.WorkSiteID)
 	}
-	if in.Mode != nil {
+	if in.Mode != nil && dev.Mode != attendancedevice.ModeKiosk { // a station stays a station
 		u = u.SetMode(attendancedevice.Mode(*in.Mode))
 	}
 	if in.Active != nil {
@@ -242,10 +243,14 @@ func (s *Service) GetDevice(ctx context.Context, tenantID, id uuid.UUID) (*Devic
 	return &views[0], nil
 }
 
-// ListDevices returns the tenant's devices with online status and today's punch count.
-func (s *Service) ListDevices(ctx context.Context, tenantID uuid.UUID) ([]DeviceView, error) {
-	rows, err := s.orm.AttendanceDevice.Query().Where(attendancedevice.TenantID(tenantID)).
-		Order(ent.Asc(attendancedevice.FieldName)).All(ctx)
+// ListDevices returns the tenant's devices of the given modes (all without one) with online status
+// and today's punch count.
+func (s *Service) ListDevices(ctx context.Context, tenantID uuid.UUID, modes ...attendancedevice.Mode) ([]DeviceView, error) {
+	q := s.orm.AttendanceDevice.Query().Where(attendancedevice.TenantID(tenantID))
+	if len(modes) > 0 {
+		q = q.Where(attendancedevice.ModeIn(modes...))
+	}
+	rows, err := q.Order(ent.Asc(attendancedevice.FieldName)).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("attendance: list devices: %w", err)
 	}

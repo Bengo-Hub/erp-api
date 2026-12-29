@@ -21,6 +21,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/exits"
+	"github.com/Bengo-Hub/erp-api/internal/modules/staffsync"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
@@ -48,6 +49,8 @@ type EmployeesHandler struct {
 	// assets reads inventory-api's asset register, subs gates it by plan (employee_assets.go).
 	assets assetRegister
 	subs   featureChecker
+	// staffSync brings outlets and staff logins in (employees_sync_staff.go).
+	staffSync *staffsync.Service
 }
 
 // WithExits wires the exits module, which reinstates people who left.
@@ -91,6 +94,7 @@ func (h *EmployeesHandler) RegisterRoutes(r chi.Router) {
 		er.Post("/", h.Create)
 		er.Post("/renumber", h.Renumber) // re-issue SLUG/YYYY/### staff numbers to all employees
 		er.Post("/import", h.Import)     // bulk CSV import (handler in employees_import.go)
+		er.Post("/sync-staff", h.SyncStaff)
 		er.Get("/{id}", h.Get)
 		er.Put("/{id}", h.Update)
 		er.Patch("/{id}", h.Update)
@@ -276,6 +280,9 @@ type updateEmployeeBody struct {
 	IsShareholder  *bool   `json:"is_shareholder"`
 	// WorkShiftID is the standard work shift (weekly working hours); "" clears it.
 	WorkShiftID *string `json:"work_shift_id"`
+	// AttendanceMode is "site" (clocks in at work, the default), "field" (anywhere) or "none"
+	// (hours are not followed, such as an owner).
+	AttendanceMode *string `json:"attendance_mode"`
 }
 
 // Update edits a tenant-scoped employee (PUT/PATCH /hrm/employees/{id}).
@@ -342,6 +349,7 @@ func (h *EmployeesHandler) Update(w http.ResponseWriter, r *http.Request) {
 	row, err := h.svc.Update(r.Context(), scope.TenantID, id, employees.UpdateInput{
 		DateOfBirth:       dob,
 		MiddleName:        body.MiddleName,
+		AttendanceMode:    body.AttendanceMode,
 		WorkShiftID:       workShiftID,
 		FirstName:         body.FirstName,
 		LastName:          body.LastName,

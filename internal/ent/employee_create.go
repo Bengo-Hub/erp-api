@@ -310,6 +310,48 @@ func (_c *EmployeeCreate) SetNillableDevicePin(v *string) *EmployeeCreate {
 	return _c
 }
 
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (_c *EmployeeCreate) SetClockPinHash(v string) *EmployeeCreate {
+	_c.mutation.SetClockPinHash(v)
+	return _c
+}
+
+// SetNillableClockPinHash sets the "clock_pin_hash" field if the given value is not nil.
+func (_c *EmployeeCreate) SetNillableClockPinHash(v *string) *EmployeeCreate {
+	if v != nil {
+		_c.SetClockPinHash(*v)
+	}
+	return _c
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (_c *EmployeeCreate) SetClockPinFailures(v int) *EmployeeCreate {
+	_c.mutation.SetClockPinFailures(v)
+	return _c
+}
+
+// SetNillableClockPinFailures sets the "clock_pin_failures" field if the given value is not nil.
+func (_c *EmployeeCreate) SetNillableClockPinFailures(v *int) *EmployeeCreate {
+	if v != nil {
+		_c.SetClockPinFailures(*v)
+	}
+	return _c
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (_c *EmployeeCreate) SetClockPinLockedUntil(v time.Time) *EmployeeCreate {
+	_c.mutation.SetClockPinLockedUntil(v)
+	return _c
+}
+
+// SetNillableClockPinLockedUntil sets the "clock_pin_locked_until" field if the given value is not nil.
+func (_c *EmployeeCreate) SetNillableClockPinLockedUntil(v *time.Time) *EmployeeCreate {
+	if v != nil {
+		_c.SetClockPinLockedUntil(*v)
+	}
+	return _c
+}
+
 // SetMetadata sets the "metadata" field.
 func (_c *EmployeeCreate) SetMetadata(v map[string]interface{}) *EmployeeCreate {
 	_c.mutation.SetMetadata(v)
@@ -409,6 +451,10 @@ func (_c *EmployeeCreate) defaults() {
 		v := employee.DefaultDeleted
 		_c.mutation.SetDeleted(v)
 	}
+	if _, ok := _c.mutation.ClockPinFailures(); !ok {
+		v := employee.DefaultClockPinFailures
+		_c.mutation.SetClockPinFailures(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := employee.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -439,6 +485,9 @@ func (_c *EmployeeCreate) check() error {
 	}
 	if _, ok := _c.mutation.Deleted(); !ok {
 		return &ValidationError{Name: "deleted", err: errors.New(`ent: missing required field "Employee.deleted"`)}
+	}
+	if _, ok := _c.mutation.ClockPinFailures(); !ok {
+		return &ValidationError{Name: "clock_pin_failures", err: errors.New(`ent: missing required field "Employee.clock_pin_failures"`)}
 	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Employee.created_at"`)}
@@ -565,6 +614,18 @@ func (_c *EmployeeCreate) createSpec() (*Employee, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.DevicePin(); ok {
 		_spec.SetField(employee.FieldDevicePin, field.TypeString, value)
 		_node.DevicePin = &value
+	}
+	if value, ok := _c.mutation.ClockPinHash(); ok {
+		_spec.SetField(employee.FieldClockPinHash, field.TypeString, value)
+		_node.ClockPinHash = &value
+	}
+	if value, ok := _c.mutation.ClockPinFailures(); ok {
+		_spec.SetField(employee.FieldClockPinFailures, field.TypeInt, value)
+		_node.ClockPinFailures = value
+	}
+	if value, ok := _c.mutation.ClockPinLockedUntil(); ok {
+		_spec.SetField(employee.FieldClockPinLockedUntil, field.TypeTime, value)
+		_node.ClockPinLockedUntil = &value
 	}
 	if value, ok := _c.mutation.Metadata(); ok {
 		_spec.SetField(employee.FieldMetadata, field.TypeJSON, value)
@@ -975,6 +1036,60 @@ func (u *EmployeeUpsert) UpdateDevicePin() *EmployeeUpsert {
 // ClearDevicePin clears the value of the "device_pin" field.
 func (u *EmployeeUpsert) ClearDevicePin() *EmployeeUpsert {
 	u.SetNull(employee.FieldDevicePin)
+	return u
+}
+
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (u *EmployeeUpsert) SetClockPinHash(v string) *EmployeeUpsert {
+	u.Set(employee.FieldClockPinHash, v)
+	return u
+}
+
+// UpdateClockPinHash sets the "clock_pin_hash" field to the value that was provided on create.
+func (u *EmployeeUpsert) UpdateClockPinHash() *EmployeeUpsert {
+	u.SetExcluded(employee.FieldClockPinHash)
+	return u
+}
+
+// ClearClockPinHash clears the value of the "clock_pin_hash" field.
+func (u *EmployeeUpsert) ClearClockPinHash() *EmployeeUpsert {
+	u.SetNull(employee.FieldClockPinHash)
+	return u
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (u *EmployeeUpsert) SetClockPinFailures(v int) *EmployeeUpsert {
+	u.Set(employee.FieldClockPinFailures, v)
+	return u
+}
+
+// UpdateClockPinFailures sets the "clock_pin_failures" field to the value that was provided on create.
+func (u *EmployeeUpsert) UpdateClockPinFailures() *EmployeeUpsert {
+	u.SetExcluded(employee.FieldClockPinFailures)
+	return u
+}
+
+// AddClockPinFailures adds v to the "clock_pin_failures" field.
+func (u *EmployeeUpsert) AddClockPinFailures(v int) *EmployeeUpsert {
+	u.Add(employee.FieldClockPinFailures, v)
+	return u
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (u *EmployeeUpsert) SetClockPinLockedUntil(v time.Time) *EmployeeUpsert {
+	u.Set(employee.FieldClockPinLockedUntil, v)
+	return u
+}
+
+// UpdateClockPinLockedUntil sets the "clock_pin_locked_until" field to the value that was provided on create.
+func (u *EmployeeUpsert) UpdateClockPinLockedUntil() *EmployeeUpsert {
+	u.SetExcluded(employee.FieldClockPinLockedUntil)
+	return u
+}
+
+// ClearClockPinLockedUntil clears the value of the "clock_pin_locked_until" field.
+func (u *EmployeeUpsert) ClearClockPinLockedUntil() *EmployeeUpsert {
+	u.SetNull(employee.FieldClockPinLockedUntil)
 	return u
 }
 
@@ -1462,6 +1577,69 @@ func (u *EmployeeUpsertOne) UpdateDevicePin() *EmployeeUpsertOne {
 func (u *EmployeeUpsertOne) ClearDevicePin() *EmployeeUpsertOne {
 	return u.Update(func(s *EmployeeUpsert) {
 		s.ClearDevicePin()
+	})
+}
+
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (u *EmployeeUpsertOne) SetClockPinHash(v string) *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.SetClockPinHash(v)
+	})
+}
+
+// UpdateClockPinHash sets the "clock_pin_hash" field to the value that was provided on create.
+func (u *EmployeeUpsertOne) UpdateClockPinHash() *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.UpdateClockPinHash()
+	})
+}
+
+// ClearClockPinHash clears the value of the "clock_pin_hash" field.
+func (u *EmployeeUpsertOne) ClearClockPinHash() *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.ClearClockPinHash()
+	})
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (u *EmployeeUpsertOne) SetClockPinFailures(v int) *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.SetClockPinFailures(v)
+	})
+}
+
+// AddClockPinFailures adds v to the "clock_pin_failures" field.
+func (u *EmployeeUpsertOne) AddClockPinFailures(v int) *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.AddClockPinFailures(v)
+	})
+}
+
+// UpdateClockPinFailures sets the "clock_pin_failures" field to the value that was provided on create.
+func (u *EmployeeUpsertOne) UpdateClockPinFailures() *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.UpdateClockPinFailures()
+	})
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (u *EmployeeUpsertOne) SetClockPinLockedUntil(v time.Time) *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.SetClockPinLockedUntil(v)
+	})
+}
+
+// UpdateClockPinLockedUntil sets the "clock_pin_locked_until" field to the value that was provided on create.
+func (u *EmployeeUpsertOne) UpdateClockPinLockedUntil() *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.UpdateClockPinLockedUntil()
+	})
+}
+
+// ClearClockPinLockedUntil clears the value of the "clock_pin_locked_until" field.
+func (u *EmployeeUpsertOne) ClearClockPinLockedUntil() *EmployeeUpsertOne {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.ClearClockPinLockedUntil()
 	})
 }
 
@@ -2121,6 +2299,69 @@ func (u *EmployeeUpsertBulk) UpdateDevicePin() *EmployeeUpsertBulk {
 func (u *EmployeeUpsertBulk) ClearDevicePin() *EmployeeUpsertBulk {
 	return u.Update(func(s *EmployeeUpsert) {
 		s.ClearDevicePin()
+	})
+}
+
+// SetClockPinHash sets the "clock_pin_hash" field.
+func (u *EmployeeUpsertBulk) SetClockPinHash(v string) *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.SetClockPinHash(v)
+	})
+}
+
+// UpdateClockPinHash sets the "clock_pin_hash" field to the value that was provided on create.
+func (u *EmployeeUpsertBulk) UpdateClockPinHash() *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.UpdateClockPinHash()
+	})
+}
+
+// ClearClockPinHash clears the value of the "clock_pin_hash" field.
+func (u *EmployeeUpsertBulk) ClearClockPinHash() *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.ClearClockPinHash()
+	})
+}
+
+// SetClockPinFailures sets the "clock_pin_failures" field.
+func (u *EmployeeUpsertBulk) SetClockPinFailures(v int) *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.SetClockPinFailures(v)
+	})
+}
+
+// AddClockPinFailures adds v to the "clock_pin_failures" field.
+func (u *EmployeeUpsertBulk) AddClockPinFailures(v int) *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.AddClockPinFailures(v)
+	})
+}
+
+// UpdateClockPinFailures sets the "clock_pin_failures" field to the value that was provided on create.
+func (u *EmployeeUpsertBulk) UpdateClockPinFailures() *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.UpdateClockPinFailures()
+	})
+}
+
+// SetClockPinLockedUntil sets the "clock_pin_locked_until" field.
+func (u *EmployeeUpsertBulk) SetClockPinLockedUntil(v time.Time) *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.SetClockPinLockedUntil(v)
+	})
+}
+
+// UpdateClockPinLockedUntil sets the "clock_pin_locked_until" field to the value that was provided on create.
+func (u *EmployeeUpsertBulk) UpdateClockPinLockedUntil() *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.UpdateClockPinLockedUntil()
+	})
+}
+
+// ClearClockPinLockedUntil clears the value of the "clock_pin_locked_until" field.
+func (u *EmployeeUpsertBulk) ClearClockPinLockedUntil() *EmployeeUpsertBulk {
+	return u.Update(func(s *EmployeeUpsert) {
+		s.ClearClockPinLockedUntil()
 	})
 }
 

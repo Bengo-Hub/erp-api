@@ -227,7 +227,7 @@ func (s *Service) ProjectAuthMember(ctx context.Context, m AuthMember) (*ent.Emp
 	if kind == MemberSystem {
 		return nil, SyncSkippedSystem, nil
 	}
-	existing, err := s.employeeOfAuthUser(ctx, m.TenantID, m.AuthUserID)
+	existing, err := s.OfAuthUser(ctx, m.TenantID, m.AuthUserID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -252,9 +252,9 @@ func (s *Service) ProjectAuthMember(ctx context.Context, m AuthMember) (*ent.Emp
 	return row, SyncUpdated, nil
 }
 
-// employeeOfAuthUser finds the company's employee record linked to an auth user (through the
+// OfAuthUser finds the company's employee record linked to an auth user (through the
 // CustomUser shadow), deleted ones included so a removed person is never re-created. Nil when none.
-func (s *Service) employeeOfAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID) (*ent.Employee, error) {
+func (s *Service) OfAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID) (*ent.Employee, error) {
 	cu, err := s.orm.CustomUser.Query().Where(customuser.ExternalID(authUserID.String())).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil

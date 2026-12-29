@@ -86,7 +86,7 @@ Subject = `{aggregate_type}.{event_type}` (for example `erp.payroll.processed`).
 | `erp.casual_payment.approved` | casual labour approval | treasury-api |
 | `erp.consultant_voucher.approved` | consultant voucher approval | treasury-api |
 | `erp.staff_purchase.recovered`, `.recovery_reversed` | staff purchase recovery through payroll | treasury-api |
-| `erp.employee.upserted` | `modules/employees/upserted_event.go`, in the transaction of every create or change of a name, number, login, exit or deletion | pos-api (staff number; a person who left loses the till PIN), logistics-api (a staff rider who left gets no more jobs) |
+| `erp.employee.upserted` | `modules/employees/upserted_event.go`, in the transaction of every create or change of a name, number, login, exit or deletion | pos-api (staff number; a person who left loses the till PIN), logistics-api (a staff rider who left gets no more jobs), auth-api (acts only on `exit_changed: true`: closes or opens the person's membership and login) |
 | `erp.email.requested` | `platform/events` notifications publisher | notifications-api |
 | `erp.notification.requested` | `platform/events` notifications publisher | notifications-api |
 
@@ -107,6 +107,8 @@ from each employee's project allocations and department cost centre.
 | `auth.tenant.*` | `modules/consumers/tenant_sync` | upsert the tenant shadow |
 | `auth.outlet.*` | `modules/consumers/tenant_sync` | upsert or archive the outlet shadow |
 | `auth.user.created`, `.updated`, `.deleted` | `modules/consumers/auth_user_sync` | project staff into employees (name, email, outlet) through `employees.ProjectAuthMember`; customers, system accounts and members whose roles are all non-staff never become employees (see "Staff role policy" in architecture.md); reads `roles`, `account_type` and `kind` |
+| `pos.shift.opened`, `pos.shift.closed` | `modules/consumers/till_shifts` | a shift started on the till clocks the person in when they have not clocked in yet, a shift they end themselves clocks them out. Only for companies with ERP in their plan, and only while the attendance setting `till_clock` is on. Payload `user_id`, `at`, `outlet_name` |
+| `tenant.subscription.updated` | `modules/staffsync` | the first time a company has ERP and no employee yet, its outlets and staff logins are read from auth-api, because the events sent before that were ignored. HR can repeat it with `POST /hrm/employees/sync-staff` |
 | `auth.user.signature_updated` | `platform/signatures.SubscribeInvalidation` | drops the user's cached signature metadata on every pod (plain core NATS subscription, not a queue group, because each pod holds its own cache); fixed copies on approvals are never touched |
 
 Treasury's payout completion event is not consumed: the disburse flow marks payslips published

@@ -85,4 +85,31 @@ func TestIntegration_EmployeeUpsertedEvent(t *testing.T) {
 	if events() != 2 {
 		t.Errorf("a rolled-back change left an event")
 	}
+
+	// auth-api closes and reopens the login on exit_changed alone.
+	exitChanged := func() (any, any) {
+		t.Helper()
+		row := client.OutboxEvent.Query().Where(outboxevent.EventType(EventEmployeeUpserted)).
+			Order(ent.Desc(outboxevent.FieldCreatedAt)).FirstX(ctx)
+		env.Payload = nil
+		if err := json.Unmarshal(row.Payload, &env); err != nil {
+			t.Fatal(err)
+		}
+		return env.Payload["exit_changed"], env.Payload["terminated"]
+	}
+	if changed, _ := exitChanged(); changed != nil {
+		t.Errorf("a staff number change says exit_changed %v", changed)
+	}
+	e = e.Update().SetTerminated(true).SaveX(ctx)
+	if changed, left := exitChanged(); changed != true || left != true {
+		t.Errorf("exit: exit_changed %v terminated %v", changed, left)
+	}
+	e = e.Update().SetLastName("Renamed").SaveX(ctx)
+	if changed, left := exitChanged(); changed != nil || left != true {
+		t.Errorf("former employee renamed: exit_changed %v terminated %v", changed, left)
+	}
+	e.Update().SetTerminated(false).ExecX(ctx)
+	if changed, left := exitChanged(); changed != true || left != false {
+		t.Errorf("taken back: exit_changed %v terminated %v", changed, left)
+	}
 }

@@ -56,6 +56,12 @@ const (
 	FieldDeleted = "deleted"
 	// FieldDevicePin holds the string denoting the device_pin field in the database.
 	FieldDevicePin = "device_pin"
+	// FieldClockPinHash holds the string denoting the clock_pin_hash field in the database.
+	FieldClockPinHash = "clock_pin_hash"
+	// FieldClockPinFailures holds the string denoting the clock_pin_failures field in the database.
+	FieldClockPinFailures = "clock_pin_failures"
+	// FieldClockPinLockedUntil holds the string denoting the clock_pin_locked_until field in the database.
+	FieldClockPinLockedUntil = "clock_pin_locked_until"
 	// FieldMetadata holds the string denoting the metadata field in the database.
 	FieldMetadata = "metadata"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
@@ -90,6 +96,9 @@ var Columns = []string{
 	FieldWorkShiftID,
 	FieldDeleted,
 	FieldDevicePin,
+	FieldClockPinHash,
+	FieldClockPinFailures,
+	FieldClockPinLockedUntil,
 	FieldMetadata,
 	FieldCreatedAt,
 	FieldUpdatedAt,
@@ -114,6 +123,8 @@ var (
 	DefaultTerminated bool
 	// DefaultDeleted holds the default value on creation for the "deleted" field.
 	DefaultDeleted bool
+	// DefaultClockPinFailures holds the default value on creation for the "clock_pin_failures" field.
+	DefaultClockPinFailures int
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
 	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
@@ -235,6 +246,21 @@ func ByDeleted(opts ...sql.OrderTermOption) OrderOption {
 // ByDevicePin orders the results by the device_pin field.
 func ByDevicePin(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDevicePin, opts...).ToFunc()
+}
+
+// ByClockPinHash orders the results by the clock_pin_hash field.
+func ByClockPinHash(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldClockPinHash, opts...).ToFunc()
+}
+
+// ByClockPinFailures orders the results by the clock_pin_failures field.
+func ByClockPinFailures(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldClockPinFailures, opts...).ToFunc()
+}
+
+// ByClockPinLockedUntil orders the results by the clock_pin_locked_until field.
+func ByClockPinLockedUntil(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldClockPinLockedUntil, opts...).ToFunc()
 }
 
 // ByCreatedAt orders the results by the created_at field.

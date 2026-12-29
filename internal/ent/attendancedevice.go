@@ -29,7 +29,7 @@ type AttendanceDevice struct {
 	SerialNumber string `json:"serial_number,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
-	// ta = time attendance push, ac = access control push
+	// ta = time attendance push, ac = access control push, kiosk = clock-in station (a shared tablet or computer)
 	Mode attendancedevice.Mode `json:"mode,omitempty"`
 	// Active holds the value of the "active" field.
 	Active bool `json:"active,omitempty"`

@@ -41,25 +41,33 @@ type UpdateInput struct {
 	WorkShiftID *uuid.UUID
 	// MiddleName is kept in the employee's metadata; "" clears it.
 	MiddleName *string
+	// AttendanceMode is how the person's hours are kept: "site" (the default), "field" or "none".
+	AttendanceMode *string
 }
 
 // ErrStartExit refuses to mark somebody as left by hand. The exit keeps the last working day, the
 // clearance and the final pay, and marks the person as left when that day has passed.
 var ErrStartExit = errors.New("start an exit for this person instead; it marks them as left after the last working day")
 
-// metaMiddleName is the employee metadata key of the middle name.
-const metaMiddleName = "middle_name"
+// Employee metadata keys HR edits. The attendance package reads attendance_mode.
+const (
+	metaMiddleName     = "middle_name"
+	metaAttendanceMode = "attendance_mode"
+)
 
-// withMiddleName returns metadata with the middle name set, or removed when blank.
-func withMiddleName(meta map[string]any, name string) map[string]any {
+// ErrAttendanceMode refuses an unknown way of keeping somebody's hours.
+var ErrAttendanceMode = errors.New("attendance_mode must be site, field or none")
+
+// withMeta returns metadata with the key set, or removed when the value is blank.
+func withMeta(meta map[string]any, key, value string) map[string]any {
 	out := map[string]any{}
 	for k, v := range meta {
 		out[k] = v
 	}
-	if name = strings.TrimSpace(name); name == "" {
-		delete(out, metaMiddleName)
+	if value = strings.TrimSpace(value); value == "" {
+		delete(out, key)
 	} else {
-		out[metaMiddleName] = name
+		out[key] = value
 	}
 	return out
 }
@@ -114,8 +122,22 @@ func (s *Service) Update(ctx context.Context, tenantID, id uuid.UUID, in UpdateI
 		}
 		u = u.SetTerminated(false).ClearTerminatedAt()
 	}
+	meta := current.Metadata
 	if in.MiddleName != nil {
-		u = u.SetMetadata(withMiddleName(current.Metadata, *in.MiddleName))
+		meta = withMeta(meta, metaMiddleName, *in.MiddleName)
+	}
+	if in.AttendanceMode != nil {
+		switch *in.AttendanceMode {
+		case "", "site":
+			meta = withMeta(meta, metaAttendanceMode, "")
+		case "field", "none":
+			meta = withMeta(meta, metaAttendanceMode, *in.AttendanceMode)
+		default:
+			return nil, ErrAttendanceMode
+		}
+	}
+	if in.MiddleName != nil || in.AttendanceMode != nil {
+		u = u.SetMetadata(meta)
 	}
 	if in.IsDirector != nil {
 		u = u.SetIsDirector(*in.IsDirector)

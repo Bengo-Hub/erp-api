@@ -36,12 +36,16 @@ last month is paid. The `terminated` field of `PUT /hrm/employees/{id}` stays fo
    damage record (needs `hrm.payroll.manage`), so payroll recovers it.
 3. HR checks and confirms the final pay (section 3).
 4. The person stays on staff until the last working day has passed. An hourly job then marks them as left and
-   closes the exit. Other services learn it from `erp.employee.upserted` with `terminated`: POS closes staff
-   credit and the till PIN, logistics suspends a staff rider. Their login is closed by hand in auth.
+   closes the exit. Other services learn it from `erp.employee.upserted` with `terminated` and
+   `exit_changed`: POS closes staff credit and the till PIN, logistics suspends a staff rider, and auth-api
+   ends the person's membership of the company and signs them out. A login that belongs to no other company
+   is closed (`auth.user.deactivated`), which every service that keeps logins follows. The last active
+   administrator of a company keeps the login, and HR has to name another one first.
 5. The certificate of service prints from the document template `letter:certificate_of_service`. It carries
    only what section 51 of the Employment Act lists and says nothing on conduct.
 
-Reinstating a person clears the exit and brings back the contract that the exit ended.
+Reinstating a person clears the exit, brings back the contract that the exit ended and opens the login again.
+The till PIN is set anew in POS.
 
 The exit page lists the company assets still in the person's name, read live from inventory's asset register
 (`GET /hrm/employees/{id}/assets`, own things under `/hrm/employees/me/assets`). HR sees them, the person sees

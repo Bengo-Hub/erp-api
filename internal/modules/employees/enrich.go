@@ -44,6 +44,8 @@ type EmployeeView struct {
 	JobGroup *NamedRef `json:"job_group,omitempty"`
 	// MiddleName is kept in the employee's metadata (the table has first and last name only).
 	MiddleName string `json:"middle_name,omitempty"`
+	// AttendanceMode is "field" or "none"; left out for people who clock in at the work site.
+	AttendanceMode string `json:"attendance_mode,omitempty"`
 	// Salary is the stored salary form. Set on a single employee read only, for callers who may
 	// manage employees or see payroll.
 	Salary *SalaryView `json:"salary,omitempty"`
@@ -62,6 +64,7 @@ func (s *Service) Enrich(ctx context.Context, tenantID uuid.UUID, emps []*ent.Em
 	for i, e := range emps {
 		out[i] = EmployeeView{Employee: e}
 		out[i].MiddleName, _ = e.Metadata[metaMiddleName].(string)
+		out[i].AttendanceMode, _ = e.Metadata[metaAttendanceMode].(string)
 	}
 	if len(emps) == 0 {
 		return out, nil

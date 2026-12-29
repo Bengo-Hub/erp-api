@@ -112,8 +112,9 @@ const DefaultMode = ModeTa
 
 // Mode values.
 const (
-	ModeTa Mode = "ta"
-	ModeAc Mode = "ac"
+	ModeTa    Mode = "ta"
+	ModeAc    Mode = "ac"
+	ModeKiosk Mode = "kiosk"
 )
 
 func (m Mode) String() string {
@@ -123,7 +124,7 @@ func (m Mode) String() string {
 // ModeValidator is a validator for the "mode" field enum values. It is called by the builders before save.
 func ModeValidator(m Mode) error {
 	switch m {
-	case ModeTa, ModeAc:
+	case ModeTa, ModeAc, ModeKiosk:
 		return nil
 	default:
 		return fmt.Errorf("attendancedevice: invalid enum value for mode field: %q", m)

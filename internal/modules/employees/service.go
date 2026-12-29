@@ -192,7 +192,7 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 		b = b.SetShifOrNhifNumber(in.ShifOrNhifNumber)
 	}
 	if strings.TrimSpace(in.MiddleName) != "" {
-		b = b.SetMetadata(withMiddleName(nil, in.MiddleName))
+		b = b.SetMetadata(withMeta(nil, metaMiddleName, in.MiddleName))
 	}
 	row, err := b.Save(ctx)
 	if err != nil {
@@ -213,7 +213,7 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 // without one gets the company's only outlet; an existing link is never changed by a default.
 // Only ProjectAuthMember calls it, after deciding the member is staff.
 func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID, email, fullName string, outletID *uuid.UUID) (*ent.Employee, error) {
-	cu, err := s.ensureCustomUser(ctx, tenantID, authUserID, email, fullName)
+	cu, before, err := s.ensureCustomUser(ctx, tenantID, authUserID, email, fullName)
 	if err != nil {
 		return nil, err
 	}
@@ -246,13 +246,17 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 	}
 
 	upd := existing.Update()
-	if first != "" {
-		upd = upd.SetFirstName(first)
+	// HR's own spelling wins: payslips and tax returns need the legal name, while a login may say
+	// just "Brian". The record follows the login only while it still says what the login said.
+	if before == nil || followsLogin(existing.FirstName+" "+existing.LastName, before.FirstName+" "+before.LastName) {
+		if first != "" {
+			upd = upd.SetFirstName(first)
+		}
+		if last != "" {
+			upd = upd.SetLastName(last)
+		}
 	}
-	if last != "" {
-		upd = upd.SetLastName(last)
-	}
-	if email != "" {
+	if email != "" && (before == nil || followsLogin(existing.Email, before.Email)) {
 		upd = upd.SetEmail(email)
 	}
 	if outletID == nil && existing.OutletID == nil {
@@ -267,6 +271,17 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 		upd = upd.SetEmployeeNumber(employeeNumberFromEmail(email, authUserID))
 	}
 	return upd.Save(ctx)
+}
+
+// followsLogin reports whether an employee field is empty or still holds what the login held.
+func followsLogin(recorded, login string) bool {
+	recorded = strings.TrimSpace(recorded)
+	return recorded == "" || strings.EqualFold(recorded, strings.TrimSpace(login))
+}
+
+// HasAny reports whether the company has any employee record, removed ones included.
+func (s *Service) HasAny(ctx context.Context, tenantID uuid.UUID) (bool, error) {
+	return s.orm.Employee.Query().Where(employee.TenantID(tenantID)).Exist(ctx)
 }
 
 // Employee metadata keys set when the person's login is disabled in auth-api. HR sees them on the
@@ -358,8 +373,9 @@ func (s *Service) HardDeleteAuthUser(ctx context.Context, authUserID uuid.UUID) 
 
 // ensureCustomUser resolves the erp CustomUser shadow keyed on external_id (= auth user id),
 // creating it if absent. Mirrors rbac.EnsureUserFromToken's provisioning (without role
-// reconciliation, which the auth.user consumer/backfill does not need).
-func (s *Service) ensureCustomUser(ctx context.Context, tenantID, authUserID uuid.UUID, email, fullName string) (*ent.CustomUser, error) {
+// reconciliation, which the auth.user consumer/backfill does not need). before is the shadow as it
+// was, nil for a new one.
+func (s *Service) ensureCustomUser(ctx context.Context, tenantID, authUserID uuid.UUID, email, fullName string) (now, before *ent.CustomUser, err error) {
 	externalID := authUserID.String()
 	first, last := splitName(fullName)
 
@@ -377,7 +393,7 @@ func (s *Service) ensureCustomUser(ctx context.Context, tenantID, authUserID uui
 		// the row gets a random PK while RBAC (UserRoleAssignment.UserID / requirePermission
 		// scope.UserID) keys on the auth id → every non-superuser request 403s. This was
 		// fixed for the SSO path on 2026-07-10 but the event/backfill path was missed.
-		return s.orm.CustomUser.Create().
+		now, err = s.orm.CustomUser.Create().
 			SetID(authUserID).
 			SetTenantID(tenantID).
 			SetExternalID(externalID).
@@ -385,9 +401,10 @@ func (s *Service) ensureCustomUser(ctx context.Context, tenantID, authUserID uui
 			SetFirstName(first).
 			SetLastName(last).
 			Save(ctx)
+		return now, nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("employees: query custom_user: %w", err)
+		return nil, nil, fmt.Errorf("employees: query custom_user: %w", err)
 	}
 	upd := u.Update()
 	if email != "" && email != u.Email {
@@ -402,7 +419,34 @@ func (s *Service) ensureCustomUser(ctx context.Context, tenantID, authUserID uui
 	if u.TenantID == uuid.Nil && tenantID != uuid.Nil {
 		upd = upd.SetTenantID(tenantID)
 	}
-	return upd.Save(ctx)
+	now, err = upd.Save(ctx)
+	return now, u, err
+}
+
+// ReactivateAuthUser undoes DeactivateAuthUser when auth-api reports the login active again: the
+// ERP login works and HR's "login disabled" note goes from the person's records.
+func (s *Service) ReactivateAuthUser(ctx context.Context, authUserID uuid.UUID) error {
+	n, err := s.orm.CustomUser.Update().Where(customuser.ID(authUserID), customuser.IsActive(false)).SetIsActive(true).Save(ctx)
+	if err != nil {
+		return fmt.Errorf("employees: reactivate user: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	emps, err := s.orm.Employee.Query().Where(employee.UserID(authUserID), employee.Deleted(false)).All(ctx)
+	if err != nil {
+		return fmt.Errorf("employees: reactivate user: %w", err)
+	}
+	for _, e := range emps {
+		if _, flagged := e.Metadata[MetaLoginDisabledAt]; !flagged {
+			continue
+		}
+		meta := withMeta(withMeta(e.Metadata, MetaLoginDisabledAt, ""), MetaLoginStatus, "")
+		if err := e.Update().SetMetadata(meta).Exec(ctx); err != nil {
+			return fmt.Errorf("employees: clear login flag: %w", err)
+		}
+	}
+	return nil
 }
 
 // SoftDeleteBlankPlaceholders soft-deletes keyless junk employees for a tenant: rows with no
