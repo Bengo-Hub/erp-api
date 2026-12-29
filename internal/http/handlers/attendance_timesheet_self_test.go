@@ -30,10 +30,7 @@ func selfRouter(t *testing.T, client *ent.Client, claims *authclient.Claims, emp
 		return id, ok
 	})
 	t.Cleanup(func() { resolveSelfEmployee = prev })
-	var svc *attendance.Service
-	if client != nil {
-		svc = attendance.NewService(client)
-	}
+	svc := attendance.NewService(client)
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

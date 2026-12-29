@@ -34,6 +34,7 @@ func TestIntegration_ClockStation(t *testing.T) {
 	ctx := context.Background()
 	svc := NewService(client)
 	tenant, cafe, other := uuid.New(), uuid.New(), uuid.New()
+	client.AuthTenant.Create().SetID(tenant).SetSlug("station-test").SetName("Station test").ExecX(ctx)
 	for i, id := range []uuid.UUID{cafe, other} {
 		client.AuthOutlet.Create().SetID(id).SetTenantID(tenant).SetCode([]string{"A", "B"}[i]).SetName([]string{"Cafe", "Hotel"}[i]).
 			SetStatus("active").SetTimezone("Africa/Nairobi").ExecX(ctx)
