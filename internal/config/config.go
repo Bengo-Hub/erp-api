@@ -151,6 +151,9 @@ type ServicesConfig struct {
 	// lookup (projectsapi per reference_production_service_hosts). The list endpoint is
 	// GET /api/v1/{tenant}/projects (JWT-gated; erp-api forwards the caller's bearer token).
 	ProjectsURL string `envconfig:"PROJECTS_SERVICE_URL" default:"https://projectsapi.codevertexafrica.com"`
+	// InventoryURL is the inventory-api base URL, which owns the asset register: erp reads the assets
+	// in an employee's name for their file and for the clearance list of a leaver.
+	InventoryURL string `envconfig:"INVENTORY_SERVICE_URL" default:"http://inventory-api.inventory.svc.cluster.local:4000"`
 	// SubscriptionsURL is the subscriptions-api base URL (pricingapi per reference hosts) for the
 	// per-feature entitlement check that gates premium features (e.g. staff_fund_from_salary).
 	SubscriptionsURL string `envconfig:"SUBSCRIPTION_BASE_URL" default:"https://pricingapi.codevertexafrica.com"`

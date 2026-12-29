@@ -75,4 +75,21 @@ func TestLookupOnPostgres(t *testing.T) {
 			t.Fatalf("search %q: %+v %v", q, got, err)
 		}
 	}
+
+	// By id another service still gets the name of somebody who left, never one of another company.
+	var ids []uuid.UUID
+	for _, e := range client.Employee.Query().AllX(ctx) {
+		ids = append(ids, e.ID)
+	}
+	named, err := svc.LookupByID(ctx, tenant, append(ids, uuid.New()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]bool{}
+	for _, r := range named {
+		left[r.Name] = r.Left
+	}
+	if len(named) != 4 || !left["Left Already"] || !left["Removed Record"] || left["Wanjiru Kamau"] || left["Otieno Odhiambo"] {
+		t.Fatalf("by id: %+v", named)
+	}
 }

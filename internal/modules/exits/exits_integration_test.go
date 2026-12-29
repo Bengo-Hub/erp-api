@@ -310,14 +310,23 @@ func TestIntegration_Exits(t *testing.T) {
 		if _, err := svc.UpdatePoint(ctx, f.tenant, point.ID, PointChange{ResponsibleID: &helper.ID}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if mine, err := svc.MyPoints(ctx, f.tenant, helper.ID); err != nil || len(mine) != 1 || mine[0].ID != point.ID {
+		if mine, err := svc.MyPoints(ctx, f.tenant, helper.ID); err != nil || len(mine) != 1 || mine[0].ID != point.ID || mine[0].EmployeeID != e.ID {
 			t.Errorf("the helper's points: %+v %v", mine, err)
+		}
+		if ok, err := svc.Clears(ctx, f.tenant, helper.ID, e.ID); err != nil || !ok {
+			t.Errorf("the helper clears the leaver: %v %v", ok, err)
+		}
+		if ok, _ := svc.Clears(ctx, f.tenant, e.ID, helper.ID); ok {
+			t.Error("somebody without a point clears nobody")
 		}
 		if err := svc.AnswerPoint(ctx, f.tenant, point.ID, e.ID, "cleared", "", nil); err == nil {
 			t.Error("somebody else answered the point")
 		}
 		if err := svc.AnswerPoint(ctx, f.tenant, point.ID, helper.ID, "cleared", "All here", nil); err != nil {
 			t.Fatal(err)
+		}
+		if ok, _ := svc.Clears(ctx, f.tenant, helper.ID, e.ID); ok {
+			t.Error("a cleared point still opens the leaver's assets")
 		}
 		if x, err = svc.Charge(ctx, f.tenant, x.Clearance[1].ID, dec("1500"), "Lost", nil); err != nil {
 			t.Fatal(err)

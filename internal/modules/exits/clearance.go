@@ -183,8 +183,27 @@ func (s *Service) changePoint(ctx context.Context, p *ent.ExitClearance, x *ent.
 // MyPoint is a clearance point that waits for one member of staff.
 type MyPoint struct {
 	ClearanceView
-	Employee       string `json:"employee"`
-	LastWorkingDay string `json:"last_working_day"`
+	EmployeeID     uuid.UUID `json:"employee_id"`
+	Employee       string    `json:"employee"`
+	LastWorkingDay string    `json:"last_working_day"`
+}
+
+// Clears reports whether a member of staff has an open clearance point on a leaver's exit.
+func (s *Service) Clears(ctx context.Context, tenantID, employeeID, leaverID uuid.UUID) (bool, error) {
+	exitIDs, err := s.orm.EmployeeExit.Query().Where(employeeexit.TenantID(tenantID), employeeexit.EmployeeID(leaverID),
+		employeeexit.StatusIn(employeeexit.StatusOpen, employeeexit.StatusClosed)).IDs(ctx)
+	if err != nil {
+		return false, fmt.Errorf("exits: clears: %w", err)
+	}
+	if len(exitIDs) == 0 {
+		return false, nil
+	}
+	found, err := s.orm.ExitClearance.Query().Where(exitclearance.TenantID(tenantID), exitclearance.ExitIDIn(exitIDs...),
+		exitclearance.ResponsibleEmployeeID(employeeID), exitclearance.StatusEQ(exitclearance.StatusPending)).Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("exits: clears: %w", err)
+	}
+	return found, nil
 }
 
 // MyPoints lists the open points a member of staff is responsible for.
@@ -223,7 +242,8 @@ func (s *Service) MyPoints(ctx context.Context, tenantID, employeeID uuid.UUID) 
 	}
 	for _, v := range views {
 		if x := byID[v.ExitID]; x != nil {
-			out = append(out, MyPoint{ClearanceView: v, Employee: people[x.EmployeeID].Name, LastWorkingDay: x.LastWorkingDay.Format(isoDay)})
+			out = append(out, MyPoint{ClearanceView: v, EmployeeID: x.EmployeeID, Employee: people[x.EmployeeID].Name,
+				LastWorkingDay: x.LastWorkingDay.Format(isoDay)})
 		}
 	}
 	return out, nil

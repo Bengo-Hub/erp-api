@@ -36,12 +36,17 @@ last month is paid. The `terminated` field of `PUT /hrm/employees/{id}` stays fo
    damage record (needs `hrm.payroll.manage`), so payroll recovers it.
 3. HR checks and confirms the final pay (section 3).
 4. The person stays on staff until the last working day has passed. An hourly job then marks them as left and
-   closes the exit. POS credit and other services learn it from `erp.employee.upserted` with `terminated`.
-   Their login is closed by hand in auth.
+   closes the exit. Other services learn it from `erp.employee.upserted` with `terminated`: POS closes staff
+   credit and the till PIN, logistics suspends a staff rider. Their login is closed by hand in auth.
 5. The certificate of service prints from the document template `letter:certificate_of_service`. It carries
    only what section 51 of the Employment Act lists and says nothing on conduct.
 
 Reinstating a person clears the exit and brings back the contract that the exit ended.
+
+The exit page lists the company assets still in the person's name, read live from inventory's asset register
+(`GET /hrm/employees/{id}/assets`, own things under `/hrm/employees/me/assets`). HR sees them, the person sees
+their own, and whoever has an open clearance point sees those of that leaver. What an asset is worth shows
+only with `hrm.exit.manage`, as the start of a charge. An asset comes back through a transfer in Inventory.
 
 | Method and path under `/hrm/exits` | Permission |
 |---|---|
@@ -102,6 +107,9 @@ keep the points they started with.
 - A line is draft, approved or frozen. Changing an approved line makes it draft again. A frozen line hires
   nobody and costs only the people already in it.
 - Jobs with people that no line covers are listed as unplanned.
+- `GET /hrm/headcount/budget?year=` returns the salary budget of the year, which lives in treasury (approved
+  operating budgets, on the accounts payroll is booked to). The page shows it next to the yearly cost of the plan.
+  `0` means that no budget is approved. It is a request of its own, so the plan never waits for treasury.
 - Succession keeps the key jobs, the risk that the holder leaves and the candidates with their readiness. It has
   its own permission, because candidates are not told.
 

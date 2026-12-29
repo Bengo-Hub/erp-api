@@ -36,15 +36,12 @@ data. ERP = client only for all of them.
 - **subscriptions-service** — feature gating via the tenant subscription endpoint
   (`/api/v1/tenants/{id}/subscription`, Redis-cached), **mutations-only**. Single shared
   `INTERNAL_SERVICE_KEY` for all S2S.
-- **NO consumption from inventory / ordering / logistics / marketflow / projects.** Assets →
+- **ERP stores nothing that inventory, ordering, logistics, marketflow or projects own.** Assets →
   inventory+treasury, customers → marketflow, orders/address_book/pickup_station/service_type →
-  ordering, projects/tenders → projects-service, banks → treasury/payment-rail reference. ERP
-  links to those only via UI menu (external), never their data/schemas.
-  - **Employee assets (if ever surfaced):** integrate, don't duplicate. inventory owns assets,
-    with `Asset.assigned_to` / `Asset.custodian_id` (user/employee) and `inventory.asset.*` events
-    (created/transfer_approved/disposed). ERP would project those events read-only or link to
-    inventory-ui — it must NOT define an `EmployeeAssets` schema. (An accidental one was caught +
-    removed 2026-06-15.)
+  ordering, projects/tenders → projects-service, banks → treasury/payment-rail reference.
+  - **Assets a person holds (2026-12-29):** inventory owns the asset and its holder (`custodian_id`, the
+    employee id). ERP reads them live for the employee page, the exit clearance and My Dashboard and keeps
+    no copy. It must NOT define an `EmployeeAssets` schema (an accidental one was removed 2026-06-15).
 - **Tenant-scoped backups (erp-owned, 2026-06-15):** `internal/modules/backup` + `/api/v1/backups`
   export ONLY the requesting tenant's rows — never a platform-wide DB dump. Platform owners scope
   via the `?tenantId=` override (`scopeFromRequest`, gated on `IsPlatformOwner`). See
@@ -141,8 +138,10 @@ it gets none of those shortcuts, and the auth middleware (`WithService("erp")`) 
 | treasury-api | `GET /api/v1/s2s/{tenant}/taxes`, `.../taxes/{code}` | `platform/treasury` | sales tax codes (not used for payroll) |
 | treasury-api | `POST /api/v1/s2s/{tenant}/payouts/disburse` | `platform/treasury`, `modules/payroll` | disburse net pay; per-batch `Idempotency-Key`; body `{payouts:[{recipient_id, amount, currency, payment_method, reference_id, description}]}` |
 | treasury-api | `POST /api/v1/s2s/{tenant}/budgets/claim-check` | `platform/treasury` | budget check before a claim is approved |
+| treasury-api | `GET /api/v1/s2s/{tenant}/budgets/salary-budget?from=&to=&outlet_id=` | `platform/treasury` | the salary budget of a year, next to the cost of the staffing plan |
 | subscriptions-api | `GET /api/v1/tenants/{id}/subscription` | `platform/subscriptions` | feature entitlement |
 | projects-api | project lookups | `platform/lookups` | project names for pickers and cost splits |
+| inventory-api | `GET /v1/{tenant}/inventory/assets?custodian_id=&in_use=true` | `platform/lookups/assets.go` | assets in an employee's name, never cached (`INVENTORY_SERVICE_URL`); only when the plan has `fixed_assets` |
 
 ### Role sync to the SSO (2026-12-03)
 
@@ -172,6 +171,10 @@ with `X-API-Key` and `X-Tenant-ID` (the same tenant resolution as the staff-purc
 signed-in user needs employee view and sees only their tenant. A service key passes erp's own plan
 gate, so the caller checks the tenant's plan first: maskani-api only calls it when the tenant has
 the ERP `hr_management` feature (its work order staff picker).
+
+`?ids=a,b` (at most 100, 2026-12-29) answers the names behind ids another service keeps, people who left
+included and marked `left: true`. It needs the service key or employee view. inventory-api uses it for the
+holders of its assets.
 
 #### Timesheets for projects-api (project hours 2026-09-28, time logging 2026-11-16)
 
@@ -388,6 +391,7 @@ rows for the forward and reverse pairs. This is the only finance-adjacent config
 |---|---|---|
 | logistics-api | `POST /api/v1/hrm/claims/external` | staff rider per diem claims |
 | maskani-api | `GET /api/v1/hrm/employees/lookup` | staff picker for work orders |
+| inventory-api | `GET /api/v1/hrm/employees/lookup` | who holds a fixed asset: picker and names |
 | projects-api | `GET /api/v1/hrm/attendance/timesheets/project-hours` | project utilisation, earned value, labour cost and unbilled time |
 | projects-api | `GET /api/v1/hrm/attendance/timesheets/project-hours/monthly` | retainer usage per month: allowance, rollover and overage |
 | projects-api | `POST /api/v1/hrm/attendance/timesheets/billing/reserve\|confirm\|release` | bills approved project time on a treasury invoice, once |

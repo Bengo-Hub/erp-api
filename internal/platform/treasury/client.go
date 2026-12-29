@@ -255,6 +255,29 @@ func (c *Client) ListCostCenters(ctx context.Context, tenantID uuid.UUID) ([]Cos
 	return env.CostCenters, nil
 }
 
+// SalaryBudget reads what the tenant's approved budgets plan to spend on staff in a year, of one
+// outlet (uuid.Nil: the whole business). Zero means that nothing is planned.
+func (c *Client) SalaryBudget(ctx context.Context, tenantID, outletID uuid.UUID, year int) (decimal.Decimal, error) {
+	if !c.enabled {
+		return decimal.Zero, ErrNotConfigured
+	}
+	u := fmt.Sprintf("%s/api/v1/s2s/%s/budgets/salary-budget?from=%04d-01-01&to=%04d-12-31", c.baseURL, tenantID, year, year)
+	if outletID != uuid.Nil {
+		u += "&outlet_id=" + outletID.String()
+	}
+	raw, err := c.getRaw(ctx, u)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	var env struct {
+		Budget decimal.Decimal `json:"budget"`
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return decimal.Zero, fmt.Errorf("treasury: decode salary budget: %w", err)
+	}
+	return env.Budget, nil
+}
+
 // StatutoryRate is one row of treasury's platform-wide statutory rate reference
 // (GET /api/v1/s2s/{tenant}/statutory-rates). Treasury lists only rates in force: rows the
 // platform owner created or approved through a tax advisor proposal.

@@ -1,12 +1,14 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/modules/workforce"
@@ -20,19 +22,26 @@ const (
 	permSuccessionManage = "hrm.succession.manage"
 )
 
-// WorkforceHandler serves /api/v1/hrm/headcount and /api/v1/hrm/succession.
-type WorkforceHandler struct {
-	log *zap.Logger
-	svc *workforce.Service
+// SalaryBudgets reads what treasury's approved budgets plan to spend on staff in a year.
+type SalaryBudgets interface {
+	SalaryBudget(ctx context.Context, tenantID, outletID uuid.UUID, year int) (decimal.Decimal, error)
 }
 
-func NewWorkforceHandler(log *zap.Logger, svc *workforce.Service) *WorkforceHandler {
-	return &WorkforceHandler{log: log.Named("hrm.workforce"), svc: svc}
+// WorkforceHandler serves /api/v1/hrm/headcount and /api/v1/hrm/succession.
+type WorkforceHandler struct {
+	log     *zap.Logger
+	svc     *workforce.Service
+	budgets SalaryBudgets
+}
+
+func NewWorkforceHandler(log *zap.Logger, svc *workforce.Service, budgets SalaryBudgets) *WorkforceHandler {
+	return &WorkforceHandler{log: log.Named("hrm.workforce"), svc: svc, budgets: budgets}
 }
 
 func (h *WorkforceHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/hrm/headcount", func(hr chi.Router) {
 		hr.Get("/", h.Headcount)
+		hr.Get("/budget", h.SalaryBudget)
 		hr.Post("/", h.AddPosition)
 		hr.Post("/copy", h.CopyYear)
 		hr.Post("/status", h.SetStatus)
@@ -53,16 +62,36 @@ func (h *WorkforceHandler) Headcount(w http.ResponseWriter, r *http.Request) {
 	if !ok || !requirePermission(w, scope, permHeadcountView) {
 		return
 	}
-	year, err := strconv.Atoi(r.URL.Query().Get("year"))
-	if err != nil {
-		year = time.Now().Year()
-	}
-	plan, err := h.svc.Headcount(r.Context(), scope.TenantID, scope.OutletID, year)
+	plan, err := h.svc.Headcount(r.Context(), scope.TenantID, scope.OutletID, planYear(r))
 	if err != nil {
 		writeServiceError(w, h.log, err, "load the staffing plan")
 		return
 	}
 	writeJSON(w, http.StatusOK, plan)
+}
+
+// SalaryBudget returns the salary budget of a year from treasury, "0" when none is approved. It is
+// a request of its own, so the plan never waits for treasury.
+func (h *WorkforceHandler) SalaryBudget(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permHeadcountView) {
+		return
+	}
+	budget, err := h.budgets.SalaryBudget(r.Context(), scope.TenantID, scope.OutletID, planYear(r))
+	if err != nil {
+		h.log.Warn("salary budget", zap.Error(err))
+		writeError(w, http.StatusBadGateway, "budget_unavailable", "the salary budget cannot be read right now")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]decimal.Decimal{"budget": budget})
+}
+
+// planYear is ?year=, this year without one.
+func planYear(r *http.Request) int {
+	if year, err := strconv.Atoi(r.URL.Query().Get("year")); err == nil {
+		return year
+	}
+	return time.Now().Year()
 }
 
 func (h *WorkforceHandler) AddPosition(w http.ResponseWriter, r *http.Request) {

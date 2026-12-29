@@ -310,7 +310,9 @@ func run() error {
 	handlers.SetDocumentSharingGate(subsGate)
 	// Cost-allocation lookups: proxy projects-service + treasury cost-centers (JWT-forwarded);
 	// falls back to ERP-derived distinct ids when an upstream is unconfigured/unavailable.
-	lookupsClient := lookups.NewClient(cfg.Services.ProjectsURL, cfg.Services.TreasuryURL, cfg.Auth.APIKey, log)
+	lookupsClient := lookups.NewClient(cfg.Services.ProjectsURL, cfg.Services.TreasuryURL, cfg.Auth.APIKey, log).
+		WithInventory(cfg.Services.InventoryURL)
+	employeesHandler.WithAssets(lookupsClient, subsGate) // company assets in an employee's name
 	// Payroll "process" runs as a background job (progress streamed over SSE). Jobs stop with
 	// the server and are marked interrupted; every pod sweeps runs whose heartbeat went stale.
 	jobsCtx, stopJobs := context.WithCancel(context.Background())
@@ -355,7 +357,7 @@ func run() error {
 	exitsSvc.StartCloseJob(ctx, log)
 	employeesHandler.WithExits(exitsSvc)
 	exitsHandler := handlers.NewExitsHandler(log, exitsSvc, docTemplatesSvc, employeesSvc, brandingClient)
-	workforceHandler := handlers.NewWorkforceHandler(log, workforce.NewService(orm, employeesSvc))
+	workforceHandler := handlers.NewWorkforceHandler(log, workforce.NewService(orm, employeesSvc), treasuryClient)
 
 	// Generic approvals engine wired into leave and appraisals (replaces their direct
 	// approve/reject when a tenant configures a workflow).

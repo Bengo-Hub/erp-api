@@ -45,6 +45,9 @@ type EmployeesHandler struct {
 	templates *doctemplates.Service
 	// exits puts a person who left back on staff.
 	exits *exits.Service
+	// assets reads inventory-api's asset register, subs gates it by plan (employee_assets.go).
+	assets assetRegister
+	subs   featureChecker
 }
 
 // WithExits wires the exits module, which reinstates people who left.
@@ -92,6 +95,8 @@ func (h *EmployeesHandler) RegisterRoutes(r chi.Router) {
 		er.Put("/{id}", h.Update)
 		er.Patch("/{id}", h.Update)
 		er.Delete("/{id}", h.Delete)
+		er.Get("/{id}/assets", h.HeldAssets) // company assets in their name (employee_assets.go)
+		er.Get("/me/assets", h.MyAssets)
 		er.Put("/{id}/salary", h.UpsertSalary)
 		er.Delete("/{id}/salary/scheduled/{month}", h.CancelScheduledSalary)
 		er.Put("/{id}/device-pin", h.SetDevicePIN) // biometric user PIN (employees_device_pin.go)

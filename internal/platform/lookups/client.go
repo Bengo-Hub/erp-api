@@ -37,11 +37,12 @@ type Option struct {
 
 // Client fetches projects + cost-centers from their owning services, forwarding the caller JWT.
 type Client struct {
-	projectsURL string
-	treasuryURL string
-	apiKey      string
-	httpc       *http.Client
-	log         *zap.Logger
+	projectsURL  string
+	treasuryURL  string
+	inventoryURL string // asset register (assets.go)
+	apiKey       string
+	httpc        *http.Client
+	log          *zap.Logger
 
 	// cache is a bounded LRU (the old map never dropped expired keys).
 	cache *sharedcache.Local[string, []Option]

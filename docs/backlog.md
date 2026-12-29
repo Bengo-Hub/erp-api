@@ -47,8 +47,8 @@ Before planning or building any item here, research the products people already 
 Source: [cash control and commerce backlog](https://github.com/Bengo-Hub/codevertex-private-docs/blob/main/shared-docs-internal/backlog/2026-12-cash-control-commerce-backlog.md) (private), raised from a client proposal in December 2026. Item numbers (C1, C2 ...) match that doc.
 
 - [x] C16 (2026-12-29): exits with clearance list, final pay on the last payslip and certificate of service; grievances; staffing plan; succession; checklists a company can change. The default staff role no longer opens other people's payslips and private records. See [people-lifecycle.md](people-lifecycle.md).
-- [ ] C16: show the yearly cost of the staffing plan against the salary budget in treasury (C15).
-- [ ] C16: assets a person holds (inventory-api owns them) on the employee page and the clearance list.
-- [ ] C16: Driver to employee link with logistics: suspend a staff rider when the employee has left.
+- [x] C16 (2026-12-29): the yearly cost of the staffing plan is shown against the salary budget in treasury (C15). The figure appears once treasury-api `de6bed5d` is deployed; until then the tile says it cannot be read.
+- [x] C16 (2026-12-29): assets a person holds (inventory-api owns them) on the employee page, the exit page, for whoever signs off a clearance point and on My Dashboard.
+- [x] C16 (2026-12-29): a staff rider in logistics is suspended when the employee has left and comes back with them; a leaver's till PIN in POS stops working.
 - [x] Approver signatures (2026-12-14): every approval keeps a fixed private copy of the approver's auth-api signature (key and version in the record's metadata) and payslip and consultant voucher PDFs print it on the "Approved By" line. See architecture.md section 5b.
 - [x] C35: `internal/modules/seatreport` reports each tenant's active employee count (not terminated, not deleted; 0 once everyone has left) to subscriptions-api `POST /api/v1/s2s/usage/seats` every 6 hours on one replica (`ClaimPeriod`). Subscriptions bills the employees above the plan's `max_employees` at `overage_employee_price_per_month` and never refuses. ERP owns the count.

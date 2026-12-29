@@ -16,7 +16,8 @@ import (
 // id, staff number, name and email only. Other services call it S2S with X-API-Key and
 // X-Tenant-ID (maskani-api's staff picker for work orders); a signed-in user sees their own tenant,
 // and without employee view only the names of colleagues that match at least two letters. The
-// calling service decides whether the tenant's plan includes ERP before it calls.
+// calling service decides whether the tenant's plan includes ERP before it calls. ?ids=a,b names the
+// people behind ids a service keeps (inventory-api's asset custodians), leavers included.
 func (h *EmployeesHandler) Lookup(w http.ResponseWriter, r *http.Request) {
 	claims, ok := authclient.ClaimsFromContext(r.Context())
 	if !ok || claims == nil {
@@ -48,7 +49,22 @@ func (h *EmployeesHandler) Lookup(w http.ResponseWriter, r *http.Request) {
 			limit = 10
 		}
 	}
-	rows, err := h.svc.Lookup(r.Context(), tenantID, q, limit)
+	var rows []employees.LookupRow
+	var err error
+	if raw := r.URL.Query().Get("ids"); raw != "" && !namesOnly {
+		var ids []uuid.UUID
+		for _, s := range strings.Split(raw, ",") {
+			id, perr := uuid.Parse(strings.TrimSpace(s))
+			if perr != nil {
+				writeError(w, http.StatusBadRequest, "bad_request", "ids must be a comma separated list of employee ids")
+				return
+			}
+			ids = append(ids, id)
+		}
+		rows, err = h.svc.LookupByID(r.Context(), tenantID, ids)
+	} else {
+		rows, err = h.svc.Lookup(r.Context(), tenantID, q, limit)
+	}
 	if err != nil {
 		h.log.Error("lookup employees", zap.Error(err))
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to look up employees")
