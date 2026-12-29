@@ -65,7 +65,17 @@ func (s *Service) AccrueYear(ctx context.Context, tenantID uuid.UUID, year int) 
 
 // computeEntitled resolves base entitlement + capped carryover for one employee/category.
 func (s *Service) computeEntitled(ctx context.Context, tenantID, employeeID uuid.UUID, cat *ent.LeaveCategory, year, prev int) (decimal.Decimal, error) {
-	base := cat.DefaultAnnualDays
+	base, carry, err := s.entitlementParts(ctx, tenantID, employeeID, cat, year, prev)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	return base.Add(carry), nil
+}
+
+// entitlementParts returns the year's own days (the employee's entitlement, else the type's
+// default) and the days brought forward from the year before, capped by the type.
+func (s *Service) entitlementParts(ctx context.Context, tenantID, employeeID uuid.UUID, cat *ent.LeaveCategory, year, prev int) (base, carry decimal.Decimal, err error) {
+	base = cat.DefaultAnnualDays
 	if ovr, err := s.orm.LeaveEntitlement.Query().Where(
 		leaveentitlement.TenantID(tenantID),
 		leaveentitlement.EmployeeID(employeeID),
@@ -74,10 +84,9 @@ func (s *Service) computeEntitled(ctx context.Context, tenantID, employeeID uuid
 	).First(ctx); err == nil {
 		base = ovr.DaysEntitled
 	} else if !ent.IsNotFound(err) {
-		return decimal.Zero, fmt.Errorf("leave: entitlement override: %w", err)
+		return base, carry, fmt.Errorf("leave: entitlement override: %w", err)
 	}
 
-	carry := decimal.Zero
 	if cat.AllowCarryover {
 		if prevBal, err := s.orm.LeaveBalance.Query().Where(
 			leavebalance.TenantID(tenantID),
@@ -93,10 +102,10 @@ func (s *Service) computeEntitled(ctx context.Context, tenantID, employeeID uuid
 				carry = cat.MaxCarryoverDays
 			}
 		} else if !ent.IsNotFound(err) {
-			return decimal.Zero, fmt.Errorf("leave: prev balance: %w", err)
+			return base, carry, fmt.Errorf("leave: prev balance: %w", err)
 		}
 	}
-	return base.Add(carry), nil
+	return base, carry, nil
 }
 
 // refreshBalance creates/updates a balance row: entitled set, remaining = entitled - taken

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/customuser"
+	"github.com/Bengo-Hub/erp-api/internal/ent/permission"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/ent/role"
 	"github.com/Bengo-Hub/erp-api/internal/ent/userroleassignment"
@@ -85,6 +86,20 @@ func (s *Service) HasAdminRole(ctx context.Context, tenantID, userID uuid.UUID) 
 		ids[i] = a.RoleID
 	}
 	return s.orm.Role.Query().Where(role.IDIn(ids...), role.TenantIDIsNil(), role.RoleCode(wildcardRoleCode)).Exist(ctx)
+}
+
+// Holders lists the auth users whose ERP roles grant a permission in the tenant now, for telling
+// them that work waits. Somebody who holds everything only through their sign-in token (a superuser)
+// is not in it.
+func (s *Service) Holders(ctx context.Context, tenantID uuid.UUID, code string) ([]string, error) {
+	roles, err := s.orm.Role.Query().Where(role.Or(role.TenantID(tenantID), role.TenantIDIsNil()),
+		role.HasPermissionsWith(permission.PermissionCode(code))).IDs(ctx)
+	if err != nil || len(roles) == 0 {
+		return nil, err
+	}
+	return s.orm.CustomUser.Query().Where(customuser.IsActive(true), customuser.HasRoleAssignmentsWith(
+		userroleassignment.TenantID(tenantID), userroleassignment.RoleIDIn(roles...), notExpired())).
+		Limit(200).Select(customuser.FieldExternalID).Strings(ctx)
 }
 
 // RevokeGiven removes every role given in ERP to a person whose account was deactivated, in every

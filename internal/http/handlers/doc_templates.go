@@ -342,7 +342,7 @@ func (h *DocTemplatesHandler) PreviewTemplate(w http.ResponseWriter, r *http.Req
 			writeError(w, http.StatusBadRequest, "bad_request", "invalid employee_id")
 			return
 		}
-		if !requirePermission(w, scope, permEmployeeView) {
+		if !hasPermission(scope, permEmployeeManage) && !requirePermission(w, scope, permEmployeePrivate) {
 			return
 		}
 		empID = &id

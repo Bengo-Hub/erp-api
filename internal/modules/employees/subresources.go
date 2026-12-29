@@ -2,6 +2,7 @@ package employees
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -41,6 +42,10 @@ type UpdateInput struct {
 	// MiddleName is kept in the employee's metadata; "" clears it.
 	MiddleName *string
 }
+
+// ErrStartExit refuses to mark somebody as left by hand. The exit keeps the last working day, the
+// clearance and the final pay, and marks the person as left when that day has passed.
+var ErrStartExit = errors.New("start an exit for this person instead; it marks them as left after the last working day")
 
 // metaMiddleName is the employee metadata key of the middle name.
 const metaMiddleName = "middle_name"
@@ -103,15 +108,11 @@ func (s *Service) Update(ctx context.Context, tenantID, id uuid.UUID, in UpdateI
 			u = u.SetDateOfBirth(*in.DateOfBirth)
 		}
 	}
-	if in.Terminated != nil {
-		u = u.SetTerminated(*in.Terminated)
-		// Date the exit when the employee is terminated; a reinstatement clears it.
-		switch {
-		case *in.Terminated && !current.Terminated:
-			u = u.SetTerminatedAt(time.Now())
-		case !*in.Terminated && current.Terminated:
-			u = u.ClearTerminatedAt()
+	if in.Terminated != nil && *in.Terminated != current.Terminated {
+		if *in.Terminated {
+			return nil, ErrStartExit
 		}
+		u = u.SetTerminated(false).ClearTerminatedAt()
 	}
 	if in.MiddleName != nil {
 		u = u.SetMetadata(withMiddleName(current.Metadata, *in.MiddleName))

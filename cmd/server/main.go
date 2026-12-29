@@ -41,13 +41,16 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 	"github.com/Bengo-Hub/erp-api/internal/modules/business"
+	"github.com/Bengo-Hub/erp-api/internal/modules/checklists"
 	"github.com/Bengo-Hub/erp-api/internal/modules/consumers"
 	"github.com/Bengo-Hub/erp-api/internal/modules/contracts"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/exits"
 	"github.com/Bengo-Hub/erp-api/internal/modules/fx"
+	"github.com/Bengo-Hub/erp-api/internal/modules/grievances"
 	"github.com/Bengo-Hub/erp-api/internal/modules/leave"
 	"github.com/Bengo-Hub/erp-api/internal/modules/orgsettings"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
@@ -60,6 +63,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/staffpurchase"
 	"github.com/Bengo-Hub/erp-api/internal/modules/tasks"
 	"github.com/Bengo-Hub/erp-api/internal/modules/training"
+	"github.com/Bengo-Hub/erp-api/internal/modules/workforce"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
 	"github.com/Bengo-Hub/erp-api/internal/platform/cache"
 	"github.com/Bengo-Hub/erp-api/internal/platform/database"
@@ -334,13 +338,24 @@ func run() error {
 	employeesHandler.WithAttendance(attendanceSvc) // PUT /hrm/employees/{id}/device-pin
 	// ZKTeco PUSH (ADMS) endpoints for biometric terminals: public, keyed by device serial.
 	iclockHandler := handlers.NewICLockHandler(log, attendanceSvc)
-	recruitmentSvc := recruitment.NewService(orm).WithNotifier(events.NewNotifications(notifyPublisher))
+	recruitmentSvc := recruitment.NewService(orm).WithSystemTenant(systemTenant).WithNotifier(events.NewNotifications(notifyPublisher))
 	recruitmentHandler := handlers.NewRecruitmentHandler(log, recruitmentSvc, mediaStore)
 	careersHandler := handlers.NewCareersHandler(log, recruitmentSvc) // PUBLIC careers portal
 	trainingHandler := handlers.NewTrainingHandler(log, training.NewService(orm))
 	appraisalsSvc := appraisals.NewService(orm).WithSystemTenant(systemTenant)
 	appraisalsHandler := handlers.NewAppraisalsHandler(log, appraisalsSvc)
 	performanceHandler := handlers.NewPerformanceHandler(log, performance.NewService(orm))
+
+	// Leaving the company: clearance, final pay, certificate. A job marks people as left once their
+	// last working day has passed.
+	checklistsSvc := checklists.NewService(orm, systemTenant)
+	checklistsHandler := handlers.NewChecklistsHandler(log, checklistsSvc)
+	exitsSvc := exits.NewService(orm, exits.Deps{Employees: employeesSvc, Payroll: payrollSvc, Rates: payrollSettingsSvc,
+		Leave: leaveSvc, Checklists: checklistsSvc, Zones: attendanceSvc, Notify: events.NewNotifications(notifyPublisher)})
+	exitsSvc.StartCloseJob(ctx, log)
+	employeesHandler.WithExits(exitsSvc)
+	exitsHandler := handlers.NewExitsHandler(log, exitsSvc, docTemplatesSvc, employeesSvc, brandingClient)
+	workforceHandler := handlers.NewWorkforceHandler(log, workforce.NewService(orm, employeesSvc))
 
 	// Generic approvals engine wired into leave and appraisals (replaces their direct
 	// approve/reject when a tenant configures a workflow).
@@ -392,6 +407,9 @@ func run() error {
 	employeesSvc.WithSequence(docSeq)
 	authUserEmployeesSvc.WithSequence(docSeq)
 	recruitmentSvc.WithStaffNumbers(docSeq) // employees created on hire
+	grievancesHandler := handlers.NewGrievancesHandler(log, grievances.NewService(orm, systemTenant, grievances.Deps{
+		Employees: employeesSvc, Numbers: docSeq, Holders: rbacService, Zones: attendanceSvc,
+		Notify: events.NewNotifications(notifyPublisher), ManagePermission: handlers.PermGrievanceManage}))
 	documentsHandler := handlers.NewDocumentsHandler(log, orm, brandingClient, payrollSvc, docService, docSeq).
 		WithNotifications(events.NewNotifications(notifyPublisher)).
 		WithTreasury(treasuryClient).
@@ -536,6 +554,10 @@ func run() error {
 				trainingHandler.RegisterRoutes(erp)
 				appraisalsHandler.RegisterRoutes(erp)
 				performanceHandler.RegisterRoutes(erp)
+				checklistsHandler.RegisterRoutes(erp)
+				exitsHandler.RegisterRoutes(erp)
+				grievancesHandler.RegisterRoutes(erp)
+				workforceHandler.RegisterRoutes(erp)
 				approvalsHandler.RegisterRoutes(erp)
 				tasksHandler.RegisterRoutes(erp)
 				reportsHandler.RegisterRoutes(erp)

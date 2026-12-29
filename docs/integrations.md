@@ -89,7 +89,7 @@ Subject = `{aggregate_type}.{event_type}` (for example `erp.payroll.processed`).
 | `erp.casual_payment.approved` | casual labour approval | treasury-api |
 | `erp.consultant_voucher.approved` | consultant voucher approval | treasury-api |
 | `erp.staff_purchase.recovered`, `.recovery_reversed` | staff purchase recovery through payroll | treasury-api |
-| `erp.employee.upserted` | staff purchase flow (`modules/staffpurchase`) | other services that mirror employees |
+| `erp.employee.upserted` | `modules/employees/upserted_event.go`, in the transaction of every create or change of a name, number, login, exit or deletion | pos-api (staff number; a person who left loses the till PIN), logistics-api (a staff rider who left gets no more jobs) |
 | `erp.email.requested` | `platform/events` notifications publisher | notifications-api |
 | `erp.notification.requested` | `platform/events` notifications publisher | notifications-api |
 

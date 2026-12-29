@@ -48,6 +48,9 @@ type runInputs struct {
 	// limits are the Employment Act s.19 deduction limits in force; their ByLaw list marks the
 	// assigned deductions a law or court order requires.
 	limits payrollsettings.DeductionLimits
+	// employment is how much of the month each person was employed and whose final pay is due
+	// (a missing entry is a full month).
+	employment map[uuid.UUID]employment
 }
 
 // loadRunInputs reads salaries, active recoverables, non-cash benefits, their repay options and
@@ -221,8 +224,14 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 	if sal == nil {
 		return in, items, fmt.Errorf("no active salary details")
 	}
-	in.GrossPay = sal.MonthlySalary
-	countEarning(&in, pre.levy.Flags("basic", "taxable"), sal.MonthlySalary, true, true)
+	// Someone who joined or left during the month is paid for the days employed (exit_pay.go).
+	job := pre.employment[emp.ID]
+	basic := job.share(sal.MonthlySalary)
+	in.GrossPay = basic
+	items.MonthlySalary = sal.MonthlySalary
+	items.BasicLabel = job.basicLabel()
+	items.LastPayslip = job.final != nil
+	countEarning(&in, pre.levy.Flags("basic", "taxable"), basic, true, true)
 	in.TaxCategory = sal.IncomeTax
 	// Per-employee KRA relief inputs (actual monthly amounts; the engine applies the statutory caps).
 	in.InsurancePremium = sal.InsurancePremium
@@ -230,30 +239,44 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 	in.MortgageInterest = sal.MortgageInterest
 	in.DisabilityExempt = sal.DisabilityExempt
 
+	// The payslip with a leaver's final pay is the last one, so it recovers every balance in full,
+	// whatever the instalment or start date; the deduction limits still apply.
+	due := func(installment, outstanding decimal.Decimal) decimal.Decimal {
+		if items.LastPayslip {
+			return outstanding
+		}
+		return installment
+	}
+	issuedBy := p.Period
+	if items.LastPayslip {
+		issuedBy = employees.MonthEnd(p.Period)
+	}
+
 	// Loans: recover min(installment, outstanding) for active, period-effective loans.
 	for _, l := range pre.loans[emp.ID] {
-		if !dateActive(l.StartDate, l.EndDate, p.Period) {
+		if !items.LastPayslip && !dateActive(l.StartDate, l.EndDate, p.Period) {
 			continue
 		}
 		outstanding := l.PrincipalAmount.Sub(l.AmountRepaid)
-		in.Loans = append(in.Loans, payrollengine.Recoverable{Installment: l.MonthlyInstallment, Outstanding: outstanding})
+		install := due(l.MonthlyInstallment, outstanding)
+		in.Loans = append(in.Loans, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		// Fringe benefit tax looks at every outstanding staff loan and its interest rate.
 		in.StaffLoans = append(in.StaffLoans, payrollengine.LoanBenefit{Outstanding: outstanding, AnnualRate: l.InterestRate})
-		if rec := recovered(l.MonthlyInstallment, outstanding); rec.IsPositive() {
+		if rec := recovered(install, outstanding); rec.IsPositive() {
 			items.Loans = append(items.Loans, LabeledAmount{Label: "Loan", Amount: rec})
 			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "loan", ID: l.ID, Amount: rec})
 		}
 	}
 
-	// Advances (recovered only when the run asks for it).
+	// Advances (recovered only when the run asks for it, or on a leaver's last payslip).
 	for _, a := range pre.advances[emp.ID] {
-		if a.IssueDate != nil && a.IssueDate.After(p.Period) {
+		if a.IssueDate != nil && a.IssueDate.After(issuedBy) {
 			continue
 		}
-		install := pre.installment(a.RepayOptionID)
 		outstanding := a.AmountIssued.Sub(a.AmountRepaid)
+		install := due(pre.installment(a.RepayOptionID), outstanding)
 		in.Advances = append(in.Advances, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
-		if p.RecoverAdvances {
+		if p.RecoverAdvances || items.LastPayslip {
 			if rec := recovered(install, outstanding); rec.IsPositive() {
 				items.Advances = append(items.Advances, LabeledAmount{Label: "Salary Advance", Amount: rec})
 				items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "advance", ID: a.ID, Amount: rec})
@@ -263,11 +286,11 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 
 	// Loss/damages.
 	for _, ld := range pre.lossDamages[emp.ID] {
-		if ld.IssueDate != nil && ld.IssueDate.After(p.Period) {
+		if ld.IssueDate != nil && ld.IssueDate.After(issuedBy) {
 			continue
 		}
-		install := pre.installment(ld.RepayOptionID)
 		outstanding := ld.DamageAmount.Sub(ld.AmountRepaid)
+		install := due(pre.installment(ld.RepayOptionID), outstanding)
 		in.LossDamages = append(in.LossDamages, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if rec := recovered(install, outstanding); rec.IsPositive() {
 			items.LossDamages = append(items.LossDamages, LabeledAmount{Label: "Loss & Damage", Amount: rec})
@@ -278,20 +301,24 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 	// Staff purchases (POS credit/layaway funded from salary), recovered like other recoverables.
 	for _, sp := range pre.staffPurchases[emp.ID] {
 		outstanding := sp.Principal.Sub(sp.AmountRecovered)
-		in.StaffPurchases = append(in.StaffPurchases, payrollengine.Recoverable{Installment: sp.InstallmentAmount, Outstanding: outstanding})
-		if rec := recovered(sp.InstallmentAmount, outstanding); rec.IsPositive() {
+		install := due(sp.InstallmentAmount, outstanding)
+		in.StaffPurchases = append(in.StaffPurchases, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
+		if rec := recovered(install, outstanding); rec.IsPositive() {
 			items.StaffPurchases = append(items.StaffPurchases, LabeledAmount{Label: "Staff Purchase", Amount: rec})
 			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "staff_purchase", ID: sp.ID, Amount: rec})
 		}
 	}
 
 	// Assigned earnings and deductions (opt-in components given to this employee).
-	pre.applyAssignedComponents(p, emp.ID, sal.MonthlySalary, &in, &items)
+	pre.applyAssignedComponents(p, emp.ID, basic, &in, &items)
+	if job.final != nil {
+		applyFinalPay(job.final, &in, &items)
+	}
 
 	// Non-cash benefits (fed to the engine as an aggregate; itemised for the payslip lines).
 	total := decimal.Zero
 	for _, b := range pre.benefits[emp.ID] {
-		if !b.NonCash || pre.assignedPay(b) {
+		if !b.NonCash || pre.assignedPay(b) || job.notEmployed() {
 			continue // cash rows are earnings or deductions (handled above) or unused legacy rows
 		}
 		if !dateActive(b.EffectiveDate, b.EndDate, p.Period) {
@@ -300,10 +327,14 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 		if b.ComponentID != nil && pre.inactive[*b.ComponentID] {
 			continue // the tenant has this component switched off
 		}
-		total = total.Add(b.Amount)
+		amount := b.Amount
+		if recurring(b, p.Period) {
+			amount = job.share(amount)
+		}
+		total = total.Add(amount)
 		if b.ComponentID != nil {
 			if c, ok := pre.components[*b.ComponentID]; ok && c.Code == "meals_benefit" {
-				in.MealBenefits = in.MealBenefits.Add(b.Amount)
+				in.MealBenefits = in.MealBenefits.Add(amount)
 			}
 		}
 		label := "Benefit"
@@ -313,7 +344,7 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 			}
 		}
 		items.Benefits = append(items.Benefits, LabeledAmount{
-			ComponentID: b.ComponentID, Label: label, Amount: b.Amount, Taxable: b.Amount, NonCash: true,
+			ComponentID: b.ComponentID, Label: label, Amount: amount, Taxable: amount, NonCash: true,
 		})
 	}
 	in.NonCashBenefits = total

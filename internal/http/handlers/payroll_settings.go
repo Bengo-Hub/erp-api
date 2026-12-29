@@ -21,6 +21,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/loantype"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
 )
@@ -95,6 +96,9 @@ func (h *PayrollSettingsHandler) RegisterRoutes(r chi.Router) {
 		pr.Get("/general-hr-settings", h.GetGeneralHR)
 		pr.Post("/general-hr-settings", h.UpsertGeneralHR)
 		pr.Put("/general-hr-settings/{id}", h.UpsertGeneralHR)
+
+		// Rates of a leaver's final pay (inherited_settings.go).
+		registerFinalPay(pr, h.log, h.svc)
 	})
 }
 
@@ -624,11 +628,15 @@ func loanView(l *ent.EmployeeLoan) map[string]any {
 
 func (h *PayrollSettingsHandler) ListLoans(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
+		return
+	}
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
+	if !ok {
 		return
 	}
 	q := h.orm.EmployeeLoan.Query().Where(employeeloan.TenantID(scope.TenantID))
-	if empID := optionalUUIDParam(r, "employee_id"); empID != nil {
+	if empID != nil {
 		q = q.Where(employeeloan.EmployeeID(*empID))
 	}
 	rows, err := q.Order(ent.Desc(employeeloan.FieldCreatedAt)).All(r.Context())
@@ -1243,6 +1251,7 @@ func (h *PayrollSettingsHandler) GetGeneralHR(w http.ResponseWriter, r *http.Req
 			"shif_enabled":         true,
 			"housing_levy_enabled": true,
 			"nita_enabled":         true,
+			"partial_months":       finalpay.PartMonthCalendar,
 		})
 		return
 	}
@@ -1276,6 +1285,10 @@ func (h *PayrollSettingsHandler) UpsertGeneralHR(w http.ResponseWriter, r *http.
 	var b generalHRBody
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
+	}
+	if b.PartialMonths != "" && !finalpay.ValidPartMonth(b.PartialMonths) {
+		writeError(w, http.StatusBadRequest, "bad_request", "partial_months must be prorate_calendar, prorate_working_days or no_proration")
 		return
 	}
 	existing, err := h.orm.GeneralHRSettings.Query().

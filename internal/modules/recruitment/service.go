@@ -27,9 +27,13 @@ type Service struct {
 	notify *events.Notifications // optional: candidate emails on apply/transition
 	// staffNumbers issues staff numbers for employees created on hire (optional).
 	staffNumbers employees.StaffNumberer
+	systemTenant uuid.UUID // holds the platform's onboarding checklist; uuid.Nil = code defaults
 }
 
 func NewService(orm *ent.Client) *Service { return &Service{orm: orm} }
+
+// WithSystemTenant sets the platform tenant whose onboarding checklist companies inherit.
+func (s *Service) WithSystemTenant(id uuid.UUID) *Service { s.systemTenant = id; return s }
 
 // WithNotifier wires the outbox notifications emitter so the careers portal + hiring pipeline can
 // email candidates (application received, status updates, hire). Optional — nil = no emails.

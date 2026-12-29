@@ -20,7 +20,7 @@ func (OnboardingTask) Fields() []ent.Field {
 		field.UUID("id", uuid.UUID{}).Default(uuid.New).Immutable(),
 		field.UUID("tenant_id", uuid.UUID{}).Comment("Owning tenant"),
 		field.UUID("onboarding_id", uuid.UUID{}).Comment("FK -> employee_onboardings.id"),
-		field.Enum("category").Values("IT", "HR", "Training", "Other").Default("Other"),
+		field.String("category").Default("Other").Comment("Department responsible, as the company names it"),
 		field.String("title"),
 		field.Int("order").Default(0),
 		field.Bool("is_done").Default(false),

@@ -53,6 +53,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeedisciplinary"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeedocument"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeeducation"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeemetric"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeonboarding"
@@ -61,10 +62,13 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/esssettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exchangerate"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exchangerateapisettings"
+	"github.com/Bengo-Hub/erp-api/internal/ent/exitclearance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/expenseclaim"
 	"github.com/Bengo-Hub/erp-api/internal/ent/generalhrsettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/goal"
 	"github.com/Bengo-Hub/erp-api/internal/ent/goalprogress"
+	"github.com/Bengo-Hub/erp-api/internal/ent/grievance"
+	"github.com/Bengo-Hub/erp-api/internal/ent/headcountposition"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/idempotencykey"
 	"github.com/Bengo-Hub/erp-api/internal/ent/jobgroup"
@@ -113,6 +117,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/shiftrotation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffshiftoverride"
+	"github.com/Bengo-Hub/erp-api/internal/ent/successionplan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
@@ -229,6 +234,7 @@ func checkColumn(t, c string) error {
 			employeedisciplinary.Table:      employeedisciplinary.ValidColumn,
 			employeedocument.Table:          employeedocument.ValidColumn,
 			employeeeducation.Table:         employeeeducation.ValidColumn,
+			employeeexit.Table:              employeeexit.ValidColumn,
 			employeeloan.Table:              employeeloan.ValidColumn,
 			employeemetric.Table:            employeemetric.ValidColumn,
 			employeeonboarding.Table:        employeeonboarding.ValidColumn,
@@ -236,11 +242,14 @@ func checkColumn(t, c string) error {
 			employmenthistory.Table:         employmenthistory.ValidColumn,
 			exchangerate.Table:              exchangerate.ValidColumn,
 			exchangerateapisettings.Table:   exchangerateapisettings.ValidColumn,
+			exitclearance.Table:             exitclearance.ValidColumn,
 			expenseclaim.Table:              expenseclaim.ValidColumn,
 			generalhrsettings.Table:         generalhrsettings.ValidColumn,
 			goal.Table:                      goal.ValidColumn,
 			goalprogress.Table:              goalprogress.ValidColumn,
+			grievance.Table:                 grievance.ValidColumn,
 			hrdetails.Table:                 hrdetails.ValidColumn,
+			headcountposition.Table:         headcountposition.ValidColumn,
 			idempotencykey.Table:            idempotencykey.ValidColumn,
 			jobgroup.Table:                  jobgroup.ValidColumn,
 			jobposting.Table:                jobposting.ValidColumn,
@@ -288,6 +297,7 @@ func checkColumn(t, c string) error {
 			shiftrotation.Table:             shiftrotation.ValidColumn,
 			staffpurchasededuction.Table:    staffpurchasededuction.ValidColumn,
 			staffshiftoverride.Table:        staffshiftoverride.ValidColumn,
+			successionplan.Table:            successionplan.ValidColumn,
 			task.Table:                      task.ValidColumn,
 			taskcomment.Table:               taskcomment.ValidColumn,
 			tasklog.Table:                   tasklog.ValidColumn,

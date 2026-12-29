@@ -58,13 +58,13 @@ func (_u *OnboardingTaskUpdate) SetNillableOnboardingID(v *uuid.UUID) *Onboardin
 }
 
 // SetCategory sets the "category" field.
-func (_u *OnboardingTaskUpdate) SetCategory(v onboardingtask.Category) *OnboardingTaskUpdate {
+func (_u *OnboardingTaskUpdate) SetCategory(v string) *OnboardingTaskUpdate {
 	_u.mutation.SetCategory(v)
 	return _u
 }
 
 // SetNillableCategory sets the "category" field if the given value is not nil.
-func (_u *OnboardingTaskUpdate) SetNillableCategory(v *onboardingtask.Category) *OnboardingTaskUpdate {
+func (_u *OnboardingTaskUpdate) SetNillableCategory(v *string) *OnboardingTaskUpdate {
 	if v != nil {
 		_u.SetCategory(*v)
 	}
@@ -212,20 +212,7 @@ func (_u *OnboardingTaskUpdate) ExecX(ctx context.Context) {
 	}
 }
 
-// check runs all checks and user-defined validators on the builder.
-func (_u *OnboardingTaskUpdate) check() error {
-	if v, ok := _u.mutation.Category(); ok {
-		if err := onboardingtask.CategoryValidator(v); err != nil {
-			return &ValidationError{Name: "category", err: fmt.Errorf(`ent: validator failed for field "OnboardingTask.category": %w`, err)}
-		}
-	}
-	return nil
-}
-
 func (_u *OnboardingTaskUpdate) sqlSave(ctx context.Context) (_node int, err error) {
-	if err := _u.check(); err != nil {
-		return _node, err
-	}
 	_spec := sqlgraph.NewUpdateSpec(onboardingtask.Table, onboardingtask.Columns, sqlgraph.NewFieldSpec(onboardingtask.FieldID, field.TypeUUID))
 	if ps := _u.mutation.predicates; len(ps) > 0 {
 		_spec.Predicate = func(selector *sql.Selector) {
@@ -241,7 +228,7 @@ func (_u *OnboardingTaskUpdate) sqlSave(ctx context.Context) (_node int, err err
 		_spec.SetField(onboardingtask.FieldOnboardingID, field.TypeUUID, value)
 	}
 	if value, ok := _u.mutation.Category(); ok {
-		_spec.SetField(onboardingtask.FieldCategory, field.TypeEnum, value)
+		_spec.SetField(onboardingtask.FieldCategory, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Title(); ok {
 		_spec.SetField(onboardingtask.FieldTitle, field.TypeString, value)
@@ -322,13 +309,13 @@ func (_u *OnboardingTaskUpdateOne) SetNillableOnboardingID(v *uuid.UUID) *Onboar
 }
 
 // SetCategory sets the "category" field.
-func (_u *OnboardingTaskUpdateOne) SetCategory(v onboardingtask.Category) *OnboardingTaskUpdateOne {
+func (_u *OnboardingTaskUpdateOne) SetCategory(v string) *OnboardingTaskUpdateOne {
 	_u.mutation.SetCategory(v)
 	return _u
 }
 
 // SetNillableCategory sets the "category" field if the given value is not nil.
-func (_u *OnboardingTaskUpdateOne) SetNillableCategory(v *onboardingtask.Category) *OnboardingTaskUpdateOne {
+func (_u *OnboardingTaskUpdateOne) SetNillableCategory(v *string) *OnboardingTaskUpdateOne {
 	if v != nil {
 		_u.SetCategory(*v)
 	}
@@ -489,20 +476,7 @@ func (_u *OnboardingTaskUpdateOne) ExecX(ctx context.Context) {
 	}
 }
 
-// check runs all checks and user-defined validators on the builder.
-func (_u *OnboardingTaskUpdateOne) check() error {
-	if v, ok := _u.mutation.Category(); ok {
-		if err := onboardingtask.CategoryValidator(v); err != nil {
-			return &ValidationError{Name: "category", err: fmt.Errorf(`ent: validator failed for field "OnboardingTask.category": %w`, err)}
-		}
-	}
-	return nil
-}
-
 func (_u *OnboardingTaskUpdateOne) sqlSave(ctx context.Context) (_node *OnboardingTask, err error) {
-	if err := _u.check(); err != nil {
-		return _node, err
-	}
 	_spec := sqlgraph.NewUpdateSpec(onboardingtask.Table, onboardingtask.Columns, sqlgraph.NewFieldSpec(onboardingtask.FieldID, field.TypeUUID))
 	id, ok := _u.mutation.ID()
 	if !ok {
@@ -535,7 +509,7 @@ func (_u *OnboardingTaskUpdateOne) sqlSave(ctx context.Context) (_node *Onboardi
 		_spec.SetField(onboardingtask.FieldOnboardingID, field.TypeUUID, value)
 	}
 	if value, ok := _u.mutation.Category(); ok {
-		_spec.SetField(onboardingtask.FieldCategory, field.TypeEnum, value)
+		_spec.SetField(onboardingtask.FieldCategory, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Title(); ok {
 		_spec.SetField(onboardingtask.FieldTitle, field.TypeString, value)

@@ -98,6 +98,8 @@ type Tx struct {
 	EmployeeDocument *EmployeeDocumentClient
 	// EmployeeEducation is the client for interacting with the EmployeeEducation builders.
 	EmployeeEducation *EmployeeEducationClient
+	// EmployeeExit is the client for interacting with the EmployeeExit builders.
+	EmployeeExit *EmployeeExitClient
 	// EmployeeLoan is the client for interacting with the EmployeeLoan builders.
 	EmployeeLoan *EmployeeLoanClient
 	// EmployeeMetric is the client for interacting with the EmployeeMetric builders.
@@ -112,6 +114,8 @@ type Tx struct {
 	ExchangeRate *ExchangeRateClient
 	// ExchangeRateAPISettings is the client for interacting with the ExchangeRateAPISettings builders.
 	ExchangeRateAPISettings *ExchangeRateAPISettingsClient
+	// ExitClearance is the client for interacting with the ExitClearance builders.
+	ExitClearance *ExitClearanceClient
 	// ExpenseClaim is the client for interacting with the ExpenseClaim builders.
 	ExpenseClaim *ExpenseClaimClient
 	// GeneralHRSettings is the client for interacting with the GeneralHRSettings builders.
@@ -120,8 +124,12 @@ type Tx struct {
 	Goal *GoalClient
 	// GoalProgress is the client for interacting with the GoalProgress builders.
 	GoalProgress *GoalProgressClient
+	// Grievance is the client for interacting with the Grievance builders.
+	Grievance *GrievanceClient
 	// HRDetails is the client for interacting with the HRDetails builders.
 	HRDetails *HRDetailsClient
+	// HeadcountPosition is the client for interacting with the HeadcountPosition builders.
+	HeadcountPosition *HeadcountPositionClient
 	// IdempotencyKey is the client for interacting with the IdempotencyKey builders.
 	IdempotencyKey *IdempotencyKeyClient
 	// JobGroup is the client for interacting with the JobGroup builders.
@@ -216,6 +224,8 @@ type Tx struct {
 	StaffPurchaseDeduction *StaffPurchaseDeductionClient
 	// StaffShiftOverride is the client for interacting with the StaffShiftOverride builders.
 	StaffShiftOverride *StaffShiftOverrideClient
+	// SuccessionPlan is the client for interacting with the SuccessionPlan builders.
+	SuccessionPlan *SuccessionPlanClient
 	// Task is the client for interacting with the Task builders.
 	Task *TaskClient
 	// TaskComment is the client for interacting with the TaskComment builders.
@@ -417,6 +427,7 @@ func (tx *Tx) init() {
 	tx.EmployeeDisciplinary = NewEmployeeDisciplinaryClient(tx.config)
 	tx.EmployeeDocument = NewEmployeeDocumentClient(tx.config)
 	tx.EmployeeEducation = NewEmployeeEducationClient(tx.config)
+	tx.EmployeeExit = NewEmployeeExitClient(tx.config)
 	tx.EmployeeLoan = NewEmployeeLoanClient(tx.config)
 	tx.EmployeeMetric = NewEmployeeMetricClient(tx.config)
 	tx.EmployeeOnboarding = NewEmployeeOnboardingClient(tx.config)
@@ -424,11 +435,14 @@ func (tx *Tx) init() {
 	tx.EmploymentHistory = NewEmploymentHistoryClient(tx.config)
 	tx.ExchangeRate = NewExchangeRateClient(tx.config)
 	tx.ExchangeRateAPISettings = NewExchangeRateAPISettingsClient(tx.config)
+	tx.ExitClearance = NewExitClearanceClient(tx.config)
 	tx.ExpenseClaim = NewExpenseClaimClient(tx.config)
 	tx.GeneralHRSettings = NewGeneralHRSettingsClient(tx.config)
 	tx.Goal = NewGoalClient(tx.config)
 	tx.GoalProgress = NewGoalProgressClient(tx.config)
+	tx.Grievance = NewGrievanceClient(tx.config)
 	tx.HRDetails = NewHRDetailsClient(tx.config)
+	tx.HeadcountPosition = NewHeadcountPositionClient(tx.config)
 	tx.IdempotencyKey = NewIdempotencyKeyClient(tx.config)
 	tx.JobGroup = NewJobGroupClient(tx.config)
 	tx.JobPosting = NewJobPostingClient(tx.config)
@@ -476,6 +490,7 @@ func (tx *Tx) init() {
 	tx.ShiftRotation = NewShiftRotationClient(tx.config)
 	tx.StaffPurchaseDeduction = NewStaffPurchaseDeductionClient(tx.config)
 	tx.StaffShiftOverride = NewStaffShiftOverrideClient(tx.config)
+	tx.SuccessionPlan = NewSuccessionPlanClient(tx.config)
 	tx.Task = NewTaskClient(tx.config)
 	tx.TaskComment = NewTaskCommentClient(tx.config)
 	tx.TaskLog = NewTaskLogClient(tx.config)

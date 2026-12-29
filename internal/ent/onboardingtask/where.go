@@ -65,6 +65,11 @@ func OnboardingID(v uuid.UUID) predicate.OnboardingTask {
 	return predicate.OnboardingTask(sql.FieldEQ(FieldOnboardingID, v))
 }
 
+// Category applies equality check predicate on the "category" field. It's identical to CategoryEQ.
+func Category(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldEQ(FieldCategory, v))
+}
+
 // Title applies equality check predicate on the "title" field. It's identical to TitleEQ.
 func Title(v string) predicate.OnboardingTask {
 	return predicate.OnboardingTask(sql.FieldEQ(FieldTitle, v))
@@ -181,23 +186,68 @@ func OnboardingIDLTE(v uuid.UUID) predicate.OnboardingTask {
 }
 
 // CategoryEQ applies the EQ predicate on the "category" field.
-func CategoryEQ(v Category) predicate.OnboardingTask {
+func CategoryEQ(v string) predicate.OnboardingTask {
 	return predicate.OnboardingTask(sql.FieldEQ(FieldCategory, v))
 }
 
 // CategoryNEQ applies the NEQ predicate on the "category" field.
-func CategoryNEQ(v Category) predicate.OnboardingTask {
+func CategoryNEQ(v string) predicate.OnboardingTask {
 	return predicate.OnboardingTask(sql.FieldNEQ(FieldCategory, v))
 }
 
 // CategoryIn applies the In predicate on the "category" field.
-func CategoryIn(vs ...Category) predicate.OnboardingTask {
+func CategoryIn(vs ...string) predicate.OnboardingTask {
 	return predicate.OnboardingTask(sql.FieldIn(FieldCategory, vs...))
 }
 
 // CategoryNotIn applies the NotIn predicate on the "category" field.
-func CategoryNotIn(vs ...Category) predicate.OnboardingTask {
+func CategoryNotIn(vs ...string) predicate.OnboardingTask {
 	return predicate.OnboardingTask(sql.FieldNotIn(FieldCategory, vs...))
+}
+
+// CategoryGT applies the GT predicate on the "category" field.
+func CategoryGT(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldGT(FieldCategory, v))
+}
+
+// CategoryGTE applies the GTE predicate on the "category" field.
+func CategoryGTE(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldGTE(FieldCategory, v))
+}
+
+// CategoryLT applies the LT predicate on the "category" field.
+func CategoryLT(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldLT(FieldCategory, v))
+}
+
+// CategoryLTE applies the LTE predicate on the "category" field.
+func CategoryLTE(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldLTE(FieldCategory, v))
+}
+
+// CategoryContains applies the Contains predicate on the "category" field.
+func CategoryContains(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldContains(FieldCategory, v))
+}
+
+// CategoryHasPrefix applies the HasPrefix predicate on the "category" field.
+func CategoryHasPrefix(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldHasPrefix(FieldCategory, v))
+}
+
+// CategoryHasSuffix applies the HasSuffix predicate on the "category" field.
+func CategoryHasSuffix(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldHasSuffix(FieldCategory, v))
+}
+
+// CategoryEqualFold applies the EqualFold predicate on the "category" field.
+func CategoryEqualFold(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldEqualFold(FieldCategory, v))
+}
+
+// CategoryContainsFold applies the ContainsFold predicate on the "category" field.
+func CategoryContainsFold(v string) predicate.OnboardingTask {
+	return predicate.OnboardingTask(sql.FieldContainsFold(FieldCategory, v))
 }
 
 // TitleEQ applies the EQ predicate on the "title" field.

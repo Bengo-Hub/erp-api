@@ -17,6 +17,7 @@ import (
 // of a single lumped figure).
 type LabeledAmount struct {
 	ComponentID *uuid.UUID
+	Code        string // payslip line code; empty uses the section's own code
 	Label       string
 	Amount      decimal.Decimal // cash value
 	Taxable     decimal.Decimal // taxable/effective value (== Amount unless a fringe value applies)
@@ -35,6 +36,13 @@ type RecoveryAlloc struct {
 // EmployeeItemized is the labelled per-employee config the engine consumes as aggregates but
 // the payslip persists as individual lines.
 type EmployeeItemized struct {
+	// MonthlySalary is the full monthly salary, which hourly rates come from even when only part of
+	// the month is paid.
+	MonthlySalary decimal.Decimal
+	// BasicLabel names the basic pay line ("Basic Pay (12 of 31 days)" for part of a month).
+	BasicLabel string
+	// LastPayslip marks the payslip that carries a leaver's final pay: every balance is recovered.
+	LastPayslip    bool
 	Benefits       []LabeledAmount
 	Loans          []LabeledAmount
 	Advances       []LabeledAmount
@@ -65,6 +73,10 @@ type EmployeeItemized struct {
 	// (deduction_limits.go).
 	Deferred []DeferredLine
 }
+
+// LumpSumTaxCode is the payslip line of the PAYE on final pay that has a tax rule of its own. The
+// payslip's paye column holds it together with the month's PAYE; returns read it from the line.
+const LumpSumTaxCode = "paye_lump_sum"
 
 // payslip_line sections (mirror schema).
 const (
@@ -142,7 +154,11 @@ func composeLines(basic decimal.Decimal, res payrollengine.PayslipResult, items 
 
 	// Earnings: basic pay (cash) then each benefit/allowance.
 	if basic.IsPositive() {
-		add(secEarningCash, "basic", "Basic Pay", basic, basic, decimal.Zero, false, true, "", nil)
+		label := items.BasicLabel
+		if label == "" {
+			label = "Basic Pay"
+		}
+		add(secEarningCash, "basic", label, basic, basic, decimal.Zero, false, true, "", nil)
 	}
 	for _, b := range items.Benefits {
 		sec := secEarningCash
@@ -151,9 +167,14 @@ func composeLines(basic decimal.Decimal, res payrollengine.PayslipResult, items 
 		}
 		add(sec, "benefit", b.Label, b.Amount, b.Taxable, decimal.Zero, b.NonCash, true, "", b.ComponentID)
 	}
-	// Opt-in earnings assigned to the employee, under the component title the tenant sees.
+	// Opt-in earnings assigned to the employee, under the component title the tenant sees, and the
+	// final pay lines that are not taxed with the month's salary (they carry their own code).
 	for _, a := range items.Allowances {
-		add(secEarningCash, "earning", a.Label, a.Amount, a.Taxable, decimal.Zero, false, a.Taxable.IsPositive(), "", a.ComponentID)
+		code := a.Code
+		if code == "" {
+			code = "earning"
+		}
+		add(secEarningCash, code, a.Label, a.Amount, a.Taxable, decimal.Zero, false, a.Taxable.IsPositive(), "", a.ComponentID)
 	}
 	// Overtime, holiday work and piece pay are taxable cash earnings.
 	for _, e := range items.Earnings {
@@ -208,8 +229,11 @@ func composeLines(basic decimal.Decimal, res payrollengine.PayslipResult, items 
 	if res.InsuranceRelief.IsPositive() {
 		add(secRelief, "insurance_relief", "Insurance Relief", res.InsuranceRelief, decimal.Zero, decimal.Zero, false, false, "", nil)
 	}
-	if res.PAYE.IsPositive() {
-		add(secTax, "paye", "P.A.Y.E.", res.PAYE, res.TaxablePay, decimal.Zero, false, false, payrollengine.PhaseAfterTax, nil)
+	if paye := res.PAYE.Sub(res.LumpSumTax); paye.IsPositive() {
+		add(secTax, "paye", "P.A.Y.E.", paye, res.TaxablePay, decimal.Zero, false, false, payrollengine.PhaseAfterTax, nil)
+	}
+	if res.LumpSum.IsPositive() { // also when no tax is due: the PAYE return lists the lump sum
+		add(secTax, LumpSumTaxCode, "P.A.Y.E. on final pay", res.LumpSumTax, res.LumpSum, decimal.Zero, false, false, payrollengine.PhaseAfterTax, nil)
 	}
 
 	// After-PAYE recoverables (labelled).
@@ -225,9 +249,14 @@ func composeLines(basic decimal.Decimal, res payrollengine.PayslipResult, items 
 	for _, sp := range items.StaffPurchases {
 		add(secAfterPaye, "staff_purchase", sp.Label, sp.Amount, decimal.Zero, decimal.Zero, false, false, payrollengine.PhaseAfterPAYE, sp.ComponentID)
 	}
-	// Recoveries the deduction limits deferred: the balance keeps them for later months.
+	// Recoveries the deduction limits deferred: the balance keeps them for later months. A leaver
+	// has no later month, so the line says the money is still owed.
+	later := " (deferred to next month)"
+	if items.LastPayslip {
+		later = " (still owed)"
+	}
 	for _, d := range items.Deferred {
-		add(secShortfall, d.Code, d.Label+" (deferred to next month)", d.Amount, decimal.Zero, decimal.Zero, false, false, payrollengine.PhaseAfterPAYE, nil)
+		add(secShortfall, d.Code, d.Label+later, d.Amount, decimal.Zero, decimal.Zero, false, false, payrollengine.PhaseAfterPAYE, nil)
 	}
 	// Opt-in deductions assigned to the employee, at the amount the engine took (capped at the
 	// net pay left). They sit with the non-statutory deductions whatever their phase. What could
@@ -238,12 +267,16 @@ func composeLines(basic decimal.Decimal, res payrollengine.PayslipResult, items 
 		if code == "" {
 			code = "deduction"
 		}
-		cid := d.ComponentID
+		var cid *uuid.UUID
+		if d.ComponentID != uuid.Nil {
+			id := d.ComponentID
+			cid = &id
+		}
 		if taken.IsPositive() {
-			add(secAfterPaye, code, d.Label, taken, decimal.Zero, decimal.Zero, false, false, d.Phase, &cid)
+			add(secAfterPaye, code, d.Label, taken, decimal.Zero, decimal.Zero, false, false, d.Phase, cid)
 		}
 		if short := d.Amount.Sub(taken); short.IsPositive() {
-			add(secShortfall, code, d.Label+" (not deducted)", short, decimal.Zero, decimal.Zero, false, false, d.Phase, &cid)
+			add(secShortfall, code, d.Label+" (not deducted)", short, decimal.Zero, decimal.Zero, false, false, d.Phase, cid)
 		}
 	}
 

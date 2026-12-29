@@ -223,11 +223,15 @@ func (h *AttendanceHandler) UpsertSchedule(w http.ResponseWriter, r *http.Reques
 
 func (h *AttendanceHandler) ListRecords(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
+	if !ok {
+		return
+	}
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
+	if !ok {
 		return
 	}
 	f := attendance.RecordFilter{
-		EmployeeID: selfOrParamEmployeeID(r, scope),
+		EmployeeID: empID,
 		OutletID:   optionalUUIDParam(r, "outlet_id"),
 		Status:     r.URL.Query().Get("status"),
 	}
@@ -566,10 +570,13 @@ func (h *AttendanceHandler) DeleteRotation(w http.ResponseWriter, r *http.Reques
 
 func (h *AttendanceHandler) ListOffDays(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
+	if !ok {
+		return
+	}
 	rows, err := h.svc.ListOffDays(r.Context(), scope.TenantID, empID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list off-days")

@@ -123,7 +123,7 @@ func requireSharePermission(w http.ResponseWriter, scope RequestScope, g shareGu
 	case g == shareGuardEmployee && manage:
 		return requirePermission(w, scope, permEmployeeManage)
 	case g == shareGuardEmployee:
-		return requirePermission(w, scope, permEmployeeView)
+		return hasPermission(scope, permEmployeeManage) || requirePermission(w, scope, permEmployeePrivate)
 	case g == shareGuardBusiness && manage:
 		return requirePermission(w, scope, permBusinessManage)
 	case g == shareGuardBusiness:

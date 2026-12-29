@@ -22,8 +22,8 @@ type OnboardingTask struct {
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
 	// FK -> employee_onboardings.id
 	OnboardingID uuid.UUID `json:"onboarding_id,omitempty"`
-	// Category holds the value of the "category" field.
-	Category onboardingtask.Category `json:"category,omitempty"`
+	// Department responsible, as the company names it
+	Category string `json:"category,omitempty"`
 	// Title holds the value of the "title" field.
 	Title string `json:"title,omitempty"`
 	// Order holds the value of the "order" field.
@@ -95,7 +95,7 @@ func (_m *OnboardingTask) assignValues(columns []string, values []any) error {
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field category", values[i])
 			} else if value.Valid {
-				_m.Category = onboardingtask.Category(value.String)
+				_m.Category = value.String
 			}
 		case onboardingtask.FieldTitle:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -185,7 +185,7 @@ func (_m *OnboardingTask) String() string {
 	builder.WriteString(fmt.Sprintf("%v", _m.OnboardingID))
 	builder.WriteString(", ")
 	builder.WriteString("category=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Category))
+	builder.WriteString(_m.Category)
 	builder.WriteString(", ")
 	builder.WriteString("title=")
 	builder.WriteString(_m.Title)

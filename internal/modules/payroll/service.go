@@ -19,6 +19,8 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeprojectallocation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
+	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
@@ -61,6 +63,9 @@ type RunParams struct {
 	RecoverAdvances bool
 	CreatedBy       uuid.UUID
 	Persist         bool // true = generate (write payslips); false = preview only
+	// FinalPayDraft previews the last payslip of a leaver with a final pay HR has not confirmed.
+	// It is ignored when payslips are written.
+	FinalPayDraft *finalpay.Statement
 	// OnProgress, when set, is called with (0, total) before the first employee and after each
 	// one, so a background run can report progress.
 	OnProgress func(done, total int)
@@ -84,7 +89,7 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 		return nil, fmt.Errorf("payroll: config: %w", err)
 	}
 
-	emps, err := s.selectEmployees(ctx, p)
+	emps, jobs, err := s.selectEmployees(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +99,7 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("payroll: load inputs: %w", err)
 	}
+	pre.employment = jobs
 	// Which levies each earning counts for this month (no rules: the old single gross base).
 	if s.settings != nil {
 		if pre.levy, err = s.settings.LevyResolver(ctx, p.TenantID, p.Period); err != nil {
@@ -134,12 +140,15 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 		}
 		earnings.apply(emp.ID, &in, &items)
 		applyClaims(claims[emp.ID], cfg.PerDiemDailyExempt, &in, &items)
-		// Overtime, holiday work, piece pay and taxable claims are taxable cash earnings.
+		// Overtime, holiday work, piece pay, taxable claims and the final pay taxed with the month
+		// are taxable cash earnings.
 		for _, e := range items.Earnings {
 			countEarning(&in, pre.levy.Flags(e.Code, "taxable"), e.Amount, true, true)
 		}
 		in.PensionablePay = pensionableFor(p.Period, in.PensionablePay)
-		res, cerr := payrollengine.Compute(cfg, in)
+		empCfg := cfg
+		empCfg.RecoverAdvances = cfg.RecoverAdvances || items.LastPayslip
+		res, cerr := payrollengine.Compute(empCfg, in)
 		if cerr != nil {
 			return nil, fmt.Errorf("payroll: employee %s: %w", emp.ID, cerr)
 		}
@@ -183,6 +192,9 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 			if cerr := s.linkClaimsToPayslip(ctx, p.TenantID, id, p.Period, items.ClaimIDs); cerr != nil {
 				return nil, fmt.Errorf("payroll: expense claims %s: %w", emp.ID, cerr)
 			}
+			if xerr := s.markFinalPayPaid(ctx, jobs[emp.ID].final, id); xerr != nil {
+				return nil, fmt.Errorf("payroll: final pay %s: %w", emp.ID, xerr)
+			}
 		}
 		out = append(out, line)
 		if p.OnProgress != nil {
@@ -192,11 +204,21 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 	return out, nil
 }
 
-func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Employee, error) {
+// selectEmployees finds who is on the run and how much of the month each was employed: staff, and
+// people who left but worked in the month or have a confirmed final pay to be paid.
+func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Employee, map[uuid.UUID]employment, error) {
+	exits, err := s.loadExits(ctx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	onStaff := employee.Terminated(false)
+	if leavers := exits.onPayroll(p.Period); len(leavers) > 0 {
+		onStaff = employee.Or(onStaff, employee.IDIn(leavers...))
+	}
 	q := s.orm.Employee.Query().Where(
 		employee.TenantID(p.TenantID),
 		employee.Deleted(false),
-		employee.Terminated(false),
+		onStaff,
 	)
 	if p.OutletID != uuid.Nil {
 		q = q.Where(employee.OutletID(p.OutletID))
@@ -215,7 +237,7 @@ func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Empl
 		}
 		hrs, err := hq.All(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("payroll: filter dept/region: %w", err)
+			return nil, nil, fmt.Errorf("payroll: filter dept/region: %w", err)
 		}
 		ids := make([]uuid.UUID, len(hrs))
 		for i, h := range hrs {
@@ -232,7 +254,7 @@ func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Empl
 				employeeprojectallocation.IsActive(true),
 			).All(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("payroll: filter project: %w", err)
+			return nil, nil, fmt.Errorf("payroll: filter project: %w", err)
 		}
 		ids := make([]uuid.UUID, len(allocs))
 		for i, a := range allocs {
@@ -242,37 +264,44 @@ func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Empl
 	}
 	candidates, err := q.All(ctx)
 	if err != nil || len(candidates) == 0 {
-		return candidates, err
+		return candidates, nil, err
 	}
-	return s.gateByContractAndType(ctx, p, candidates)
+	return s.gateByContractAndType(ctx, p, candidates, exits)
 }
 
 // gateByContractAndType applies the standard payroll-eligibility rules (decision 2026-06-26):
 // permanent (or unspecified) employees are always on PAYE payroll; fixed-term "contract" employees
-// are included only when an ACTIVE contract covers the period; "casual" workers are excluded (paid
-// via the casual-labour module) and "consultant" engagements are excluded (paid via WHT/AP, not
-// PAYE). Employees skipped here are recorded in s.lastSkipped for the run summary.
-func (s *Service) gateByContractAndType(ctx context.Context, p RunParams, candidates []*ent.Employee) ([]*ent.Employee, error) {
+// are included only when an ACTIVE contract covers a part of the month; "casual" workers are
+// excluded (paid via the casual-labour module) and "consultant" engagements are excluded (paid via
+// WHT/AP, not PAYE). A person with an exit does not need the contract, which ends with the exit.
+// Nobody is paid for a month before they joined or after they left.
+func (s *Service) gateByContractAndType(ctx context.Context, p RunParams, candidates []*ent.Employee, exits runExits) ([]*ent.Employee, map[uuid.UUID]employment, error) {
 	ids := make([]uuid.UUID, len(candidates))
 	for i, e := range candidates {
 		ids[i] = e.ID
 	}
-	// Employment type per employee (from hr_details).
+	partMonth, err := s.partMonthRule(ctx, p.TenantID)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Employment type and joining date per employee (from hr_details).
 	etype := map[uuid.UUID]string{}
+	joined := map[uuid.UUID]*time.Time{}
 	hrs, err := s.orm.HRDetails.Query().
 		Where(hrdetails.TenantID(p.TenantID), hrdetails.EmployeeIDIn(ids...)).All(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, h := range hrs {
 		etype[h.EmployeeID] = strings.ToLower(strings.TrimSpace(h.EmploymentType))
+		joined[h.EmployeeID] = h.DateJoined
 	}
 	// Employees with an active contract covering the period.
 	activeContract := map[uuid.UUID]bool{}
 	cons, err := s.orm.Contract.Query().
 		Where(contract.TenantID(p.TenantID), contract.EmployeeIDIn(ids...), contract.Status("active")).All(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, c := range cons {
 		if contractCovers(c, p.Period) {
@@ -281,28 +310,34 @@ func (s *Service) gateByContractAndType(ctx context.Context, p RunParams, candid
 	}
 
 	out := make([]*ent.Employee, 0, len(candidates))
+	jobs := make(map[uuid.UUID]employment, len(candidates))
 	for _, e := range candidates {
+		job, employed := exits.employmentIn(e, joined[e.ID], p.Period, partMonth)
+		if !employed {
+			continue
+		}
 		switch etype[e.ID] {
 		case "casual", "consultant":
 			// casual -> casual-labour module; consultant -> WHT/AP, not PAYE payroll.
+			continue
 		case "contract":
-			if activeContract[e.ID] { // fixed-term needs an active contract covering the period
-				out = append(out, e)
+			if !activeContract[e.ID] && exits[e.ID] == nil {
+				continue
 			}
-		default: // permanent or unspecified -> always on payroll
-			out = append(out, e)
 		}
+		out = append(out, e) // permanent or unspecified: always on payroll
+		jobs[e.ID] = job
 	}
-	return out, nil
+	return out, jobs, nil
 }
 
-// contractCovers reports whether an active contract spans the payroll period (open-ended start/end
-// are treated as covering).
+// contractCovers reports whether an active contract covers any part of the payroll month (an open
+// start or end covers it). A person who starts in the middle of the month is on that month's run.
 func contractCovers(c *ent.Contract, period time.Time) bool {
-	if c.StartDate != nil && c.StartDate.After(period) {
+	if c.StartDate != nil && c.StartDate.After(employees.MonthEnd(period)) {
 		return false
 	}
-	if c.EndDate != nil && c.EndDate.Before(period) {
+	if c.EndDate != nil && c.EndDate.Before(firstOfMonth(period)) {
 		return false
 	}
 	return true

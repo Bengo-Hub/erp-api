@@ -513,6 +513,18 @@ func (f EmployeeEducationFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EmployeeEducationMutation", m)
 }
 
+// The EmployeeExitFunc type is an adapter to allow the use of ordinary
+// function as EmployeeExit mutator.
+type EmployeeExitFunc func(context.Context, *ent.EmployeeExitMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EmployeeExitFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EmployeeExitMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EmployeeExitMutation", m)
+}
+
 // The EmployeeLoanFunc type is an adapter to allow the use of ordinary
 // function as EmployeeLoan mutator.
 type EmployeeLoanFunc func(context.Context, *ent.EmployeeLoanMutation) (ent.Value, error)
@@ -597,6 +609,18 @@ func (f ExchangeRateAPISettingsFunc) Mutate(ctx context.Context, m ent.Mutation)
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExchangeRateAPISettingsMutation", m)
 }
 
+// The ExitClearanceFunc type is an adapter to allow the use of ordinary
+// function as ExitClearance mutator.
+type ExitClearanceFunc func(context.Context, *ent.ExitClearanceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ExitClearanceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ExitClearanceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExitClearanceMutation", m)
+}
+
 // The ExpenseClaimFunc type is an adapter to allow the use of ordinary
 // function as ExpenseClaim mutator.
 type ExpenseClaimFunc func(context.Context, *ent.ExpenseClaimMutation) (ent.Value, error)
@@ -645,6 +669,18 @@ func (f GoalProgressFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.GoalProgressMutation", m)
 }
 
+// The GrievanceFunc type is an adapter to allow the use of ordinary
+// function as Grievance mutator.
+type GrievanceFunc func(context.Context, *ent.GrievanceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f GrievanceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.GrievanceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.GrievanceMutation", m)
+}
+
 // The HRDetailsFunc type is an adapter to allow the use of ordinary
 // function as HRDetails mutator.
 type HRDetailsFunc func(context.Context, *ent.HRDetailsMutation) (ent.Value, error)
@@ -655,6 +691,18 @@ func (f HRDetailsFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, e
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HRDetailsMutation", m)
+}
+
+// The HeadcountPositionFunc type is an adapter to allow the use of ordinary
+// function as HeadcountPosition mutator.
+type HeadcountPositionFunc func(context.Context, *ent.HeadcountPositionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HeadcountPositionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HeadcountPositionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HeadcountPositionMutation", m)
 }
 
 // The IdempotencyKeyFunc type is an adapter to allow the use of ordinary
@@ -1219,6 +1267,18 @@ func (f StaffShiftOverrideFunc) Mutate(ctx context.Context, m ent.Mutation) (ent
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.StaffShiftOverrideMutation", m)
+}
+
+// The SuccessionPlanFunc type is an adapter to allow the use of ordinary
+// function as SuccessionPlan mutator.
+type SuccessionPlanFunc func(context.Context, *ent.SuccessionPlanMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SuccessionPlanFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SuccessionPlanMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SuccessionPlanMutation", m)
 }
 
 // The TaskFunc type is an adapter to allow the use of ordinary

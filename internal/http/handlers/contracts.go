@@ -192,12 +192,12 @@ var (
 
 func (h *ContractsHandler) List(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
-	if empID == nil {
-		empID = optionalUUIDParam(r, "employee")
+	empID, ok := recordsOf(w, r, scope, seesPrivateRecords(scope))
+	if !ok {
+		return
 	}
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.List(r.Context(), scope.TenantID, empID, p.Limit, p.Offset)
@@ -215,7 +215,7 @@ func (h *ContractsHandler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *ContractsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -230,6 +230,9 @@ func (h *ContractsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch contract")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, seesPrivateRecords(scope), c.EmployeeID) {
 		return
 	}
 	writeJSON(w, http.StatusOK, h.fullView(r.Context(), scope.TenantID, c))

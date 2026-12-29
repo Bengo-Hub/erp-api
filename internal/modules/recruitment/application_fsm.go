@@ -105,6 +105,10 @@ func (s *Service) Transition(ctx context.Context, tenantID, id uuid.UUID, to str
 	}
 
 	// Hired + create employee: do it atomically (employee + onboarding + checklist + app).
+	items, err := s.onboardingItems(ctx, tenantID)
+	if err != nil {
+		return res, err
+	}
 	tx, err := s.orm.Tx(ctx)
 	if err != nil {
 		return res, fmt.Errorf("recruitment: begin tx: %w", err)
@@ -120,7 +124,7 @@ func (s *Service) Transition(ctx context.Context, tenantID, id uuid.UUID, to str
 	if err != nil {
 		return res, err
 	}
-	onb, err := seedOnboardingTx(ctx, tx, tenantID, emp.ID)
+	onb, err := seedOnboardingTx(ctx, tx, tenantID, emp.ID, items)
 	if err != nil {
 		return res, err
 	}

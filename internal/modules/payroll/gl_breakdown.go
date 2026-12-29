@@ -15,6 +15,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipline"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 )
 
 // The GL breakdown tells treasury what the run's withheld amount (gross + reimbursements - net)
@@ -23,8 +24,10 @@ import (
 // single statutory leg whatever the breakdown does not place, and refuses a breakdown placing more
 // than was withheld, so the entry always balances.
 
-// recoveryCodes are the payslip line codes of module-driven recoveries.
-var recoveryCodes = map[string]bool{"loan": true, "advance": true, "loss_damage": true, "staff_purchase": true}
+// recoveryCodes are the payslip line codes of module-driven recoveries, and of what a leaver owes
+// the company: money that stays with the employer and is not passed on to anybody.
+var recoveryCodes = map[string]bool{"loan": true, "advance": true, "loss_damage": true, "staff_purchase": true,
+	finalpay.CodeNoticeOwed: true, finalpay.CodeOtherOwed: true}
 
 // employerCodes maps employer payslip line codes to breakdown keys.
 var employerCodes = map[string]string{"nssf_employer": "nssf", "housing_levy_employer": "housing_levy", "nita": "nita", "fbt": "fbt"}

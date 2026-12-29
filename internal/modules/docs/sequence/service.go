@@ -21,6 +21,7 @@ const (
 	DocTypePayrollReport  = "payroll_report"
 	DocTypePaymentVoucher = "payment_voucher"
 	DocTypeEmployeeNumber = "employee_number"
+	DocTypeGrievance      = "grievance"
 )
 
 // Default sequence configs seeded per tenant on first use.
@@ -30,6 +31,7 @@ var defaults = map[string]Config{
 	DocTypePaymentVoucher: {Prefix: "VOC", Separator: "-", DateFormat: "YYMMDD", Padding: 6, ResetFreq: "never"},
 	// Staff number — prefix defaults to the tenant slug (set on first use), e.g. MSS/2026/001.
 	DocTypeEmployeeNumber: {Prefix: "EMP", Separator: "/", DateFormat: "YYYY", Padding: 3, ResetFreq: "yearly"},
+	DocTypeGrievance:      {Prefix: "GRV", Separator: "/", DateFormat: "YYYY", Padding: 3, ResetFreq: "yearly"},
 }
 
 // Config holds the formatting settings for a document sequence.

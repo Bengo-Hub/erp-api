@@ -8,6 +8,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipline"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 )
 
 // The payroll run stores, on each statutory line, the base that levy was charged on (the line's
@@ -20,6 +21,7 @@ import (
 type slipLevies struct {
 	nssfBase, shifBase, ahlBase *decimal.Decimal
 	ahlEmployer                 *decimal.Decimal
+	finalPay                    bool // carries a leaver's final pay, which the levies leave out
 }
 
 // base returns a stored base, else gross pay.
@@ -48,7 +50,8 @@ func (s *Service) levyLines(ctx context.Context, tenantID uuid.UUID, slips []*en
 	}
 	for _, chunk := range idChunks(ids) {
 		lines, err := s.orm.PayslipLine.Query().Where(payslipline.TenantID(tenantID), payslipline.PayslipIDIn(chunk...),
-			payslipline.CodeIn("nssf_t1", "shif", "housing_levy", "housing_levy_employer")).All(ctx)
+			payslipline.CodeIn("nssf_t1", "shif", "housing_levy", "housing_levy_employer", finalpay.CodeLeave,
+				finalpay.CodeNotice, finalpay.CodeSeverance, finalpay.CodeService, finalpay.CodeOther)).All(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -70,9 +73,25 @@ func (s *Service) levyLines(ctx context.Context, tenantID uuid.UUID, slips []*en
 				}
 			case "housing_levy_employer":
 				v.ahlEmployer = &employer
+			default:
+				v.finalPay = true
 			}
 			out[l.PayslipID] = v
 		}
+	}
+	// A payslip with final pay and no levy line was not charged that levy, so its base is zero and
+	// not the gross pay.
+	zero := decimal.Zero
+	for id, v := range out {
+		if !v.finalPay {
+			continue
+		}
+		for _, b := range []**decimal.Decimal{&v.nssfBase, &v.shifBase, &v.ahlBase} {
+			if *b == nil {
+				*b = &zero
+			}
+		}
+		out[id] = v
 	}
 	return out, nil
 }

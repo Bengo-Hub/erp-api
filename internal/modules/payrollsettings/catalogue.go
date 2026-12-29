@@ -8,6 +8,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 )
 
@@ -31,6 +32,7 @@ const (
 	ManagedLossDamages   = "loss_damages"
 	ManagedStaffPurchase = "staff_purchases"
 	ManagedFormula       = "statutory_formula"
+	ManagedExits         = "exits"
 )
 
 // CatalogueItem is one platform payroll component. Code is stored in PayrollComponent.wb_code
@@ -96,6 +98,12 @@ func PlatformCatalogue() []CatalogueItem {
 		e("per_diem", "Per Diem", "", "nontaxable", "perday", "Daily subsistence while travelling on duty; the excess over the KRA limit is taxable."),
 		e("expense_claim", "Expense Reimbursement", ManagedExpenseClaims, "nontaxable", "monthly", "Approved expense claims repaid with net pay."),
 		e("gratuity", "Gratuity", "", "gratuity", "monthly", "Gratuity on contract end."),
+		// Final pay of a person who leaves, from the statement confirmed on the exit.
+		e(finalpay.CodeLeave, "Unused Leave Pay", ManagedExits, "taxable", "monthly", "Leave earned and not taken, paid when a person leaves."),
+		e(finalpay.CodeNotice, "Pay Instead of Notice", ManagedExits, "taxable", "monthly", "Pay for notice the company did not give."),
+		e(finalpay.CodeSeverance, "Severance Pay", ManagedExits, "taxable", "monthly", "Paid on redundancy for each completed year of service."),
+		e(finalpay.CodeService, "Service Pay", ManagedExits, "taxable", "monthly", "Paid for each completed year to staff outside NSSF and any pension scheme."),
+		e(finalpay.CodeOther, "Other Final Pay", ManagedExits, "taxable", "monthly", "Any other amount agreed when a person leaves."),
 		// Statutory deductions (rates come from the statutory formulas).
 		d("paye", "P.A.Y.E.", ManagedFormula, payrollengine.PhaseAfterTax, 1, true, "Income tax from the PAYE formula."),
 		d("nssf", "N.S.S.F.", ManagedFormula, payrollengine.PhaseBeforeTax, 1, true, "NSSF Tier I and II from the NSSF formula, matched by the employer."),
@@ -118,6 +126,8 @@ func PlatformCatalogue() []CatalogueItem {
 		d("welfare", "Staff Welfare", "", payrollengine.PhaseAfterPAYE, 9, false, "Staff welfare contribution."),
 		d("court_order", "Court Order or Garnishee", "", payrollengine.PhaseFinal, 1, false, "Deduction ordered by a court."),
 		d("salary_overpayment", "Salary Overpayment Recovery", "", payrollengine.PhaseAfterPAYE, 10, false, "Recovery of pay made in error."),
+		d(finalpay.CodeNoticeOwed, "Notice Not Served", ManagedExits, payrollengine.PhaseAfterPAYE, 12, false, "Pay a person owes for notice they did not give, taken from the final pay."),
+		d(finalpay.CodeOtherOwed, "Other Final Deduction", ManagedExits, payrollengine.PhaseAfterPAYE, 13, false, "Any other amount taken from the final pay."),
 		// Benefits in kind.
 		b("car_benefit", "Company Car", "Private use of an employer-provided car."),
 		b("housing_benefit", "Employer Housing", "Housing provided by the employer."),

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
 
 func ownerRouter(tenant uuid.UUID, register func(chi.Router)) *httptest.Server {
@@ -53,7 +54,7 @@ func TestEmployeeLoanIssueAndRecoveries(t *testing.T) {
 	ctx := context.Background()
 	tenant := uuid.New()
 	emp := client.Employee.Create().SetTenantID(tenant).SetFirstName("L").SaveX(ctx)
-	srv := ownerRouter(tenant, NewPayrollSettingsHandler(zap.NewNop(), nil, client).RegisterRoutes)
+	srv := ownerRouter(tenant, NewPayrollSettingsHandler(zap.NewNop(), payrollsettings.NewService(client, uuid.Nil), client).RegisterRoutes)
 	defer srv.Close()
 	base := srv.URL + "/hrm/payroll-settings"
 

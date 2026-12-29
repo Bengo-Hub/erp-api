@@ -132,6 +132,9 @@ type EmployeeDocument func(*sql.Selector)
 // EmployeeEducation is the predicate function for employeeeducation builders.
 type EmployeeEducation func(*sql.Selector)
 
+// EmployeeExit is the predicate function for employeeexit builders.
+type EmployeeExit func(*sql.Selector)
+
 // EmployeeLoan is the predicate function for employeeloan builders.
 type EmployeeLoan func(*sql.Selector)
 
@@ -153,6 +156,9 @@ type ExchangeRate func(*sql.Selector)
 // ExchangeRateAPISettings is the predicate function for exchangerateapisettings builders.
 type ExchangeRateAPISettings func(*sql.Selector)
 
+// ExitClearance is the predicate function for exitclearance builders.
+type ExitClearance func(*sql.Selector)
+
 // ExpenseClaim is the predicate function for expenseclaim builders.
 type ExpenseClaim func(*sql.Selector)
 
@@ -165,8 +171,14 @@ type Goal func(*sql.Selector)
 // GoalProgress is the predicate function for goalprogress builders.
 type GoalProgress func(*sql.Selector)
 
+// Grievance is the predicate function for grievance builders.
+type Grievance func(*sql.Selector)
+
 // HRDetails is the predicate function for hrdetails builders.
 type HRDetails func(*sql.Selector)
+
+// HeadcountPosition is the predicate function for headcountposition builders.
+type HeadcountPosition func(*sql.Selector)
 
 // IdempotencyKey is the predicate function for idempotencykey builders.
 type IdempotencyKey func(*sql.Selector)
@@ -308,6 +320,9 @@ type StaffPurchaseDeduction func(*sql.Selector)
 
 // StaffShiftOverride is the predicate function for staffshiftoverride builders.
 type StaffShiftOverride func(*sql.Selector)
+
+// SuccessionPlan is the predicate function for successionplan builders.
+type SuccessionPlan func(*sql.Selector)
 
 // Task is the predicate function for task builders.
 type Task func(*sql.Selector)

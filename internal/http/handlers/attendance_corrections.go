@@ -45,18 +45,14 @@ func filerEmployee(w http.ResponseWriter, r *http.Request, bodyEmployee string) 
 	return scope, empID, true, ok
 }
 
-// listScope returns the employee filter for a list: the caller for ?mine=true (any staff),
-// else the employee_id param for holders of the view permission.
+// listScope returns the employee filter for a list of requests (see recordsOf).
 func listScope(w http.ResponseWriter, r *http.Request) (RequestScope, *uuid.UUID, bool) {
-	if r.URL.Query().Get("mine") == "true" {
-		scope, id, ok := selfEmployee(w, r)
-		return scope, &id, ok
-	}
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
+	if !ok {
 		return scope, nil, false
 	}
-	return scope, optionalUUIDParam(r, "employee_id"), true
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
+	return scope, empID, ok
 }
 
 func (h *AttendanceHandler) correctionError(w http.ResponseWriter, err error) {

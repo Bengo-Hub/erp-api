@@ -26,10 +26,13 @@ func (h *AttendanceHandler) registerTimesheetRoutes(ar chi.Router) {
 
 func (h *AttendanceHandler) ListTimesheets(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
+	if !ok {
+		return
+	}
 	rows, err := h.svc.ListTimesheets(r.Context(), scope.TenantID, empID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list timesheets")

@@ -93,10 +93,14 @@ func (b educationBody) empID() string {
 
 func (h *EmployeesHandler) ListEducation(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
-	rows, err := h.svc.ListEducation(r.Context(), scope.TenantID, empIDParam(r))
+	empID, ok := recordsOf(w, r, scope, seesPrivateRecords(scope))
+	if !ok {
+		return
+	}
+	rows, err := h.svc.ListEducation(r.Context(), scope.TenantID, empID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list education")
 		return
@@ -197,10 +201,14 @@ func (b employmentBody) empID() string {
 
 func (h *EmployeesHandler) ListEmploymentHistory(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
-	rows, err := h.svc.ListEmploymentHistory(r.Context(), scope.TenantID, empIDParam(r))
+	empID, ok := recordsOf(w, r, scope, seesPrivateRecords(scope))
+	if !ok {
+		return
+	}
+	rows, err := h.svc.ListEmploymentHistory(r.Context(), scope.TenantID, empID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list employment history")
 		return
@@ -299,9 +307,10 @@ func (b disciplinaryBody) empID() string {
 	return b.Employee
 }
 
+// ListDisciplinary is for HR only, not even for the person concerned: a case can name witnesses.
 func (h *EmployeesHandler) ListDisciplinary(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok || (!hasPermission(scope, permEmployeeManage) && !requirePermission(w, scope, permEmployeePrivate)) {
 		return
 	}
 	rows, err := h.svc.ListDisciplinary(r.Context(), scope.TenantID, empIDParam(r))

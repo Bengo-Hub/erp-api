@@ -10,25 +10,17 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeonboarding"
 	"github.com/Bengo-Hub/erp-api/internal/ent/onboardingtask"
+	"github.com/Bengo-Hub/erp-api/internal/modules/checklists"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
-// defaultOnboardingTasks is the checklist seeded when onboarding starts (port of
-// recruitment.onboarding_models.DEFAULT_ONBOARDING_TASKS).
-var defaultOnboardingTasks = []struct {
-	Category string
-	Title    string
-}{
-	{"IT", "Provision laptop / equipment"},
-	{"IT", "Create email & system accounts"},
-	{"IT", "Grant building / door access"},
-	{"HR", "Collect signed contract"},
-	{"HR", "Collect statutory details (KRA PIN, NSSF, SHIF)"},
-	{"HR", "Collect bank / payment details"},
-	{"HR", "Add employee to payroll"},
-	{"Training", "Company orientation"},
-	{"Training", "Role-specific training"},
-	{"Training", "Safety & compliance induction"},
+// onboardingItems is the company's checklist for a new member of staff.
+func (s *Service) onboardingItems(ctx context.Context, tenantID uuid.UUID) ([]checklists.Item, error) {
+	list, err := checklists.NewService(s.orm, s.systemTenant).Onboarding(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("recruitment: onboarding checklist: %w", err)
+	}
+	return list.Value.Items, nil
 }
 
 // ListOnboardings returns tenant-scoped onboardings (optionally for one employee).
@@ -40,9 +32,13 @@ func (s *Service) ListOnboardings(ctx context.Context, tenantID uuid.UUID, emplo
 	return q.Order(ent.Desc(employeeonboarding.FieldCreatedAt)).All(ctx)
 }
 
-// StartOnboarding creates an onboarding for an employee and seeds the default checklist.
+// StartOnboarding creates an onboarding for an employee with the company's checklist.
 func (s *Service) StartOnboarding(ctx context.Context, tenantID, employeeID uuid.UUID) (*ent.EmployeeOnboarding, error) {
 	if err := tenantref.Employee(ctx, s.orm, tenantID, "employee", &employeeID); err != nil {
+		return nil, err
+	}
+	items, err := s.onboardingItems(ctx, tenantID)
+	if err != nil {
 		return nil, err
 	}
 	tx, err := s.orm.Tx(ctx)
@@ -50,7 +46,7 @@ func (s *Service) StartOnboarding(ctx context.Context, tenantID, employeeID uuid
 		return nil, fmt.Errorf("recruitment: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	onb, err := seedOnboardingTx(ctx, tx, tenantID, employeeID)
+	onb, err := seedOnboardingTx(ctx, tx, tenantID, employeeID, items)
 	if err != nil {
 		return nil, err
 	}
@@ -60,19 +56,22 @@ func (s *Service) StartOnboarding(ctx context.Context, tenantID, employeeID uuid
 	return onb, nil
 }
 
-// seedOnboardingTx creates an in_progress onboarding + the default task checklist (tx-scoped).
-func seedOnboardingTx(ctx context.Context, tx *ent.Tx, tenantID, employeeID uuid.UUID) (*ent.EmployeeOnboarding, error) {
+// seedOnboardingTx creates an in_progress onboarding with its task checklist (tx-scoped).
+func seedOnboardingTx(ctx context.Context, tx *ent.Tx, tenantID, employeeID uuid.UUID, items []checklists.Item) (*ent.EmployeeOnboarding, error) {
 	onb, err := tx.EmployeeOnboarding.Create().
 		SetTenantID(tenantID).SetEmployeeID(employeeID).
 		SetStatus(employeeonboarding.StatusInProgress).SetStartedAt(time.Now().UTC()).Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("recruitment: create onboarding: %w", err)
 	}
-	builders := make([]*ent.OnboardingTaskCreate, 0, len(defaultOnboardingTasks))
-	for i, t := range defaultOnboardingTasks {
+	if len(items) == 0 {
+		return onb, nil
+	}
+	builders := make([]*ent.OnboardingTaskCreate, 0, len(items))
+	for i, t := range items {
 		builders = append(builders, tx.OnboardingTask.Create().
 			SetTenantID(tenantID).SetOnboardingID(onb.ID).
-			SetCategory(onboardingtask.Category(t.Category)).SetTitle(t.Title).SetOrder(i))
+			SetCategory(t.Area).SetTitle(t.Title).SetOrder(i))
 	}
 	if _, err := tx.OnboardingTask.CreateBulk(builders...).Save(ctx); err != nil {
 		return nil, fmt.Errorf("recruitment: seed onboarding tasks: %w", err)
@@ -156,7 +155,7 @@ func (s *Service) AddTask(ctx context.Context, tenantID, onboardingID uuid.UUID,
 		Where(onboardingtask.TenantID(tenantID), onboardingtask.OnboardingID(onboardingID)).Count(ctx)
 	return s.orm.OnboardingTask.Create().
 		SetTenantID(tenantID).SetOnboardingID(onboardingID).
-		SetCategory(onboardingtask.Category(category)).SetTitle(title).SetOrder(n).Save(ctx)
+		SetCategory(category).SetTitle(title).SetOrder(n).Save(ctx)
 }
 
 // refreshOnboardingStatus marks an onboarding completed when all its tasks are done.

@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 )
 
 // Service aggregates HRM/payroll data into reports. Tenant-scoped; never crosses services.
@@ -47,6 +48,9 @@ type Filter struct {
 	// Deduction names the deduction of a remittance schedule: its payslip line code (sacco, helb)
 	// or its component id. Other reports ignore it.
 	Deduction string
+	// EmployeeID is set when an employee opens their own card: their payslips only, and only those
+	// already approved or paid.
+	EmployeeID *uuid.UUID
 }
 
 // ResolvePeriod builds a Filter from year + optional month (1-12). month=0 => full year.
@@ -79,6 +83,9 @@ func (s *Service) fetchPayslips(ctx context.Context, tenantID uuid.UUID, f Filte
 		)
 	if f.OutletID != nil {
 		q = q.Where(payslip.OutletID(*f.OutletID))
+	}
+	if f.EmployeeID != nil {
+		q = q.Where(payslip.EmployeeID(*f.EmployeeID), payroll.Released())
 	}
 	// Department and region live on hr_details: one subquery, so a large payroll is still a
 	// single indexed query rather than an id list built in Go.

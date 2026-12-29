@@ -91,6 +91,10 @@ func (s *Service) P9(ctx context.Context, tenantID uuid.UUID, f Filter) (*Report
 	if err != nil {
 		return nil, err
 	}
+	lumps, err := s.lumpSums(ctx, tenantID, slips)
+	if err != nil {
+		return nil, err
+	}
 	byEmp := map[uuid.UUID]*p9Acc{}
 	order := []uuid.UUID{}
 	for _, p := range slips {
@@ -104,7 +108,7 @@ func (s *Service) P9(ctx context.Context, tenantID uuid.UUID, f Filter) (*Report
 		a.deductions = a.deductions.Add(p.GrossPay.Sub(p.NetPay))
 		a.taxable = a.taxable.Add(p.TaxablePay)
 		a.relief = a.relief.Add(p.TaxRelief)
-		a.paye = a.paye.Add(p.Paye)
+		a.paye = a.paye.Add(p.Paye.Sub(lumps[p.ID].tax))
 		a.nssf = a.nssf.Add(p.NssfEmployeeTier1).Add(p.NssfEmployeeTier2)
 		a.shif = a.shif.Add(p.ShifOrNhifContribution)
 		a.ahl = a.ahl.Add(p.HousingLevy)
@@ -197,6 +201,10 @@ func (s *Service) P9A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 	if err != nil {
 		return nil, err
 	}
+	lumps, err := s.lumpSums(ctx, tenantID, slips)
+	if err != nil {
+		return nil, err
+	}
 	byEmp := map[uuid.UUID][]*ent.Payslip{}
 	order := []uuid.UUID{}
 	for _, p := range slips {
@@ -220,6 +228,7 @@ func (s *Service) P9A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 		tg, tc, tp, tn := d(), d(), d(), d()
 		for _, p := range list {
 			personal := p.TaxRelief.Sub(p.InsuranceRelief) // tax_relief = personal + insurance
+			paye := p.Paye.Sub(lumps[p.ID].tax)            // the card shows the month's pay and its tax
 			sheet.Rows = append(sheet.Rows, map[string]any{
 				"month":                monthLabel(p),
 				"gross_pay":            money(taxGross[p.ID]),
@@ -232,14 +241,14 @@ func (s *Service) P9A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 				"housing_levy":         money(p.HousingLevy),
 				"mortgage_relief":      money(p.MortgageDeduction),
 				"chargeable_pay":       money(p.TaxablePay),
-				"tax_charged":          money(p.Paye.Add(p.TaxRelief)),
+				"tax_charged":          money(paye.Add(p.TaxRelief)),
 				"personal_relief":      money(personal),
 				"insurance_relief":     money(p.InsuranceRelief),
 				"disability_exemption": money(p.DisabilityExemption),
-				"paye":                 money(p.Paye),
+				"paye":                 money(paye),
 				"net_pay":              money(p.NetPay),
 			})
-			tg, tc, tp, tn = tg.Add(taxGross[p.ID]), tc.Add(p.TaxablePay), tp.Add(p.Paye), tn.Add(p.NetPay)
+			tg, tc, tp, tn = tg.Add(taxGross[p.ID]), tc.Add(p.TaxablePay), tp.Add(paye), tn.Add(p.NetPay)
 		}
 		sheet.Totals = map[string]any{"month": "TOTAL", "gross_pay": money(tg), "chargeable_pay": money(tc), "paye": money(tp), "net_pay": money(tn)}
 		rep.Sheets = append(rep.Sheets, sheet)
@@ -300,6 +309,10 @@ func (s *Service) P10A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repo
 	if err != nil {
 		return nil, err
 	}
+	lumps, err := s.lumpSums(ctx, tenantID, slips)
+	if err != nil {
+		return nil, err
+	}
 	byEmp := map[uuid.UUID]*p10aAcc{}
 	order := []uuid.UUID{}
 	for _, p := range slips {
@@ -309,7 +322,8 @@ func (s *Service) P10A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repo
 			byEmp[p.EmployeeID] = a
 			order = append(order, p.EmployeeID)
 		}
-		a.gross = a.gross.Add(taxGross[p.ID])
+		// The year's total pay and tax, lump sums of final pay included.
+		a.gross = a.gross.Add(taxGross[p.ID]).Add(lumps[p.ID].amount)
 		a.paye = a.paye.Add(p.Paye)
 		a.nssf = a.nssf.Add(p.NssfEmployeeTier1).Add(p.NssfEmployeeTier2)
 		a.shif = a.shif.Add(p.ShifOrNhifContribution)
@@ -343,6 +357,7 @@ func (s *Service) P10A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repo
 // P10 is the employer annual PAYE return as the MULTI-SHEET iTax workbook:
 //   - Sheet B1: employees liable to PAYE (paye > 0)
 //   - Sheet B2: employees not liable (below the threshold)
+//   - Sheet D:  lump sums of final pay and the PAYE on them (only when there are any)
 //   - Sheet M:  Affordable Housing Levy per employee (employee 1.5% + employer 1.5%)
 // The flat Columns/Rows carry a per-employee summary for CSV/JSON.
 func (s *Service) P10(ctx context.Context, tenantID uuid.UUID, f Filter) (*Report, error) {
@@ -358,6 +373,11 @@ func (s *Service) P10(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 		e                                           *ent.Employee
 		gross, full, taxable, nssf, shif, ahl, paye decimal.Decimal // gross is the taxable gross
 		ahlBase, ahlEmployer                        decimal.Decimal
+		lump                                        lumpSum // not in gross, taxable and paye
+	}
+	lumps, err := s.lumpSums(ctx, tenantID, slips)
+	if err != nil {
+		return nil, err
 	}
 	taxGross, err := s.taxableGross(ctx, tenantID, slips)
 	if err != nil {
@@ -384,7 +404,9 @@ func (s *Service) P10(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 		a.ahl = a.ahl.Add(p.HousingLevy)
 		a.ahlBase = a.ahlBase.Add(base(levies[p.ID].ahlBase, p.GrossPay))
 		a.ahlEmployer = a.ahlEmployer.Add(levies[p.ID].ahlEmployerOf(p))
-		a.paye = a.paye.Add(p.Paye)
+		l := lumps[p.ID]
+		a.paye = a.paye.Add(p.Paye.Sub(l.tax))
+		a.lump.amount, a.lump.tax = a.lump.amount.Add(l.amount), a.lump.tax.Add(l.tax)
 	}
 	b1 := ReportSheet{Name: "B1 - PAYE", Columns: []string{"employee_name", "employee_pin", "gross_pay", "nssf", "shif", "chargeable_pay", "paye"}, Rows: []map[string]any{}}
 	b2 := ReportSheet{Name: "B2 - Below Threshold", Columns: []string{"employee_name", "employee_pin", "gross_pay", "reason"}, Rows: []map[string]any{}}
@@ -395,9 +417,16 @@ func (s *Service) P10(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 		Columns: []string{"employee_name", "employee_pin", "gross_pay", "chargeable_pay", "paye", "paye_liable"},
 		Rows:    []map[string]any{},
 	}
-	totGross, totPaye, totAHL, totAHLR := d(), d(), d(), d()
+	lumpSheet := ReportSheet{Name: "D - Lump Sums", Columns: []string{"employee_name", "employee_pin", "lump_sum", "paye"}, Rows: []map[string]any{}}
+	totGross, totPaye, totAHL, totAHLR, totLump, totLumpTax := d(), d(), d(), d(), d(), d()
 	for _, id := range order {
 		a := byEmp[id]
+		if a.lump.amount.IsPositive() {
+			lumpSheet.Rows = append(lumpSheet.Rows, map[string]any{
+				"employee_name": empName(a.e), "employee_pin": pin(a.e), "lump_sum": money(a.lump.amount), "paye": money(a.lump.tax),
+			})
+			totLump, totLumpTax = totLump.Add(a.lump.amount), totLumpTax.Add(a.lump.tax)
+		}
 		if a.paye.IsPositive() {
 			b1.Rows = append(b1.Rows, map[string]any{
 				"employee_name": empName(a.e), "employee_pin": pin(a.e), "gross_pay": money(a.gross),
@@ -423,6 +452,11 @@ func (s *Service) P10(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repor
 	m.Totals = map[string]any{"employee_name": "TOTAL", "employee_ahl": money(totAHL), "employer_ahl": money(totAHLR), "total_ahl": money(totAHL.Add(totAHLR))}
 	rep.Sheets = []ReportSheet{b1, b2, m}
 	rep.Totals = map[string]any{"count": len(order), "gross_pay": money(totGross), "paye": money(totPaye)}
+	if len(lumpSheet.Rows) > 0 {
+		lumpSheet.Totals = map[string]any{"employee_name": "TOTAL", "lump_sum": money(totLump), "paye": money(totLumpTax)}
+		rep.Sheets = []ReportSheet{b1, b2, lumpSheet, m}
+		rep.Totals["lump_sum"], rep.Totals["lump_sum_paye"] = money(totLump), money(totLumpTax)
+	}
 	return rep, nil
 }
 

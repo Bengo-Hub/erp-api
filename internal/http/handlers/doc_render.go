@@ -15,6 +15,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/exits"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
 )
 
@@ -95,6 +96,19 @@ func (d docRenderer) template(ctx context.Context, tenantID uuid.UUID, key strin
 		in.JobTitle = jobTitle
 	}
 	in.Title = v.Title
+	in.CompanySignsOnly = key == doctemplates.KeyCertificateOfService
+	return employees.RenderTemplate(v.BodyHTML, in), in, nil
+}
+
+// certificate renders a leaver's certificate of service from the company's template.
+func (d docRenderer) certificate(ctx context.Context, tenantID uuid.UUID, c *exits.Certificate) (string, employees.ContractTermsInput, error) {
+	v, err := d.tpl.EffectiveTemplate(ctx, tenantID, doctemplates.KeyCertificateOfService)
+	if err != nil {
+		return "", employees.ContractTermsInput{}, err
+	}
+	in := d.employeeInput(ctx, tenantID, c.Employee, employees.EmploymentPermanent, c.JobTitle)
+	in.Title, in.CompanySignsOnly = v.Title, true
+	in.StartDate, in.LastDay, in.PlaceOfWork = c.StartDate, &c.LastDay, c.PlaceOfWork
 	return employees.RenderTemplate(v.BodyHTML, in), in, nil
 }
 

@@ -84,7 +84,9 @@ scripts/entrypoint.sh       container start: migrate, seed, then serve
 | `tasks` | internal task tracker with comments and logs |
 | `rbac` | service roles and permissions, `GET /auth/me` |
 | `backup`, `consumers`, `contracts`, `staffpurchase`, `docs` | backups, NATS consumers, contract lifecycle, staff purchase, document helpers (PDF, XLSX, CSV and the HTML to Word writer) |
-| `doctemplates`, `inherited` | the inherited officer pay policy, contract and legal templates, share-link defaults and document share links; the shared inherit and customise helpers |
+| `doctemplates`, `inherited` | the inherited officer pay policy, contract and legal templates, share-link defaults and document share links; the shared inherit and customise helpers (`inherited.Spec` for a typed setting) |
+| `exits`, `finalpay`, `checklists` | people who leave: resignation, clearance list, final pay, certificate of service; the onboarding and exit checklists. See [people-lifecycle.md](people-lifecycle.md) |
+| `grievances`, `workforce` | grievances with their privacy rules; the staffing plan of a year and successors of key jobs. Same doc |
 
 ---
 
@@ -96,7 +98,8 @@ scripts/entrypoint.sh       container start: migrate, seed, then serve
    `?tenantId=`; the outlet comes from `X-Outlet-ID`. Tenant and outlet shadows are synced from
    auth-api on demand (`services/usersync`).
 4. RBAC: handlers check fine-grained permission codes. `GET /api/v1/auth/me` returns the service
-   roles and permissions for the UI to gate on.
+   roles and permissions for the UI to gate on. A person's own records need no code
+   (`handlers/own_records.go`), and the default `staff` role holds none that opens other people's.
 5. Subscription gating: plan-gated features ask subscriptions-api for the tenant's entitlements
    (cached, fails open) and answer `403 feature_not_available` when the plan lacks them (see
    `integrations.md`).
@@ -115,8 +118,8 @@ Domain code writes a row to `outbox_events` inside the same transaction as the c
 ### Background jobs
 
 Goroutines started by the server: leave accrual (`LEAVE_ACCRUAL_INTERVAL`), FX rate fetch
-(`FX_FETCH_INTERVAL`), scheduled database backup (`BACKUP_SCHEDULE_*`), the outbox poller, the
-NATS consumers and background payroll runs (`PayrollRunJob`, one active run per tenant, progress over
+(`FX_FETCH_INTERVAL`), scheduled database backup (`BACKUP_SCHEDULE_*`), the hourly close of exits
+whose last working day has passed, the outbox poller, the NATS consumers and background payroll runs (`PayrollRunJob`, one active run per tenant, progress over
 Server-Sent Events, stale runs swept on every pod).
 
 ### Component diagram
@@ -197,7 +200,8 @@ sales commission. Staff types keep their own clauses. The policy replaced the sh
 `company_settings.officer_remuneration_policy` column, which `cmd/migrate` now drops.
 
 **Templates.** Keys are `contract:<employment type>` (director, shareholder, director_shareholder,
-permanent, contractor, casual, internship) and `governance:shareholders_agreement`. A contract body
+permanent, contractor, casual, internship), `letter:certificate_of_service` (with `{{start_date}}`,
+`{{last_day}}` and `{{place_of_work}}`) and `governance:shareholders_agreement`. A contract body
 resolves in this order: the employee's saved `Contract.terms_html`, the company template, the platform
 template, the built-in template. Placeholders are filled server-side with HTML escaping:
 `{{company_name}}`, `{{company_address}}`, `{{employee_name}}`, `{{role_title}}`, `{{role_duties}}`,
@@ -215,7 +219,7 @@ written so the author notices it. Scripts are rejected on save.
 | `PUT /business/document-templates/{key}` | business.manage | `{title, body_html}` |
 | `DELETE /business/document-templates/{key}` | business.manage | Reset |
 | `GET /business/document-templates/{key}/preview` | business.view | `?employee_id=&role=&format=html,pdf,docx` |
-| `GET /hrm/employees/{id}/contract/pdf`, `/contract/download` | hrm.employee.view | `?type=&role=&format=pdf,docx` |
+| `GET /hrm/employees/{id}/contract/pdf`, `/contract/download` | the person's own, else hrm.employee.view_private or hrm.employee.manage | `?type=&role=&format=pdf,docx` |
 
 Adding `?scope=platform` to the settings and template routes reads or writes the platform default and
 needs the platform owner claim.

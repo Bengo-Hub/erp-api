@@ -3,7 +3,6 @@
 package onboardingtask
 
 import (
-	"fmt"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -65,6 +64,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultCategory holds the default value on creation for the "category" field.
+	DefaultCategory string
 	// DefaultOrder holds the default value on creation for the "order" field.
 	DefaultOrder int
 	// DefaultIsDone holds the default value on creation for the "is_done" field.
@@ -74,34 +75,6 @@ var (
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
-
-// Category defines the type for the "category" enum field.
-type Category string
-
-// CategoryOther is the default value of the Category enum.
-const DefaultCategory = CategoryOther
-
-// Category values.
-const (
-	CategoryIT       Category = "IT"
-	CategoryHR       Category = "HR"
-	CategoryTraining Category = "Training"
-	CategoryOther    Category = "Other"
-)
-
-func (c Category) String() string {
-	return string(c)
-}
-
-// CategoryValidator is a validator for the "category" field enum values. It is called by the builders before save.
-func CategoryValidator(c Category) error {
-	switch c {
-	case CategoryIT, CategoryHR, CategoryTraining, CategoryOther:
-		return nil
-	default:
-		return fmt.Errorf("onboardingtask: invalid enum value for category field: %q", c)
-	}
-}
 
 // OrderOption defines the ordering options for the OnboardingTask queries.
 type OrderOption func(*sql.Selector)

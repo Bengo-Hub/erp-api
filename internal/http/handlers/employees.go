@@ -20,6 +20,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/exits"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
@@ -42,6 +43,14 @@ type EmployeesHandler struct {
 	attendance *attendance.Service
 	// templates resolves contract templates and the officer pay policy (inherited settings).
 	templates *doctemplates.Service
+	// exits puts a person who left back on staff.
+	exits *exits.Service
+}
+
+// WithExits wires the exits module, which reinstates people who left.
+func (h *EmployeesHandler) WithExits(x *exits.Service) *EmployeesHandler {
+	h.exits = x
+	return h
 }
 
 // WithTemplates wires the inherited contract templates and officer pay policy.
@@ -318,6 +327,13 @@ func (h *EmployeesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		dob = &d
 	}
+	// Back on staff: the exit is called off and the contracts it ended run again.
+	if body.Terminated != nil && !*body.Terminated && h.exits != nil {
+		if err := h.exits.Reinstate(r.Context(), scope.TenantID, id); err != nil {
+			writeServiceError(w, h.log, err, "reinstate the employee")
+			return
+		}
+	}
 	row, err := h.svc.Update(r.Context(), scope.TenantID, id, employees.UpdateInput{
 		DateOfBirth:       dob,
 		MiddleName:        body.MiddleName,
@@ -391,10 +407,14 @@ func bankAccountView(a *ent.EmployeeBankAccount) map[string]any {
 
 func (h *EmployeesHandler) ListBankAccounts(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
-	rows, err := h.svc.ListBankAccounts(r.Context(), scope.TenantID, empIDParam(r))
+	empID, ok := recordsOf(w, r, scope, seesPrivateRecords(scope))
+	if !ok {
+		return
+	}
+	rows, err := h.svc.ListBankAccounts(r.Context(), scope.TenantID, empID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list bank accounts")
 		return
@@ -521,10 +541,14 @@ func kinView(k *ent.NextOfKin) map[string]any {
 
 func (h *EmployeesHandler) ListNextOfKin(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
-	rows, err := h.svc.ListNextOfKin(r.Context(), scope.TenantID, empIDParam(r))
+	empID, ok := recordsOf(w, r, scope, seesPrivateRecords(scope))
+	if !ok {
+		return
+	}
+	rows, err := h.svc.ListNextOfKin(r.Context(), scope.TenantID, empID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list next of kin")
 		return
@@ -673,12 +697,12 @@ func (h *EmployeesHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !requirePermission(w, scope, permEmployeeView) {
-		return
-	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, hasPermission(scope, permEmployeeView), id) {
 		return
 	}
 	row, err := h.svc.Get(r.Context(), scope.TenantID, id)
@@ -695,7 +719,7 @@ func (h *EmployeesHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, row)
 		return
 	}
-	if hasPermission(scope, permEmployeeManage) || hasPermission(scope, permPayrollView) {
+	if hasPermission(scope, permEmployeeManage) || hasPermission(scope, permPayrollView) || isOwnEmployee(r, scope, id) {
 		if views[0].Salary, err = h.svc.Salary(r.Context(), scope.TenantID, id); err != nil {
 			writeError(w, http.StatusInternalServerError, "internal_error", "failed to load the salary")
 			return
@@ -1076,12 +1100,15 @@ func (h *EmployeesHandler) UploadDocument(w http.ResponseWriter, r *http.Request
 // ListDocuments lists a tenant-scoped employee's HR documents.
 func (h *EmployeesHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, seesPrivateRecords(scope), id) {
 		return
 	}
 	rows, err := h.svc.ListDocuments(r.Context(), scope.TenantID, id)
@@ -1099,7 +1126,7 @@ func (h *EmployeesHandler) ListDocuments(w http.ResponseWriter, r *http.Request)
 // DownloadDocument streams the stored bytes of an employee document (Content-Type by extension).
 func (h *EmployeesHandler) DownloadDocument(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
 	if !h.media.Enabled() {
@@ -1109,6 +1136,9 @@ func (h *EmployeesHandler) DownloadDocument(w http.ResponseWriter, r *http.Reque
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, seesPrivateRecords(scope), id) {
 		return
 	}
 	docID, err := uuid.Parse(chi.URLParam(r, "docId"))
@@ -1152,12 +1182,15 @@ func employeeFullName(emp *ent.Employee) string {
 // company, platform or built-in template of the type rendered for this employee.
 func (h *EmployeesHandler) GetContractTerms(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, seesPrivateRecords(scope), id) {
 		return
 	}
 	emp, err := h.svc.Get(r.Context(), scope.TenantID, id)
@@ -1213,12 +1246,15 @@ func (h *EmployeesHandler) PutContractTerms(w http.ResponseWriter, r *http.Reque
 // ?format=docx it streams a Word document instead.
 func (h *EmployeesHandler) ContractPDF(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permEmployeeView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, seesPrivateRecords(scope), id) {
 		return
 	}
 	format := doctemplates.FormatPDF

@@ -31,12 +31,18 @@ import (
 var permissionCodes = []string{
 	// HRM
 	"hrm.employee.view", "hrm.employee.manage",
+	// The private part of a staff file: bank accounts, next of kin, discipline, documents, contracts.
+	"hrm.employee.view_private",
 	"hrm.leave.view", "hrm.leave.manage", "hrm.leave.approve",
 	"hrm.attendance.view", "hrm.attendance.manage",
 	"hrm.recruitment.view", "hrm.recruitment.manage",
 	"hrm.training.view", "hrm.training.manage",
 	"hrm.appraisal.view", "hrm.appraisal.manage",
 	"hrm.performance.view", "hrm.performance.manage",
+	"hrm.exit.view", "hrm.exit.manage",
+	"hrm.grievance.view", "hrm.grievance.manage",
+	"hrm.headcount.view", "hrm.headcount.manage",
+	"hrm.succession.view", "hrm.succession.manage",
 	"hrm.payroll.view", "hrm.payroll.manage", "hrm.payroll.process", "hrm.payroll.disburse",
 	// See and filter every outlet when the token pins the member to one (erp_admin holds it
 	// through "*"; a tenant grants it to any other role in the role matrix).
@@ -55,19 +61,25 @@ var permissionCodes = []string{
 
 // Permission bundles — composed into roles below to keep mappings consistent + readable.
 var (
+	// Grievances are not in it: they are confidential and need their own grant. Neither is
+	// succession, which names who may be replaced.
 	hrmViewAll = []string{
-		"hrm.employee.view", "hrm.leave.view", "hrm.attendance.view",
+		"hrm.employee.view", "hrm.employee.view_private", "hrm.leave.view", "hrm.attendance.view",
 		"hrm.recruitment.view", "hrm.training.view", "hrm.appraisal.view",
-		"hrm.performance.view", "hrm.payroll.view",
+		"hrm.performance.view", "hrm.payroll.view", "hrm.exit.view", "hrm.headcount.view",
 	}
 	hrmManageAll = []string{
-		"hrm.employee.view", "hrm.employee.manage",
+		"hrm.employee.view", "hrm.employee.manage", "hrm.employee.view_private",
 		"hrm.leave.view", "hrm.leave.manage", "hrm.leave.approve",
 		"hrm.attendance.view", "hrm.attendance.manage",
 		"hrm.recruitment.view", "hrm.recruitment.manage",
 		"hrm.training.view", "hrm.training.manage",
 		"hrm.appraisal.view", "hrm.appraisal.manage",
 		"hrm.performance.view", "hrm.performance.manage",
+		"hrm.exit.view", "hrm.exit.manage",
+		"hrm.grievance.view", "hrm.grievance.manage",
+		"hrm.headcount.view", "hrm.headcount.manage",
+		"hrm.succession.view", "hrm.succession.manage",
 	}
 	execOversight = []string{ // see-everything + decide, but not RBAC/backup admin
 		"hrm.payroll.view", "approvals.view", "approvals.decide",
@@ -103,7 +115,7 @@ var roleGrants = map[string][]string{
 	// tasks, reports, business + fx management, PLUS service RBAC administration.
 	// Payroll process/disburse stay with finance/payroll (segregation of duties); use erp_admin for
 	// unrestricted access.
-	"cto": bundle(hrmViewAll, execOversight, []string{"approvals.manage", "rbac.view", "rbac.manage"}),
+	"cto": bundle(hrmViewAll, execOversight, []string{"hrm.succession.view", "approvals.manage", "rbac.view", "rbac.manage"}),
 	// ICT
 	"ict_manager": bundle([]string{"hrm.employee.view", "reports.view", "business.view", "business.manage", "tasks.view", "tasks.manage", "approvals.view", "rbac.view", "rbac.manage"}),
 	"ict_officer": bundle([]string{"hrm.employee.view", "reports.view", "tasks.view", "tasks.manage", "rbac.view"}),
@@ -112,8 +124,8 @@ var roleGrants = map[string][]string{
 	"hr_assistant": bundle([]string{"hrm.employee.view", "hrm.leave.view", "hrm.leave.manage", "hrm.attendance.view", "hrm.attendance.manage", "hrm.recruitment.view", "hrm.recruitment.manage", "hrm.training.view", "hrm.training.manage", "tasks.view", "reports.view"}),
 	"hr_viewer":    bundle(hrmViewAll, []string{"tasks.view", "reports.view"}),
 	// Payroll / Finance
-	"payroll_manager": bundle([]string{"hrm.employee.view", "hrm.payroll.view", "hrm.payroll.manage", "hrm.payroll.process", "hrm.payroll.disburse", "reports.view", "approvals.view", "approvals.decide", "business.view", "business.manage", "fx.view", "fx.manage"}),
-	"finance_manager": bundle([]string{"hrm.employee.view", "hrm.payroll.view", "hrm.payroll.manage", "hrm.payroll.process", "hrm.payroll.disburse", "reports.view", "approvals.view", "approvals.decide", "business.view", "business.manage", "fx.view", "fx.manage"}),
+	"payroll_manager": bundle([]string{"hrm.employee.view", "hrm.employee.view_private", "hrm.exit.view", "hrm.payroll.view", "hrm.payroll.manage", "hrm.payroll.process", "hrm.payroll.disburse", "reports.view", "approvals.view", "approvals.decide", "business.view", "business.manage", "fx.view", "fx.manage"}),
+	"finance_manager": bundle([]string{"hrm.employee.view", "hrm.employee.view_private", "hrm.exit.view", "hrm.headcount.view", "hrm.payroll.view", "hrm.payroll.manage", "hrm.payroll.process", "hrm.payroll.disburse", "reports.view", "approvals.view", "approvals.decide", "business.view", "business.manage", "fx.view", "fx.manage"}),
 	// Operations
 	"operations_manager": bundle([]string{"hrm.employee.view", "hrm.employee.manage", "hrm.leave.view", "hrm.leave.manage", "hrm.leave.approve", "hrm.attendance.view", "hrm.attendance.manage", "tasks.view", "tasks.manage", "approvals.view", "approvals.decide", "reports.view", "business.view"}),
 	// Procurement / Sales (thin in HR-scope ERP)
@@ -123,12 +135,13 @@ var roleGrants = map[string][]string{
 	"secretary": bundle([]string{"hrm.employee.view", "hrm.leave.view", "hrm.attendance.view", "hrm.recruitment.view", "hrm.training.view", "tasks.view", "tasks.manage", "reports.view", "approvals.view"}),
 	// Default fallback for any tenant member whose global/SSO role has no HRM relevance
 	// (POS/logistics/hospitality roles: cashier, rider, waiter, stylist, technician, a
-	// generic "manager", ...; see MapGlobalRolesToERP). Grants only Employee Self-Service:
-	// view own profile, apply for + view own leave, view own attendance, view own payslips.
-	// No management/approval/admin permissions: filing and cancelling one's own leave needs none
-	// (hrm.leave.manage acts for anyone). The seed resets this role on every start, so a code
-	// dropped here is dropped from the one global row; tenants' own roles are not touched.
-	"staff": bundle([]string{"hrm.employee.view", "hrm.leave.view", "hrm.attendance.view", "hrm.payroll.view", "tasks.view"}),
+	// generic "manager", ...; see MapGlobalRolesToERP). Self-service needs no permission: everybody
+	// sees their own profile, leave, attendance, payslips, claims and loans (recordsOf in the
+	// handlers). An hrm.*.view code opens everybody's records, so this role holds none; until
+	// 2026-12-28 it did, and any login could read every payslip and bank account. The seed resets
+	// this role on every start, so a code dropped here is dropped from the one global row; tenants'
+	// own roles are not touched.
+	"staff": bundle([]string{"tasks.view"}),
 }
 
 func main() {

@@ -46,6 +46,10 @@ type PayslipResult struct {
 	Reimbursements decimal.Decimal
 	// NonTaxableEarnings is the non-taxable component pay included in GrossPay.
 	NonTaxableEarnings decimal.Decimal
+	// LumpSum is the terminal pay taxed by its own rule, included in GrossPay but not in TaxablePay.
+	// LumpSumTax is the PAYE on it, included in PAYE.
+	LumpSum    decimal.Decimal
+	LumpSumTax decimal.Decimal
 	// OtherDeductions is the total of the opt-in component deductions taken, and
 	// OtherDeductionsApplied the amount taken for each EmployeeInput.OtherDeductions entry (same
 	// order). DeductionShortfall is what could not be taken because net pay or the deduction
@@ -215,6 +219,17 @@ func Compute(cfg Config, in EmployeeInput) (PayslipResult, error) {
 		res.NonTaxableEarnings = round2(in.NonTaxableEarnings)
 		gross = gross.Add(res.NonTaxableEarnings)
 		res.GrossPay = gross
+	}
+	// Terminal pay with its own tax rule: in gross and net pay, its tax goes to KRA with the PAYE.
+	if in.LumpSum.IsPositive() {
+		res.LumpSum = round2(in.LumpSum)
+		gross = gross.Add(res.LumpSum)
+		res.GrossPay = gross
+		if in.LumpSumTax.IsPositive() && in.TaxCategory != "none" && !cfg.Disabled[CompPAYE] {
+			res.LumpSumTax = round2(decimal.Min(in.LumpSumTax, res.LumpSum))
+			res.PAYE = res.PAYE.Add(res.LumpSumTax)
+			addPhase(&res, PhaseAfterTax, res.LumpSumTax)
+		}
 	}
 	applyDeductionLimits(&res, cfg, order, gross, in, recPhase)
 

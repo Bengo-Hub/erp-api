@@ -24,6 +24,7 @@ const (
 const (
 	ContractKeyPrefix        = "contract:"
 	KeyShareholdersAgreement = "governance:shareholders_agreement"
+	KeyCertificateOfService  = "letter:certificate_of_service"
 )
 
 // maxTemplateBytes bounds a stored template body.
@@ -58,11 +59,11 @@ var contractTypes = []string{
 
 // TemplateKeys lists every template a company can customise.
 func TemplateKeys() []string {
-	keys := make([]string, 0, len(contractTypes)+1)
+	keys := make([]string, 0, len(contractTypes)+2)
 	for _, t := range contractTypes {
 		keys = append(keys, ContractKeyPrefix+t)
 	}
-	return append(keys, KeyShareholdersAgreement)
+	return append(keys, KeyCertificateOfService, KeyShareholdersAgreement)
 }
 
 // ValidKey reports whether key is a known template key.
@@ -98,8 +99,11 @@ var typeTitles = map[string]string{
 
 // builtIn is the code-defined template of a key.
 func builtIn(key string) Template {
-	if key == KeyShareholdersAgreement {
+	switch key {
+	case KeyShareholdersAgreement:
 		return Template{Title: "Shareholders' agreement", BodyHTML: shareholdersAgreementHTML}
+	case KeyCertificateOfService:
+		return Template{Title: "Certificate of service", BodyHTML: certificateOfServiceHTML}
 	}
 	t := EmploymentTypeOf(key)
 	return Template{Title: typeTitles[t], BodyHTML: employees.BuiltInTemplate(t)}

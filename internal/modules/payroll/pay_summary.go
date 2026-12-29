@@ -13,6 +13,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
 
@@ -57,7 +58,7 @@ type PaySummary struct {
 
 // statutoryLines maps a statutory component code to its payslip line codes.
 var statutoryLines = map[string][]string{
-	"paye": {"paye"}, "nssf": {"nssf_t1", "nssf_t2", "nssf_employer"}, "shif": {"shif"},
+	"paye": {"paye", LumpSumTaxCode}, "nssf": {"nssf_t1", "nssf_t2", "nssf_employer"}, "shif": {"shif"},
 	"housing_levy": {"housing_levy", "housing_levy_employer"}, "nita": {"nita"},
 }
 
@@ -73,12 +74,23 @@ var statutoryLineCodes = func() map[string]bool {
 
 // automaticLineCodes are lines other modules produce.
 var automaticLineCodes = map[string]bool{"basic": true, "loan": true, "advance": true, "loss_damage": true,
-	"staff_purchase": true, "attendance_deduction": true, "overtime": true, "holiday_pay": true, "piece_work": true, claimEarningCode: true}
+	"staff_purchase": true, "attendance_deduction": true, "overtime": true, "holiday_pay": true, "piece_work": true, claimEarningCode: true,
+	finalpay.CodeLeave: true, finalpay.CodeNotice: true, finalpay.CodeSeverance: true, finalpay.CodeService: true,
+	finalpay.CodeOther: true, finalpay.CodeNoticeOwed: true, finalpay.CodeOtherOwed: true}
 
 // EmployeePaySummary previews the month for one employee through the same run a payroll uses and
 // lists its lines, with the statutory items the organisation switched off named as off. Without
 // an active salary it says so and lists the statutory items without amounts.
 func (s *Service) EmployeePaySummary(ctx context.Context, tenantID, employeeID uuid.UUID, period time.Time) (*PaySummary, error) {
+	return s.paySummary(ctx, tenantID, employeeID, period, nil)
+}
+
+// FinalPaySummary previews a leaver's last payslip with a final pay that is not confirmed yet.
+func (s *Service) FinalPaySummary(ctx context.Context, tenantID, employeeID uuid.UUID, period time.Time, draft finalpay.Statement) (*PaySummary, error) {
+	return s.paySummary(ctx, tenantID, employeeID, period, &draft)
+}
+
+func (s *Service) paySummary(ctx context.Context, tenantID, employeeID uuid.UUID, period time.Time, draft *finalpay.Statement) (*PaySummary, error) {
 	if ok, err := s.orm.Employee.Query().Where(employee.ID(employeeID), employee.TenantID(tenantID), employee.Deleted(false)).Exist(ctx); err != nil {
 		return nil, err
 	} else if !ok {
@@ -115,14 +127,14 @@ func (s *Service) EmployeePaySummary(ctx context.Context, tenantID, employeeID u
 		out.Notes = append(out.Notes, "Holds a disability exemption certificate.")
 	}
 
-	res, err := s.Run(ctx, RunParams{TenantID: tenantID, Period: period, EmployeeIDs: []uuid.UUID{employeeID}, RecoverAdvances: true})
+	res, err := s.Run(ctx, RunParams{TenantID: tenantID, Period: period, EmployeeIDs: []uuid.UUID{employeeID}, RecoverAdvances: true, FinalPayDraft: draft})
 	if err != nil {
 		out.State, out.Reason = PaySummaryUncomputed, strings.TrimPrefix(err.Error(), fmt.Sprintf("payroll: employee %s: ", employeeID))
 		out.addStatutory(statutory, nil)
 		return out, nil
 	}
 	if len(res) == 0 {
-		out.State, out.Reason = PaySummaryNotOnRun, "This employee is not on this month's payroll run (casual, consultant, exited, or no contract covers the month)."
+		out.State, out.Reason = PaySummaryNotOnRun, "This employee is not on this month's payroll run (casual, consultant, not employed in the month, or no contract covers it)."
 		out.addStatutory(statutory, nil)
 		return out, nil
 	}

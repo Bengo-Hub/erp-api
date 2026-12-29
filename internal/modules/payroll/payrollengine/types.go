@@ -104,6 +104,12 @@ type EmployeeInput struct {
 	// KRA limit, for example). They add to gross and net pay but not to taxable pay or the
 	// statutory bases. Taxable component earnings go in TaxableAllowances. Zero by default.
 	NonTaxableEarnings decimal.Decimal
+	// LumpSum is cash paid because the employment ended that is taxed by a rule of its own and not
+	// with this month's pay (severance spread over the years worked, notice pay). It adds to gross
+	// and net pay but to no statutory base; LumpSumTax is the PAYE on it, worked out by the caller
+	// (SpreadBackTax, NextMonthsTax). Both zero by default.
+	LumpSum    decimal.Decimal
+	LumpSumTax decimal.Decimal
 	// OtherDeductions are the opt-in component deductions assigned to the employee. They come off
 	// after the statutory deductions and PAYE (those required by law first), in phase then
 	// priority order, before the recoverables, each capped at the net pay and deduction limit

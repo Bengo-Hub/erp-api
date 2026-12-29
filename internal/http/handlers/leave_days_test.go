@@ -281,8 +281,12 @@ func TestLeaveSelfService(t *testing.T) {
 	if total, _ := listTotal(t, list); total != 2 {
 		t.Fatalf("own list: %v", list)
 	}
-	if code, _ := js(http.MethodGet, path, ""); code != http.StatusForbidden {
-		t.Fatalf("full list without view must be 403, got %d", code)
+	code, list = js(http.MethodGet, path, "")
+	if total, _ := listTotal(t, list); code != http.StatusOK || total != 2 {
+		t.Fatalf("the list without view must hold the caller's own requests only: %d %v", code, list)
+	}
+	if code, _ := js(http.MethodGet, path+"?employee_id="+peter.ID.String(), ""); code != http.StatusForbidden {
+		t.Fatalf("a colleague's list without view must be 403, got %d", code)
 	}
 	code, list = js(http.MethodGet, "/hrm/leave/categories", "")
 	if _, rows := listTotal(t, list); code != http.StatusOK || len(rows) != 1 || rows[0].(map[string]any)["count_mode"] != "working_days" {

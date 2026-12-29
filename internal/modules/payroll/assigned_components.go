@@ -2,11 +2,13 @@ package payroll
 
 import (
 	"sort"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
@@ -14,7 +16,7 @@ import (
 // DeductionLine is one assigned opt-in deduction carried to the payslip. Index is its position in
 // the engine input's OtherDeductions, so the line shows the amount the engine actually took.
 type DeductionLine struct {
-	ComponentID uuid.UUID
+	ComponentID uuid.UUID // uuid.Nil for a deduction of the final pay
 	Code        string
 	Label       string
 	Phase       string
@@ -35,6 +37,12 @@ func (in *runInputs) assignedPay(b *ent.EmployeeBenefit) bool {
 	return rc.Component.Category == payrollsettings.CategoryEarnings || rc.Component.Category == payrollsettings.CategoryDeductions
 }
 
+// recurring reports an assignment that goes on after the month. One that ends in it is a single
+// payment (a bonus given for one month), which a joiner or leaver gets in full.
+func recurring(b *ent.EmployeeBenefit, period time.Time) bool {
+	return b.EndDate == nil || b.EndDate.After(employees.MonthEnd(period))
+}
+
 // applyAssignedComponents adds the employee's assigned earnings and deductions for the period to
 // the engine input and the payslip items. Rules:
 //   - only assignments whose months cover the period, on components the tenant has switched on
@@ -46,12 +54,17 @@ func (in *runInputs) assignedPay(b *ent.EmployeeBenefit) bool {
 //     to gross and net pay only;
 //   - a deduction comes off net pay after the statutory deductions, PAYE and the recoverables, in
 //     its phase and priority order, capped at the net pay left. Pension and provident fund
-//     count for the pension relief, an insurance premium for the insurance relief.
+//     count for the pension relief, an insurance premium for the insurance relief;
+//   - a person employed for part of the month gets that part of a fixed monthly earning (exit_pay.go).
 func (in *runInputs) applyAssignedComponents(p RunParams, empID uuid.UUID, basic decimal.Decimal, ei *payrollengine.EmployeeInput, items *EmployeeItemized) {
 	type due struct {
 		row   *ent.EmployeeBenefit
 		rc    payrollsettings.ResolvedComponent
 		terms payrollsettings.AssignmentTerms
+	}
+	job := in.employment[empID]
+	if job.notEmployed() {
+		return // left before this month: only the final pay is due
 	}
 	var earnings, deductions []due
 	for _, b := range in.benefits[empID] {
@@ -84,6 +97,11 @@ func (in *runInputs) applyAssignedComponents(p RunParams, empID uuid.UUID, basic
 			continue
 		}
 		amounts[i] = e.terms.For(basic, basic)
+		// A percentage already follows the basic pay of the days employed; a fixed monthly
+		// amount is cut to those days. A gratuity is one amount, not a monthly one.
+		if !e.terms.Percentage.IsPositive() && recurring(e.row, p.Period) && !isGratuityStatus(e.rc.TaxableStatus) {
+			amounts[i] = job.share(amounts[i])
+		}
 		gross = gross.Add(amounts[i])
 	}
 	for i, e := range earnings {

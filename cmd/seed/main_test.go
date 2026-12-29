@@ -86,7 +86,8 @@ func TestSeedTakesLeaveManageFromStaff(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	want := []string{"hrm.attendance.view", "hrm.employee.view", "hrm.leave.view", "hrm.payroll.view", "tasks.view"}
+	// An hrm view code opens everybody's records, so the role every login falls back to has none.
+	want := []string{"tasks.view"}
 	for run := 1; run <= 2; run++ {
 		if err := seed(ctx, c); err != nil {
 			t.Fatal(err)

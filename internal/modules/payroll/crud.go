@@ -12,9 +12,11 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/expenseclaim"
 	"github.com/Bengo-Hub/erp-api/internal/ent/lossanddamage"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
+	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 )
 
 // This file adds the read/CRUD surface the erp-ui payroll screens need on top of
@@ -23,16 +25,50 @@ import (
 
 // ---- Payslips ----
 
-// ListPayslips returns tenant-scoped payslips (optionally filtered by period/employee),
-// newest period first.
-func (s *Service) ListPayslips(ctx context.Context, tenantID uuid.UUID, period *time.Time, employeeID *uuid.UUID, limit, offset int) ([]*ent.Payslip, int, error) {
+// PayslipFilter narrows a payslip list; the zero value is every payslip of the tenant.
+type PayslipFilter struct {
+	Period     *time.Time
+	EmployeeID *uuid.UUID
+	// Released leaves out what the employee may not see yet.
+	Released bool
+}
+
+// Released matches the payslips their own employee may see: approved or paid, never a draft that
+// payroll still works on.
+func Released() predicate.Payslip {
+	return payslip.Or(payslip.ApprovalStatus("approved"), payslip.Published(true))
+}
+
+// IsReleased is Released for one loaded payslip.
+func IsReleased(p *ent.Payslip) bool { return p.Published || p.ApprovalStatus == "approved" }
+
+// payslips is the query a filter stands for, newest period first.
+func (s *Service) payslips(tenantID uuid.UUID, f PayslipFilter) *ent.PayslipQuery {
 	q := s.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.DeleteStatus(false))
-	if period != nil {
-		q = q.Where(payslip.PaymentPeriod(*period))
+	if f.Period != nil {
+		q = q.Where(payslip.PaymentPeriod(*f.Period))
 	}
-	if employeeID != nil {
-		q = q.Where(payslip.EmployeeID(*employeeID))
+	if f.EmployeeID != nil {
+		q = q.Where(payslip.EmployeeID(*f.EmployeeID))
 	}
+	if f.Released {
+		q = q.Where(Released())
+	}
+	return q.Order(ent.Desc(payslip.FieldPaymentPeriod), ent.Desc(payslip.FieldCreatedAt))
+}
+
+// PayslipsOfMonth returns every released payslip of one month, however many there are.
+func (s *Service) PayslipsOfMonth(ctx context.Context, tenantID uuid.UUID, period time.Time) ([]*ent.Payslip, error) {
+	rows, err := s.payslips(tenantID, PayslipFilter{Period: &period, Released: true}).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("payroll: payslips of the month: %w", err)
+	}
+	return rows, nil
+}
+
+// ListPayslips returns one page of tenant-scoped payslips, newest period first.
+func (s *Service) ListPayslips(ctx context.Context, tenantID uuid.UUID, f PayslipFilter, limit, offset int) ([]*ent.Payslip, int, error) {
+	q := s.payslips(tenantID, f)
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("payroll: count payslips: %w", err)
@@ -40,8 +76,7 @@ func (s *Service) ListPayslips(ctx context.Context, tenantID uuid.UUID, period *
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
-	rows, err := q.Order(ent.Desc(payslip.FieldPaymentPeriod), ent.Desc(payslip.FieldCreatedAt)).
-		Limit(limit).Offset(offset).All(ctx)
+	rows, err := q.Limit(limit).Offset(offset).All(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("payroll: list payslips: %w", err)
 	}
@@ -64,6 +99,11 @@ func (s *Service) SoftDeletePayslip(ctx context.Context, tenantID, id uuid.UUID)
 	}
 	if n == 0 {
 		return fmt.Errorf("payroll: payslip not found")
+	}
+	// A final pay it carried is due again on the next run.
+	if err := s.orm.EmployeeExit.Update().Where(employeeexit.TenantID(tenantID), employeeexit.FinalPayslipID(id)).
+		ClearFinalPayslipID().Exec(ctx); err != nil {
+		return fmt.Errorf("payroll: delete payslip: %w", err)
 	}
 	return nil
 }

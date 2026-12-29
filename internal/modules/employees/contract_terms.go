@@ -106,6 +106,14 @@ type ContractTermsInput struct {
 
 	// Date fills {{date}}. Zero means today.
 	Date time.Time
+
+	// StartDate, LastDay and PlaceOfWork fill a leaver's certificate of service.
+	StartDate   *time.Time
+	LastDay     *time.Time
+	PlaceOfWork string
+
+	// CompanySignsOnly leaves the employee's signature line out (a certificate, not an agreement).
+	CompanySignsOnly bool
 }
 
 // Officer pay policy values.
@@ -124,7 +132,8 @@ type OfficerPay struct {
 	DividendTiming   string `json:"dividend_timing"`
 	ReserveMonths    int    `json:"reserve_months"`
 	BonusRule        string `json:"bonus_rule"`
-	SalaryNote       string `json:"salary_note,omitempty"`
+	// SalaryNote has no omitempty: a setting only keeps fields its default writes out.
+	SalaryNote string `json:"salary_note"`
 }
 
 // DefaultOfficerPay is the platform default every company works from until it customises:
@@ -311,12 +320,15 @@ const (
 	PhRemunerationClause = "remuneration_clause"
 	PhGovernanceClauses  = "governance_clauses"
 	PhDate               = "date"
+	PhStartDate          = "start_date"
+	PhLastDay            = "last_day"
+	PhPlaceOfWork        = "place_of_work"
 )
 
 // Placeholders lists every placeholder a template may use, in display order.
 func Placeholders() []string {
 	return []string{PhCompanyName, PhCompanyAddress, PhEmployeeName, PhRoleTitle, PhRoleDuties,
-		PhRemunerationClause, PhGovernanceClauses, PhDate}
+		PhRemunerationClause, PhGovernanceClauses, PhDate, PhStartDate, PhLastDay, PhPlaceOfWork}
 }
 
 var placeholderRe = regexp.MustCompile(`\{\{\s*([a-z_]+)\s*\}\}`)
@@ -333,6 +345,9 @@ func RenderTemplate(body string, in ContractTermsInput) string {
 		PhRemunerationClause: remunerationClause(in),
 		PhGovernanceClauses:  governanceClausesHTML(in.EmploymentType),
 		PhDate:               esc(in.date().Format("2 January 2006")),
+		PhStartDate:          longDate(in.StartDate),
+		PhLastDay:            longDate(in.LastDay),
+		PhPlaceOfWork:        esc(firstNonBlank(in.PlaceOfWork, firstNonBlank(in.CompanyAddress, in.companyName()))),
 	}
 	return placeholderRe.ReplaceAllStringFunc(body, func(m string) string {
 		name := placeholderRe.FindStringSubmatch(m)[1]
@@ -341,6 +356,14 @@ func RenderTemplate(body string, in ContractTermsInput) string {
 		}
 		return m
 	})
+}
+
+// longDate writes a date out; a blank line stands for one that is not known, to fill in by hand.
+func longDate(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return "____________________"
+	}
+	return t.Format("2 January 2006")
 }
 
 func (in ContractTermsInput) date() time.Time {
@@ -850,7 +873,6 @@ func drawSignatureLines(pdf *fpdf.Fpdf, in ContractTermsInput, margin, pageW flo
 		pdf.Line(x, y+8, x+colW, y+8)
 	}
 	line(margin)
-	line(rightX)
 
 	label := func(x float64, l, v string) {
 		pdf.SetXY(x, y+9)
@@ -865,6 +887,10 @@ func drawSignatureLines(pdf *fpdf.Fpdf, in ContractTermsInput, margin, pageW flo
 		pdf.CellFormat(colW, 4.4, tr("Signature / Date"), "", 2, "L", false, 0, "")
 	}
 	label(margin, "For and on behalf of the Employer", in.companyName())
+	if in.CompanySignsOnly {
+		return
+	}
+	line(rightX)
 	label(rightX, "The "+appointee(in.EmploymentType), in.employeeName())
 }
 

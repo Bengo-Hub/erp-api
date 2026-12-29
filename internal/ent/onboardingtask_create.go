@@ -37,13 +37,13 @@ func (_c *OnboardingTaskCreate) SetOnboardingID(v uuid.UUID) *OnboardingTaskCrea
 }
 
 // SetCategory sets the "category" field.
-func (_c *OnboardingTaskCreate) SetCategory(v onboardingtask.Category) *OnboardingTaskCreate {
+func (_c *OnboardingTaskCreate) SetCategory(v string) *OnboardingTaskCreate {
 	_c.mutation.SetCategory(v)
 	return _c
 }
 
 // SetNillableCategory sets the "category" field if the given value is not nil.
-func (_c *OnboardingTaskCreate) SetNillableCategory(v *onboardingtask.Category) *OnboardingTaskCreate {
+func (_c *OnboardingTaskCreate) SetNillableCategory(v *string) *OnboardingTaskCreate {
 	if v != nil {
 		_c.SetCategory(*v)
 	}
@@ -222,11 +222,6 @@ func (_c *OnboardingTaskCreate) check() error {
 	if _, ok := _c.mutation.Category(); !ok {
 		return &ValidationError{Name: "category", err: errors.New(`ent: missing required field "OnboardingTask.category"`)}
 	}
-	if v, ok := _c.mutation.Category(); ok {
-		if err := onboardingtask.CategoryValidator(v); err != nil {
-			return &ValidationError{Name: "category", err: fmt.Errorf(`ent: validator failed for field "OnboardingTask.category": %w`, err)}
-		}
-	}
 	if _, ok := _c.mutation.Title(); !ok {
 		return &ValidationError{Name: "title", err: errors.New(`ent: missing required field "OnboardingTask.title"`)}
 	}
@@ -284,7 +279,7 @@ func (_c *OnboardingTaskCreate) createSpec() (*OnboardingTask, *sqlgraph.CreateS
 		_node.OnboardingID = value
 	}
 	if value, ok := _c.mutation.Category(); ok {
-		_spec.SetField(onboardingtask.FieldCategory, field.TypeEnum, value)
+		_spec.SetField(onboardingtask.FieldCategory, field.TypeString, value)
 		_node.Category = value
 	}
 	if value, ok := _c.mutation.Title(); ok {
@@ -392,7 +387,7 @@ func (u *OnboardingTaskUpsert) UpdateOnboardingID() *OnboardingTaskUpsert {
 }
 
 // SetCategory sets the "category" field.
-func (u *OnboardingTaskUpsert) SetCategory(v onboardingtask.Category) *OnboardingTaskUpsert {
+func (u *OnboardingTaskUpsert) SetCategory(v string) *OnboardingTaskUpsert {
 	u.Set(onboardingtask.FieldCategory, v)
 	return u
 }
@@ -579,7 +574,7 @@ func (u *OnboardingTaskUpsertOne) UpdateOnboardingID() *OnboardingTaskUpsertOne 
 }
 
 // SetCategory sets the "category" field.
-func (u *OnboardingTaskUpsertOne) SetCategory(v onboardingtask.Category) *OnboardingTaskUpsertOne {
+func (u *OnboardingTaskUpsertOne) SetCategory(v string) *OnboardingTaskUpsertOne {
 	return u.Update(func(s *OnboardingTaskUpsert) {
 		s.SetCategory(v)
 	})
@@ -951,7 +946,7 @@ func (u *OnboardingTaskUpsertBulk) UpdateOnboardingID() *OnboardingTaskUpsertBul
 }
 
 // SetCategory sets the "category" field.
-func (u *OnboardingTaskUpsertBulk) SetCategory(v onboardingtask.Category) *OnboardingTaskUpsertBulk {
+func (u *OnboardingTaskUpsertBulk) SetCategory(v string) *OnboardingTaskUpsertBulk {
 	return u.Update(func(s *OnboardingTaskUpsert) {
 		s.SetCategory(v)
 	})

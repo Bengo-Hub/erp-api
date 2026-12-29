@@ -64,7 +64,7 @@ func (re *runEarnings) apply(emp uuid.UUID, in *payrollengine.EmployeeInput, ite
 		items.Earnings = append(items.Earnings, EarningLine{Code: code, Label: label, Amount: amt})
 	}
 	if pt, ok := re.time[emp]; ok {
-		ot, hol := pt.Amount(in.GrossPay)
+		ot, hol := pt.Amount(items.MonthlySalary)
 		add("overtime", fmt.Sprintf("Overtime (%s h x %s)", pt.OvertimeHours.Round(2), pt.OvertimeMultiplier.Round(2)), ot)
 		add("holiday_pay", fmt.Sprintf("Holiday work (%s h x %s)", pt.HolidayHours.Round(2), pt.HolidayMultiplier.Round(2)), hol)
 	}

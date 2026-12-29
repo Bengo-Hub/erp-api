@@ -293,10 +293,13 @@ func (h *LeaveHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
 
 func (h *LeaveHandler) ListEntitlements(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permLeaveView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permLeaveView))
+	if !ok {
+		return
+	}
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	rows, err := h.svc.ListEntitlementsEnriched(r.Context(), scope.TenantID, empID, year)
 	if err != nil {
@@ -354,13 +357,10 @@ func (h *LeaveHandler) ListBalances(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// ESS: ?mine=true is self-service (scoped to the caller's own employee) and bypasses
-	// the manager view permission; otherwise the manager perm is required.
-	mine := r.URL.Query().Get("mine") == "true"
-	if !mine && !requirePermission(w, scope, permLeaveView) {
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permLeaveView))
+	if !ok {
 		return
 	}
-	empID := selfOrParamEmployeeID(r, scope)
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	rows, err := h.svc.ListBalancesEnriched(r.Context(), scope.TenantID, empID, year)
 	if err != nil {
@@ -411,8 +411,14 @@ func (h *LeaveHandler) ListHolidays(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permLeaveView) {
+	if !ok {
 		return
+	}
+	// Every member of staff may see the days the company is closed.
+	if !hasPermission(scope, permLeaveView) {
+		if _, _, ok := selfEmployee(w, r); !ok {
+			return
+		}
 	}
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	rows, err := h.svc.ListHolidays(r.Context(), h.holidayTenant(r, scope), year)
@@ -589,12 +595,12 @@ func (h *LeaveHandler) ListRequests(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// ?mine=true is self-service: the caller's own requests, without the view permission.
-	if r.URL.Query().Get("mine") != "true" && !requirePermission(w, scope, permLeaveView) {
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permLeaveView))
+	if !ok {
 		return
 	}
 	f := leave.RequestFilter{
-		EmployeeID: selfOrParamEmployeeID(r, scope),
+		EmployeeID: empID,
 		Status:     r.URL.Query().Get("status"),
 		Search:     r.URL.Query().Get("search"),
 	}
@@ -620,7 +626,7 @@ func (h *LeaveHandler) ListRequests(w http.ResponseWriter, r *http.Request) {
 
 func (h *LeaveHandler) GetRequest(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permLeaveView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -635,6 +641,9 @@ func (h *LeaveHandler) GetRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch request")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, hasPermission(scope, permLeaveView), row.EmployeeID) {
 		return
 	}
 	writeJSON(w, http.StatusOK, row)

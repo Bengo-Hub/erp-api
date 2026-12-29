@@ -67,10 +67,14 @@ func (h *DocumentsHandler) EmailPayslips(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	// All payslips for the period (paged high; payroll runs are small per tenant/month).
-	payslips, _, err := h.payroll.ListPayslips(r.Context(), scope.TenantID, &period, nil, 1000, 0)
+	payslips, err := h.payroll.PayslipsOfMonth(r.Context(), scope.TenantID, period)
 	if err != nil {
+		h.log.Error("email payslips", zap.Error(err))
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load payslips")
+		return
+	}
+	if len(payslips) == 0 {
+		writeError(w, http.StatusConflict, "not_approved", "no approved payslips for "+period.Format("January 2006")+" yet; approve the run first")
 		return
 	}
 

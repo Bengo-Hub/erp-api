@@ -99,6 +99,10 @@ Relief off removes it from PAYE for that tenant only.
 - `POST /formulas/{id}/customise`, `POST /formulas/{id}/revert`, `DELETE /formulas/{id}` (own rows).
 - `GET /formulas/reliefs`, `GET /formulas/relief-status?relief_type=personal_relief`,
   `POST /formula-management` with `update_relief` or `revert_relief`.
+- `GET`, `PUT`, `DELETE /final-pay`: the inherited rates of a leaver's final pay (AppSetting
+  `payroll.final_pay`), with the source of each field. See [people-lifecycle.md](people-lifecycle.md).
+- `PUT /general-hr-settings/{id}` with `partial_months`: how the month somebody joins or leaves in is paid
+  (`prorate_calendar`, the default, `prorate_working_days` or `no_proration`). Payroll applies it.
 - `POST /platform/treasury-rate-sync`: platform owner, applies treasury's approved rates now.
 
 ## Seeding

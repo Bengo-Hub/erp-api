@@ -91,13 +91,11 @@ func (h *DocumentsHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/hrm/payroll/consultant-vouchers/email", h.EmailConsultantVouchers)
 }
 
-// PayslipPDF streams a tenant-branded payslip PDF. Gated on hrm.payroll.view PLUS a
-// self-or-manager check: a user with manage/process payroll permission (or a platform
-// owner / superuser / service) may download any payslip; everyone else may download
-// only their own (matching their SSO user on the employee record).
+// PayslipPDF streams a tenant-branded payslip PDF: any for whoever sees payroll, else the caller's
+// own once it is approved.
 func (h *DocumentsHandler) PayslipPDF(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -116,14 +114,12 @@ func (h *DocumentsHandler) PayslipPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !mayOpenPayslip(w, r, scope, ps) {
+		return
+	}
 	emp, err := h.payroll.GetEmployee(r.Context(), scope.TenantID, ps.EmployeeID)
 	if err != nil && !ent.IsNotFound(err) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch employee")
-		return
-	}
-
-	if !h.canDownloadPayslip(scope, emp) {
-		writeError(w, http.StatusForbidden, "forbidden", "not permitted to download this payslip")
 		return
 	}
 
@@ -150,35 +146,6 @@ func (h *DocumentsHandler) payslipPDFBytes(ctx context.Context, tenantID uuid.UU
 		return nil, "", "", err
 	}
 	return body, in.DocNumber + ".pdf", mime, nil
-}
-
-// canDownloadPayslip enforces the self-or-manager rule. Managers (manage/process perm)
-// and platform/superuser/service principals may download any payslip; a regular user may
-// download only the payslip of the employee linked to their SSO user.
-func (h *DocumentsHandler) canDownloadPayslip(scope RequestScope, emp *ent.Employee) bool {
-	c := scope.Claims
-	if c != nil && (c.IsPlatformOwner || c.IsSuperuser() || c.TrustedService() ||
-		c.HasPermission(permPayrollManage) || c.HasPermission(permPayrollProcess)) {
-		return true
-	}
-	if rbacService != nil && scope.UserID != uuid.Nil {
-		ctx := scope.Ctx
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		if perms, err := rbacService.GetUserPermissions(ctx, scope.TenantID, scope.UserID); err == nil {
-			for _, p := range perms {
-				if p.PermissionCode == permPayrollManage || p.PermissionCode == permPayrollProcess {
-					return true
-				}
-			}
-		}
-	}
-	// Self: the requesting SSO user owns the employee record.
-	if emp != nil && emp.UserID != nil && scope.UserID != uuid.Nil && *emp.UserID == scope.UserID {
-		return true
-	}
-	return false
 }
 
 // payslipInput assembles the employee/period identity for the payslip document,

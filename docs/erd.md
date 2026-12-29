@@ -76,6 +76,25 @@ erDiagram
 > bank_institution/bank_branch master (banks = treasury/payment-rail reference, plan §0a).
 > `HRDetails` has **no** `project_id` (projects-service owns projects).
 
+### Leaving, grievances, staffing plan, succession (2026-12-28)
+
+```mermaid
+erDiagram
+  Employee ||--o{ EmployeeExit : leaves
+  EmployeeExit ||--o{ ExitClearance : "hands back"
+  Employee ||--o{ Grievance : raises
+  JobTitle ||--o{ HeadcountPosition : planned
+  JobTitle ||--o{ SuccessionPlan : "key job"
+
+  EmployeeExit { uuid id PK; uuid tenant_id; uuid employee_id FK; string kind; string status; date notice_date; date last_working_day; json final_pay; json interview }
+  ExitClearance { uuid id PK; uuid tenant_id; uuid exit_id FK; string area; string title; uuid responsible_employee_id; string status; uuid loss_damage_id "charge" }
+  Grievance { uuid id PK; uuid tenant_id; string reference; uuid raised_by "empty when anonymous"; bool anonymous; uuid about_employee_id "person named"; uuid handler_employee_id; string status; date due_date; json log; uuid disciplinary_id }
+  HeadcountPosition { uuid id PK; uuid tenant_id; int year; uuid job_title_id; uuid department_id; uuid outlet_id; string employment_type; int planned; decimal monthly_cost; int start_month; string status }
+  SuccessionPlan { uuid id PK; uuid tenant_id; uuid job_title_id; uuid department_id; uuid incumbent_id; string risk; string impact; json candidates; date review_on }
+```
+
+Rules: [people-lifecycle.md](people-lifecycle.md).
+
 ---
 
 ## 3. Payroll + payroll settings (ERP-owned Kenyan statutory engine)

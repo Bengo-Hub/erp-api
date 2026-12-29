@@ -57,6 +57,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeedisciplinary"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeedocument"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeeducation"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeemetric"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeonboarding"
@@ -65,10 +66,13 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/esssettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exchangerate"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exchangerateapisettings"
+	"github.com/Bengo-Hub/erp-api/internal/ent/exitclearance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/expenseclaim"
 	"github.com/Bengo-Hub/erp-api/internal/ent/generalhrsettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/goal"
 	"github.com/Bengo-Hub/erp-api/internal/ent/goalprogress"
+	"github.com/Bengo-Hub/erp-api/internal/ent/grievance"
+	"github.com/Bengo-Hub/erp-api/internal/ent/headcountposition"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/idempotencykey"
 	"github.com/Bengo-Hub/erp-api/internal/ent/jobgroup"
@@ -117,6 +121,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/shiftrotation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffshiftoverride"
+	"github.com/Bengo-Hub/erp-api/internal/ent/successionplan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
@@ -224,6 +229,8 @@ type Client struct {
 	EmployeeDocument *EmployeeDocumentClient
 	// EmployeeEducation is the client for interacting with the EmployeeEducation builders.
 	EmployeeEducation *EmployeeEducationClient
+	// EmployeeExit is the client for interacting with the EmployeeExit builders.
+	EmployeeExit *EmployeeExitClient
 	// EmployeeLoan is the client for interacting with the EmployeeLoan builders.
 	EmployeeLoan *EmployeeLoanClient
 	// EmployeeMetric is the client for interacting with the EmployeeMetric builders.
@@ -238,6 +245,8 @@ type Client struct {
 	ExchangeRate *ExchangeRateClient
 	// ExchangeRateAPISettings is the client for interacting with the ExchangeRateAPISettings builders.
 	ExchangeRateAPISettings *ExchangeRateAPISettingsClient
+	// ExitClearance is the client for interacting with the ExitClearance builders.
+	ExitClearance *ExitClearanceClient
 	// ExpenseClaim is the client for interacting with the ExpenseClaim builders.
 	ExpenseClaim *ExpenseClaimClient
 	// GeneralHRSettings is the client for interacting with the GeneralHRSettings builders.
@@ -246,8 +255,12 @@ type Client struct {
 	Goal *GoalClient
 	// GoalProgress is the client for interacting with the GoalProgress builders.
 	GoalProgress *GoalProgressClient
+	// Grievance is the client for interacting with the Grievance builders.
+	Grievance *GrievanceClient
 	// HRDetails is the client for interacting with the HRDetails builders.
 	HRDetails *HRDetailsClient
+	// HeadcountPosition is the client for interacting with the HeadcountPosition builders.
+	HeadcountPosition *HeadcountPositionClient
 	// IdempotencyKey is the client for interacting with the IdempotencyKey builders.
 	IdempotencyKey *IdempotencyKeyClient
 	// JobGroup is the client for interacting with the JobGroup builders.
@@ -342,6 +355,8 @@ type Client struct {
 	StaffPurchaseDeduction *StaffPurchaseDeductionClient
 	// StaffShiftOverride is the client for interacting with the StaffShiftOverride builders.
 	StaffShiftOverride *StaffShiftOverrideClient
+	// SuccessionPlan is the client for interacting with the SuccessionPlan builders.
+	SuccessionPlan *SuccessionPlanClient
 	// Task is the client for interacting with the Task builders.
 	Task *TaskClient
 	// TaskComment is the client for interacting with the TaskComment builders.
@@ -423,6 +438,7 @@ func (c *Client) init() {
 	c.EmployeeDisciplinary = NewEmployeeDisciplinaryClient(c.config)
 	c.EmployeeDocument = NewEmployeeDocumentClient(c.config)
 	c.EmployeeEducation = NewEmployeeEducationClient(c.config)
+	c.EmployeeExit = NewEmployeeExitClient(c.config)
 	c.EmployeeLoan = NewEmployeeLoanClient(c.config)
 	c.EmployeeMetric = NewEmployeeMetricClient(c.config)
 	c.EmployeeOnboarding = NewEmployeeOnboardingClient(c.config)
@@ -430,11 +446,14 @@ func (c *Client) init() {
 	c.EmploymentHistory = NewEmploymentHistoryClient(c.config)
 	c.ExchangeRate = NewExchangeRateClient(c.config)
 	c.ExchangeRateAPISettings = NewExchangeRateAPISettingsClient(c.config)
+	c.ExitClearance = NewExitClearanceClient(c.config)
 	c.ExpenseClaim = NewExpenseClaimClient(c.config)
 	c.GeneralHRSettings = NewGeneralHRSettingsClient(c.config)
 	c.Goal = NewGoalClient(c.config)
 	c.GoalProgress = NewGoalProgressClient(c.config)
+	c.Grievance = NewGrievanceClient(c.config)
 	c.HRDetails = NewHRDetailsClient(c.config)
+	c.HeadcountPosition = NewHeadcountPositionClient(c.config)
 	c.IdempotencyKey = NewIdempotencyKeyClient(c.config)
 	c.JobGroup = NewJobGroupClient(c.config)
 	c.JobPosting = NewJobPostingClient(c.config)
@@ -482,6 +501,7 @@ func (c *Client) init() {
 	c.ShiftRotation = NewShiftRotationClient(c.config)
 	c.StaffPurchaseDeduction = NewStaffPurchaseDeductionClient(c.config)
 	c.StaffShiftOverride = NewStaffShiftOverrideClient(c.config)
+	c.SuccessionPlan = NewSuccessionPlanClient(c.config)
 	c.Task = NewTaskClient(c.config)
 	c.TaskComment = NewTaskCommentClient(c.config)
 	c.TaskLog = NewTaskLogClient(c.config)
@@ -630,6 +650,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		EmployeeDisciplinary:      NewEmployeeDisciplinaryClient(cfg),
 		EmployeeDocument:          NewEmployeeDocumentClient(cfg),
 		EmployeeEducation:         NewEmployeeEducationClient(cfg),
+		EmployeeExit:              NewEmployeeExitClient(cfg),
 		EmployeeLoan:              NewEmployeeLoanClient(cfg),
 		EmployeeMetric:            NewEmployeeMetricClient(cfg),
 		EmployeeOnboarding:        NewEmployeeOnboardingClient(cfg),
@@ -637,11 +658,14 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		EmploymentHistory:         NewEmploymentHistoryClient(cfg),
 		ExchangeRate:              NewExchangeRateClient(cfg),
 		ExchangeRateAPISettings:   NewExchangeRateAPISettingsClient(cfg),
+		ExitClearance:             NewExitClearanceClient(cfg),
 		ExpenseClaim:              NewExpenseClaimClient(cfg),
 		GeneralHRSettings:         NewGeneralHRSettingsClient(cfg),
 		Goal:                      NewGoalClient(cfg),
 		GoalProgress:              NewGoalProgressClient(cfg),
+		Grievance:                 NewGrievanceClient(cfg),
 		HRDetails:                 NewHRDetailsClient(cfg),
+		HeadcountPosition:         NewHeadcountPositionClient(cfg),
 		IdempotencyKey:            NewIdempotencyKeyClient(cfg),
 		JobGroup:                  NewJobGroupClient(cfg),
 		JobPosting:                NewJobPostingClient(cfg),
@@ -689,6 +713,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ShiftRotation:             NewShiftRotationClient(cfg),
 		StaffPurchaseDeduction:    NewStaffPurchaseDeductionClient(cfg),
 		StaffShiftOverride:        NewStaffShiftOverrideClient(cfg),
+		SuccessionPlan:            NewSuccessionPlanClient(cfg),
 		Task:                      NewTaskClient(cfg),
 		TaskComment:               NewTaskCommentClient(cfg),
 		TaskLog:                   NewTaskLogClient(cfg),
@@ -764,6 +789,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		EmployeeDisciplinary:      NewEmployeeDisciplinaryClient(cfg),
 		EmployeeDocument:          NewEmployeeDocumentClient(cfg),
 		EmployeeEducation:         NewEmployeeEducationClient(cfg),
+		EmployeeExit:              NewEmployeeExitClient(cfg),
 		EmployeeLoan:              NewEmployeeLoanClient(cfg),
 		EmployeeMetric:            NewEmployeeMetricClient(cfg),
 		EmployeeOnboarding:        NewEmployeeOnboardingClient(cfg),
@@ -771,11 +797,14 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		EmploymentHistory:         NewEmploymentHistoryClient(cfg),
 		ExchangeRate:              NewExchangeRateClient(cfg),
 		ExchangeRateAPISettings:   NewExchangeRateAPISettingsClient(cfg),
+		ExitClearance:             NewExitClearanceClient(cfg),
 		ExpenseClaim:              NewExpenseClaimClient(cfg),
 		GeneralHRSettings:         NewGeneralHRSettingsClient(cfg),
 		Goal:                      NewGoalClient(cfg),
 		GoalProgress:              NewGoalProgressClient(cfg),
+		Grievance:                 NewGrievanceClient(cfg),
 		HRDetails:                 NewHRDetailsClient(cfg),
+		HeadcountPosition:         NewHeadcountPositionClient(cfg),
 		IdempotencyKey:            NewIdempotencyKeyClient(cfg),
 		JobGroup:                  NewJobGroupClient(cfg),
 		JobPosting:                NewJobPostingClient(cfg),
@@ -823,6 +852,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ShiftRotation:             NewShiftRotationClient(cfg),
 		StaffPurchaseDeduction:    NewStaffPurchaseDeductionClient(cfg),
 		StaffShiftOverride:        NewStaffShiftOverrideClient(cfg),
+		SuccessionPlan:            NewSuccessionPlanClient(cfg),
 		Task:                      NewTaskClient(cfg),
 		TaskComment:               NewTaskCommentClient(cfg),
 		TaskLog:                   NewTaskLogClient(cfg),
@@ -876,10 +906,11 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ConsultantVoucher, c.ContactDetails, c.Contract, c.CustomUser, c.Department,
 		c.DeviceCommand, c.DocumentSequence, c.DocumentShare, c.ESSSettings,
 		c.Employee, c.EmployeeBankAccount, c.EmployeeBenefit, c.EmployeeDisciplinary,
-		c.EmployeeDocument, c.EmployeeEducation, c.EmployeeLoan, c.EmployeeMetric,
-		c.EmployeeOnboarding, c.EmployeeProjectAllocation, c.EmploymentHistory,
-		c.ExchangeRate, c.ExchangeRateAPISettings, c.ExpenseClaim, c.GeneralHRSettings,
-		c.Goal, c.GoalProgress, c.HRDetails, c.IdempotencyKey, c.JobGroup,
+		c.EmployeeDocument, c.EmployeeEducation, c.EmployeeExit, c.EmployeeLoan,
+		c.EmployeeMetric, c.EmployeeOnboarding, c.EmployeeProjectAllocation,
+		c.EmploymentHistory, c.ExchangeRate, c.ExchangeRateAPISettings,
+		c.ExitClearance, c.ExpenseClaim, c.GeneralHRSettings, c.Goal, c.GoalProgress,
+		c.Grievance, c.HRDetails, c.HeadcountPosition, c.IdempotencyKey, c.JobGroup,
 		c.JobPosting, c.JobTitle, c.LeaveBalance, c.LeaveCategory, c.LeaveEntitlement,
 		c.LeaveLog, c.LeaveRequest, c.LoanType, c.LossAndDamage, c.MetricCategory,
 		c.MetricTarget, c.MileageRoute, c.NextOfKin, c.OffDay, c.OnboardingTask,
@@ -890,10 +921,10 @@ func (c *Client) Use(hooks ...Hook) {
 		c.RecoveryLine, c.Region, c.RepayOption, c.ReviewMetric, c.Role,
 		c.RolePermission, c.SalaryDetails, c.ShiftAssignment, c.ShiftRoster,
 		c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
-		c.StaffShiftOverride, c.Task, c.TaskComment, c.TaskLog, c.Timesheet,
-		c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment, c.TrainingEvaluation,
-		c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift, c.WorkShiftSchedule,
-		c.WorkSite, c.WorkersUnion,
+		c.StaffShiftOverride, c.SuccessionPlan, c.Task, c.TaskComment, c.TaskLog,
+		c.Timesheet, c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment,
+		c.TrainingEvaluation, c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift,
+		c.WorkShiftSchedule, c.WorkSite, c.WorkersUnion,
 	} {
 		n.Use(hooks...)
 	}
@@ -913,10 +944,11 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ConsultantVoucher, c.ContactDetails, c.Contract, c.CustomUser, c.Department,
 		c.DeviceCommand, c.DocumentSequence, c.DocumentShare, c.ESSSettings,
 		c.Employee, c.EmployeeBankAccount, c.EmployeeBenefit, c.EmployeeDisciplinary,
-		c.EmployeeDocument, c.EmployeeEducation, c.EmployeeLoan, c.EmployeeMetric,
-		c.EmployeeOnboarding, c.EmployeeProjectAllocation, c.EmploymentHistory,
-		c.ExchangeRate, c.ExchangeRateAPISettings, c.ExpenseClaim, c.GeneralHRSettings,
-		c.Goal, c.GoalProgress, c.HRDetails, c.IdempotencyKey, c.JobGroup,
+		c.EmployeeDocument, c.EmployeeEducation, c.EmployeeExit, c.EmployeeLoan,
+		c.EmployeeMetric, c.EmployeeOnboarding, c.EmployeeProjectAllocation,
+		c.EmploymentHistory, c.ExchangeRate, c.ExchangeRateAPISettings,
+		c.ExitClearance, c.ExpenseClaim, c.GeneralHRSettings, c.Goal, c.GoalProgress,
+		c.Grievance, c.HRDetails, c.HeadcountPosition, c.IdempotencyKey, c.JobGroup,
 		c.JobPosting, c.JobTitle, c.LeaveBalance, c.LeaveCategory, c.LeaveEntitlement,
 		c.LeaveLog, c.LeaveRequest, c.LoanType, c.LossAndDamage, c.MetricCategory,
 		c.MetricTarget, c.MileageRoute, c.NextOfKin, c.OffDay, c.OnboardingTask,
@@ -927,10 +959,10 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.RecoveryLine, c.Region, c.RepayOption, c.ReviewMetric, c.Role,
 		c.RolePermission, c.SalaryDetails, c.ShiftAssignment, c.ShiftRoster,
 		c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
-		c.StaffShiftOverride, c.Task, c.TaskComment, c.TaskLog, c.Timesheet,
-		c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment, c.TrainingEvaluation,
-		c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift, c.WorkShiftSchedule,
-		c.WorkSite, c.WorkersUnion,
+		c.StaffShiftOverride, c.SuccessionPlan, c.Task, c.TaskComment, c.TaskLog,
+		c.Timesheet, c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment,
+		c.TrainingEvaluation, c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift,
+		c.WorkShiftSchedule, c.WorkSite, c.WorkersUnion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -1023,6 +1055,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EmployeeDocument.mutate(ctx, m)
 	case *EmployeeEducationMutation:
 		return c.EmployeeEducation.mutate(ctx, m)
+	case *EmployeeExitMutation:
+		return c.EmployeeExit.mutate(ctx, m)
 	case *EmployeeLoanMutation:
 		return c.EmployeeLoan.mutate(ctx, m)
 	case *EmployeeMetricMutation:
@@ -1037,6 +1071,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ExchangeRate.mutate(ctx, m)
 	case *ExchangeRateAPISettingsMutation:
 		return c.ExchangeRateAPISettings.mutate(ctx, m)
+	case *ExitClearanceMutation:
+		return c.ExitClearance.mutate(ctx, m)
 	case *ExpenseClaimMutation:
 		return c.ExpenseClaim.mutate(ctx, m)
 	case *GeneralHRSettingsMutation:
@@ -1045,8 +1081,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Goal.mutate(ctx, m)
 	case *GoalProgressMutation:
 		return c.GoalProgress.mutate(ctx, m)
+	case *GrievanceMutation:
+		return c.Grievance.mutate(ctx, m)
 	case *HRDetailsMutation:
 		return c.HRDetails.mutate(ctx, m)
+	case *HeadcountPositionMutation:
+		return c.HeadcountPosition.mutate(ctx, m)
 	case *IdempotencyKeyMutation:
 		return c.IdempotencyKey.mutate(ctx, m)
 	case *JobGroupMutation:
@@ -1141,6 +1181,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.StaffPurchaseDeduction.mutate(ctx, m)
 	case *StaffShiftOverrideMutation:
 		return c.StaffShiftOverride.mutate(ctx, m)
+	case *SuccessionPlanMutation:
+		return c.SuccessionPlan.mutate(ctx, m)
 	case *TaskMutation:
 		return c.Task.mutate(ctx, m)
 	case *TaskCommentMutation:
@@ -6872,6 +6914,139 @@ func (c *EmployeeEducationClient) mutate(ctx context.Context, m *EmployeeEducati
 	}
 }
 
+// EmployeeExitClient is a client for the EmployeeExit schema.
+type EmployeeExitClient struct {
+	config
+}
+
+// NewEmployeeExitClient returns a client for the EmployeeExit from the given config.
+func NewEmployeeExitClient(c config) *EmployeeExitClient {
+	return &EmployeeExitClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `employeeexit.Hooks(f(g(h())))`.
+func (c *EmployeeExitClient) Use(hooks ...Hook) {
+	c.hooks.EmployeeExit = append(c.hooks.EmployeeExit, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `employeeexit.Intercept(f(g(h())))`.
+func (c *EmployeeExitClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EmployeeExit = append(c.inters.EmployeeExit, interceptors...)
+}
+
+// Create returns a builder for creating a EmployeeExit entity.
+func (c *EmployeeExitClient) Create() *EmployeeExitCreate {
+	mutation := newEmployeeExitMutation(c.config, OpCreate)
+	return &EmployeeExitCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EmployeeExit entities.
+func (c *EmployeeExitClient) CreateBulk(builders ...*EmployeeExitCreate) *EmployeeExitCreateBulk {
+	return &EmployeeExitCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EmployeeExitClient) MapCreateBulk(slice any, setFunc func(*EmployeeExitCreate, int)) *EmployeeExitCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EmployeeExitCreateBulk{err: fmt.Errorf("calling to EmployeeExitClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EmployeeExitCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EmployeeExitCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EmployeeExit.
+func (c *EmployeeExitClient) Update() *EmployeeExitUpdate {
+	mutation := newEmployeeExitMutation(c.config, OpUpdate)
+	return &EmployeeExitUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EmployeeExitClient) UpdateOne(_m *EmployeeExit) *EmployeeExitUpdateOne {
+	mutation := newEmployeeExitMutation(c.config, OpUpdateOne, withEmployeeExit(_m))
+	return &EmployeeExitUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EmployeeExitClient) UpdateOneID(id uuid.UUID) *EmployeeExitUpdateOne {
+	mutation := newEmployeeExitMutation(c.config, OpUpdateOne, withEmployeeExitID(id))
+	return &EmployeeExitUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EmployeeExit.
+func (c *EmployeeExitClient) Delete() *EmployeeExitDelete {
+	mutation := newEmployeeExitMutation(c.config, OpDelete)
+	return &EmployeeExitDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EmployeeExitClient) DeleteOne(_m *EmployeeExit) *EmployeeExitDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EmployeeExitClient) DeleteOneID(id uuid.UUID) *EmployeeExitDeleteOne {
+	builder := c.Delete().Where(employeeexit.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EmployeeExitDeleteOne{builder}
+}
+
+// Query returns a query builder for EmployeeExit.
+func (c *EmployeeExitClient) Query() *EmployeeExitQuery {
+	return &EmployeeExitQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEmployeeExit},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EmployeeExit entity by its id.
+func (c *EmployeeExitClient) Get(ctx context.Context, id uuid.UUID) (*EmployeeExit, error) {
+	return c.Query().Where(employeeexit.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EmployeeExitClient) GetX(ctx context.Context, id uuid.UUID) *EmployeeExit {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *EmployeeExitClient) Hooks() []Hook {
+	return c.hooks.EmployeeExit
+}
+
+// Interceptors returns the client interceptors.
+func (c *EmployeeExitClient) Interceptors() []Interceptor {
+	return c.inters.EmployeeExit
+}
+
+func (c *EmployeeExitClient) mutate(ctx context.Context, m *EmployeeExitMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EmployeeExitCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EmployeeExitUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EmployeeExitUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EmployeeExitDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EmployeeExit mutation op: %q", m.Op())
+	}
+}
+
 // EmployeeLoanClient is a client for the EmployeeLoan schema.
 type EmployeeLoanClient struct {
 	config
@@ -7803,6 +7978,139 @@ func (c *ExchangeRateAPISettingsClient) mutate(ctx context.Context, m *ExchangeR
 	}
 }
 
+// ExitClearanceClient is a client for the ExitClearance schema.
+type ExitClearanceClient struct {
+	config
+}
+
+// NewExitClearanceClient returns a client for the ExitClearance from the given config.
+func NewExitClearanceClient(c config) *ExitClearanceClient {
+	return &ExitClearanceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `exitclearance.Hooks(f(g(h())))`.
+func (c *ExitClearanceClient) Use(hooks ...Hook) {
+	c.hooks.ExitClearance = append(c.hooks.ExitClearance, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `exitclearance.Intercept(f(g(h())))`.
+func (c *ExitClearanceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ExitClearance = append(c.inters.ExitClearance, interceptors...)
+}
+
+// Create returns a builder for creating a ExitClearance entity.
+func (c *ExitClearanceClient) Create() *ExitClearanceCreate {
+	mutation := newExitClearanceMutation(c.config, OpCreate)
+	return &ExitClearanceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ExitClearance entities.
+func (c *ExitClearanceClient) CreateBulk(builders ...*ExitClearanceCreate) *ExitClearanceCreateBulk {
+	return &ExitClearanceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ExitClearanceClient) MapCreateBulk(slice any, setFunc func(*ExitClearanceCreate, int)) *ExitClearanceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ExitClearanceCreateBulk{err: fmt.Errorf("calling to ExitClearanceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ExitClearanceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ExitClearanceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ExitClearance.
+func (c *ExitClearanceClient) Update() *ExitClearanceUpdate {
+	mutation := newExitClearanceMutation(c.config, OpUpdate)
+	return &ExitClearanceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ExitClearanceClient) UpdateOne(_m *ExitClearance) *ExitClearanceUpdateOne {
+	mutation := newExitClearanceMutation(c.config, OpUpdateOne, withExitClearance(_m))
+	return &ExitClearanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ExitClearanceClient) UpdateOneID(id uuid.UUID) *ExitClearanceUpdateOne {
+	mutation := newExitClearanceMutation(c.config, OpUpdateOne, withExitClearanceID(id))
+	return &ExitClearanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ExitClearance.
+func (c *ExitClearanceClient) Delete() *ExitClearanceDelete {
+	mutation := newExitClearanceMutation(c.config, OpDelete)
+	return &ExitClearanceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ExitClearanceClient) DeleteOne(_m *ExitClearance) *ExitClearanceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ExitClearanceClient) DeleteOneID(id uuid.UUID) *ExitClearanceDeleteOne {
+	builder := c.Delete().Where(exitclearance.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ExitClearanceDeleteOne{builder}
+}
+
+// Query returns a query builder for ExitClearance.
+func (c *ExitClearanceClient) Query() *ExitClearanceQuery {
+	return &ExitClearanceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeExitClearance},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ExitClearance entity by its id.
+func (c *ExitClearanceClient) Get(ctx context.Context, id uuid.UUID) (*ExitClearance, error) {
+	return c.Query().Where(exitclearance.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ExitClearanceClient) GetX(ctx context.Context, id uuid.UUID) *ExitClearance {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ExitClearanceClient) Hooks() []Hook {
+	return c.hooks.ExitClearance
+}
+
+// Interceptors returns the client interceptors.
+func (c *ExitClearanceClient) Interceptors() []Interceptor {
+	return c.inters.ExitClearance
+}
+
+func (c *ExitClearanceClient) mutate(ctx context.Context, m *ExitClearanceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ExitClearanceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ExitClearanceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ExitClearanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ExitClearanceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ExitClearance mutation op: %q", m.Op())
+	}
+}
+
 // ExpenseClaimClient is a client for the ExpenseClaim schema.
 type ExpenseClaimClient struct {
 	config
@@ -8335,6 +8643,139 @@ func (c *GoalProgressClient) mutate(ctx context.Context, m *GoalProgressMutation
 	}
 }
 
+// GrievanceClient is a client for the Grievance schema.
+type GrievanceClient struct {
+	config
+}
+
+// NewGrievanceClient returns a client for the Grievance from the given config.
+func NewGrievanceClient(c config) *GrievanceClient {
+	return &GrievanceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `grievance.Hooks(f(g(h())))`.
+func (c *GrievanceClient) Use(hooks ...Hook) {
+	c.hooks.Grievance = append(c.hooks.Grievance, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `grievance.Intercept(f(g(h())))`.
+func (c *GrievanceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Grievance = append(c.inters.Grievance, interceptors...)
+}
+
+// Create returns a builder for creating a Grievance entity.
+func (c *GrievanceClient) Create() *GrievanceCreate {
+	mutation := newGrievanceMutation(c.config, OpCreate)
+	return &GrievanceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Grievance entities.
+func (c *GrievanceClient) CreateBulk(builders ...*GrievanceCreate) *GrievanceCreateBulk {
+	return &GrievanceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *GrievanceClient) MapCreateBulk(slice any, setFunc func(*GrievanceCreate, int)) *GrievanceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &GrievanceCreateBulk{err: fmt.Errorf("calling to GrievanceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*GrievanceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &GrievanceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Grievance.
+func (c *GrievanceClient) Update() *GrievanceUpdate {
+	mutation := newGrievanceMutation(c.config, OpUpdate)
+	return &GrievanceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *GrievanceClient) UpdateOne(_m *Grievance) *GrievanceUpdateOne {
+	mutation := newGrievanceMutation(c.config, OpUpdateOne, withGrievance(_m))
+	return &GrievanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *GrievanceClient) UpdateOneID(id uuid.UUID) *GrievanceUpdateOne {
+	mutation := newGrievanceMutation(c.config, OpUpdateOne, withGrievanceID(id))
+	return &GrievanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Grievance.
+func (c *GrievanceClient) Delete() *GrievanceDelete {
+	mutation := newGrievanceMutation(c.config, OpDelete)
+	return &GrievanceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *GrievanceClient) DeleteOne(_m *Grievance) *GrievanceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *GrievanceClient) DeleteOneID(id uuid.UUID) *GrievanceDeleteOne {
+	builder := c.Delete().Where(grievance.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &GrievanceDeleteOne{builder}
+}
+
+// Query returns a query builder for Grievance.
+func (c *GrievanceClient) Query() *GrievanceQuery {
+	return &GrievanceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeGrievance},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Grievance entity by its id.
+func (c *GrievanceClient) Get(ctx context.Context, id uuid.UUID) (*Grievance, error) {
+	return c.Query().Where(grievance.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *GrievanceClient) GetX(ctx context.Context, id uuid.UUID) *Grievance {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *GrievanceClient) Hooks() []Hook {
+	return c.hooks.Grievance
+}
+
+// Interceptors returns the client interceptors.
+func (c *GrievanceClient) Interceptors() []Interceptor {
+	return c.inters.Grievance
+}
+
+func (c *GrievanceClient) mutate(ctx context.Context, m *GrievanceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&GrievanceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&GrievanceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&GrievanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&GrievanceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Grievance mutation op: %q", m.Op())
+	}
+}
+
 // HRDetailsClient is a client for the HRDetails schema.
 type HRDetailsClient struct {
 	config
@@ -8465,6 +8906,139 @@ func (c *HRDetailsClient) mutate(ctx context.Context, m *HRDetailsMutation) (Val
 		return (&HRDetailsDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown HRDetails mutation op: %q", m.Op())
+	}
+}
+
+// HeadcountPositionClient is a client for the HeadcountPosition schema.
+type HeadcountPositionClient struct {
+	config
+}
+
+// NewHeadcountPositionClient returns a client for the HeadcountPosition from the given config.
+func NewHeadcountPositionClient(c config) *HeadcountPositionClient {
+	return &HeadcountPositionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `headcountposition.Hooks(f(g(h())))`.
+func (c *HeadcountPositionClient) Use(hooks ...Hook) {
+	c.hooks.HeadcountPosition = append(c.hooks.HeadcountPosition, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `headcountposition.Intercept(f(g(h())))`.
+func (c *HeadcountPositionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HeadcountPosition = append(c.inters.HeadcountPosition, interceptors...)
+}
+
+// Create returns a builder for creating a HeadcountPosition entity.
+func (c *HeadcountPositionClient) Create() *HeadcountPositionCreate {
+	mutation := newHeadcountPositionMutation(c.config, OpCreate)
+	return &HeadcountPositionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HeadcountPosition entities.
+func (c *HeadcountPositionClient) CreateBulk(builders ...*HeadcountPositionCreate) *HeadcountPositionCreateBulk {
+	return &HeadcountPositionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HeadcountPositionClient) MapCreateBulk(slice any, setFunc func(*HeadcountPositionCreate, int)) *HeadcountPositionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HeadcountPositionCreateBulk{err: fmt.Errorf("calling to HeadcountPositionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HeadcountPositionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HeadcountPositionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HeadcountPosition.
+func (c *HeadcountPositionClient) Update() *HeadcountPositionUpdate {
+	mutation := newHeadcountPositionMutation(c.config, OpUpdate)
+	return &HeadcountPositionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HeadcountPositionClient) UpdateOne(_m *HeadcountPosition) *HeadcountPositionUpdateOne {
+	mutation := newHeadcountPositionMutation(c.config, OpUpdateOne, withHeadcountPosition(_m))
+	return &HeadcountPositionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HeadcountPositionClient) UpdateOneID(id uuid.UUID) *HeadcountPositionUpdateOne {
+	mutation := newHeadcountPositionMutation(c.config, OpUpdateOne, withHeadcountPositionID(id))
+	return &HeadcountPositionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HeadcountPosition.
+func (c *HeadcountPositionClient) Delete() *HeadcountPositionDelete {
+	mutation := newHeadcountPositionMutation(c.config, OpDelete)
+	return &HeadcountPositionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HeadcountPositionClient) DeleteOne(_m *HeadcountPosition) *HeadcountPositionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HeadcountPositionClient) DeleteOneID(id uuid.UUID) *HeadcountPositionDeleteOne {
+	builder := c.Delete().Where(headcountposition.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HeadcountPositionDeleteOne{builder}
+}
+
+// Query returns a query builder for HeadcountPosition.
+func (c *HeadcountPositionClient) Query() *HeadcountPositionQuery {
+	return &HeadcountPositionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHeadcountPosition},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HeadcountPosition entity by its id.
+func (c *HeadcountPositionClient) Get(ctx context.Context, id uuid.UUID) (*HeadcountPosition, error) {
+	return c.Query().Where(headcountposition.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HeadcountPositionClient) GetX(ctx context.Context, id uuid.UUID) *HeadcountPosition {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HeadcountPositionClient) Hooks() []Hook {
+	return c.hooks.HeadcountPosition
+}
+
+// Interceptors returns the client interceptors.
+func (c *HeadcountPositionClient) Interceptors() []Interceptor {
+	return c.inters.HeadcountPosition
+}
+
+func (c *HeadcountPositionClient) mutate(ctx context.Context, m *HeadcountPositionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HeadcountPositionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HeadcountPositionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HeadcountPositionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HeadcountPositionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HeadcountPosition mutation op: %q", m.Op())
 	}
 }
 
@@ -14831,6 +15405,139 @@ func (c *StaffShiftOverrideClient) mutate(ctx context.Context, m *StaffShiftOver
 	}
 }
 
+// SuccessionPlanClient is a client for the SuccessionPlan schema.
+type SuccessionPlanClient struct {
+	config
+}
+
+// NewSuccessionPlanClient returns a client for the SuccessionPlan from the given config.
+func NewSuccessionPlanClient(c config) *SuccessionPlanClient {
+	return &SuccessionPlanClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `successionplan.Hooks(f(g(h())))`.
+func (c *SuccessionPlanClient) Use(hooks ...Hook) {
+	c.hooks.SuccessionPlan = append(c.hooks.SuccessionPlan, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `successionplan.Intercept(f(g(h())))`.
+func (c *SuccessionPlanClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SuccessionPlan = append(c.inters.SuccessionPlan, interceptors...)
+}
+
+// Create returns a builder for creating a SuccessionPlan entity.
+func (c *SuccessionPlanClient) Create() *SuccessionPlanCreate {
+	mutation := newSuccessionPlanMutation(c.config, OpCreate)
+	return &SuccessionPlanCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SuccessionPlan entities.
+func (c *SuccessionPlanClient) CreateBulk(builders ...*SuccessionPlanCreate) *SuccessionPlanCreateBulk {
+	return &SuccessionPlanCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SuccessionPlanClient) MapCreateBulk(slice any, setFunc func(*SuccessionPlanCreate, int)) *SuccessionPlanCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SuccessionPlanCreateBulk{err: fmt.Errorf("calling to SuccessionPlanClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SuccessionPlanCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SuccessionPlanCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SuccessionPlan.
+func (c *SuccessionPlanClient) Update() *SuccessionPlanUpdate {
+	mutation := newSuccessionPlanMutation(c.config, OpUpdate)
+	return &SuccessionPlanUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SuccessionPlanClient) UpdateOne(_m *SuccessionPlan) *SuccessionPlanUpdateOne {
+	mutation := newSuccessionPlanMutation(c.config, OpUpdateOne, withSuccessionPlan(_m))
+	return &SuccessionPlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SuccessionPlanClient) UpdateOneID(id uuid.UUID) *SuccessionPlanUpdateOne {
+	mutation := newSuccessionPlanMutation(c.config, OpUpdateOne, withSuccessionPlanID(id))
+	return &SuccessionPlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SuccessionPlan.
+func (c *SuccessionPlanClient) Delete() *SuccessionPlanDelete {
+	mutation := newSuccessionPlanMutation(c.config, OpDelete)
+	return &SuccessionPlanDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SuccessionPlanClient) DeleteOne(_m *SuccessionPlan) *SuccessionPlanDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SuccessionPlanClient) DeleteOneID(id uuid.UUID) *SuccessionPlanDeleteOne {
+	builder := c.Delete().Where(successionplan.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SuccessionPlanDeleteOne{builder}
+}
+
+// Query returns a query builder for SuccessionPlan.
+func (c *SuccessionPlanClient) Query() *SuccessionPlanQuery {
+	return &SuccessionPlanQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSuccessionPlan},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SuccessionPlan entity by its id.
+func (c *SuccessionPlanClient) Get(ctx context.Context, id uuid.UUID) (*SuccessionPlan, error) {
+	return c.Query().Where(successionplan.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SuccessionPlanClient) GetX(ctx context.Context, id uuid.UUID) *SuccessionPlan {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SuccessionPlanClient) Hooks() []Hook {
+	return c.hooks.SuccessionPlan
+}
+
+// Interceptors returns the client interceptors.
+func (c *SuccessionPlanClient) Interceptors() []Interceptor {
+	return c.inters.SuccessionPlan
+}
+
+func (c *SuccessionPlanClient) mutate(ctx context.Context, m *SuccessionPlanMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SuccessionPlanCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SuccessionPlanUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SuccessionPlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SuccessionPlanDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SuccessionPlan mutation op: %q", m.Op())
+	}
+}
+
 // TaskClient is a client for the Task schema.
 type TaskClient struct {
 	config
@@ -16801,21 +17508,22 @@ type (
 		ContactDetails, Contract, CustomUser, Department, DeviceCommand,
 		DocumentSequence, DocumentShare, ESSSettings, Employee, EmployeeBankAccount,
 		EmployeeBenefit, EmployeeDisciplinary, EmployeeDocument, EmployeeEducation,
-		EmployeeLoan, EmployeeMetric, EmployeeOnboarding, EmployeeProjectAllocation,
-		EmploymentHistory, ExchangeRate, ExchangeRateAPISettings, ExpenseClaim,
-		GeneralHRSettings, Goal, GoalProgress, HRDetails, IdempotencyKey, JobGroup,
-		JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement, LeaveLog,
-		LeaveRequest, LoanType, LossAndDamage, MetricCategory, MetricTarget,
+		EmployeeExit, EmployeeLoan, EmployeeMetric, EmployeeOnboarding,
+		EmployeeProjectAllocation, EmploymentHistory, ExchangeRate,
+		ExchangeRateAPISettings, ExitClearance, ExpenseClaim, GeneralHRSettings, Goal,
+		GoalProgress, Grievance, HRDetails, HeadcountPosition, IdempotencyKey,
+		JobGroup, JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement,
+		LeaveLog, LeaveRequest, LoanType, LossAndDamage, MetricCategory, MetricTarget,
 		MileageRoute, NextOfKin, OffDay, OnboardingTask, OutboxEvent, OvertimeRequest,
 		PayrollComponent, PayrollFormula, PayrollFormulaItem, PayrollRelief,
 		PayrollRunJob, PayrollSplitRatio, Payslip, PayslipAudit, PayslipLine,
 		PerformanceMetric, PerformanceReview, Permission, PieceOutput, PieceRate,
 		PublicHoliday, RecoveryLine, Region, RepayOption, ReviewMetric, Role,
 		RolePermission, SalaryDetails, ShiftAssignment, ShiftRoster, ShiftRosterSlot,
-		ShiftRotation, StaffPurchaseDeduction, StaffShiftOverride, Task, TaskComment,
-		TaskLog, Timesheet, TimesheetEntry, TrainingCourse, TrainingEnrollment,
-		TrainingEvaluation, UserRoleAssignment, WithHoldingTax, WorkShift,
-		WorkShiftSchedule, WorkSite, WorkersUnion []ent.Hook
+		ShiftRotation, StaffPurchaseDeduction, StaffShiftOverride, SuccessionPlan,
+		Task, TaskComment, TaskLog, Timesheet, TimesheetEntry, TrainingCourse,
+		TrainingEnrollment, TrainingEvaluation, UserRoleAssignment, WithHoldingTax,
+		WorkShift, WorkShiftSchedule, WorkSite, WorkersUnion []ent.Hook
 	}
 	inters struct {
 		AccessEvent, Advance, ApiRequestMetric, AppSetting, Application, Appraisal,
@@ -16827,21 +17535,22 @@ type (
 		ContactDetails, Contract, CustomUser, Department, DeviceCommand,
 		DocumentSequence, DocumentShare, ESSSettings, Employee, EmployeeBankAccount,
 		EmployeeBenefit, EmployeeDisciplinary, EmployeeDocument, EmployeeEducation,
-		EmployeeLoan, EmployeeMetric, EmployeeOnboarding, EmployeeProjectAllocation,
-		EmploymentHistory, ExchangeRate, ExchangeRateAPISettings, ExpenseClaim,
-		GeneralHRSettings, Goal, GoalProgress, HRDetails, IdempotencyKey, JobGroup,
-		JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement, LeaveLog,
-		LeaveRequest, LoanType, LossAndDamage, MetricCategory, MetricTarget,
+		EmployeeExit, EmployeeLoan, EmployeeMetric, EmployeeOnboarding,
+		EmployeeProjectAllocation, EmploymentHistory, ExchangeRate,
+		ExchangeRateAPISettings, ExitClearance, ExpenseClaim, GeneralHRSettings, Goal,
+		GoalProgress, Grievance, HRDetails, HeadcountPosition, IdempotencyKey,
+		JobGroup, JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement,
+		LeaveLog, LeaveRequest, LoanType, LossAndDamage, MetricCategory, MetricTarget,
 		MileageRoute, NextOfKin, OffDay, OnboardingTask, OutboxEvent, OvertimeRequest,
 		PayrollComponent, PayrollFormula, PayrollFormulaItem, PayrollRelief,
 		PayrollRunJob, PayrollSplitRatio, Payslip, PayslipAudit, PayslipLine,
 		PerformanceMetric, PerformanceReview, Permission, PieceOutput, PieceRate,
 		PublicHoliday, RecoveryLine, Region, RepayOption, ReviewMetric, Role,
 		RolePermission, SalaryDetails, ShiftAssignment, ShiftRoster, ShiftRosterSlot,
-		ShiftRotation, StaffPurchaseDeduction, StaffShiftOverride, Task, TaskComment,
-		TaskLog, Timesheet, TimesheetEntry, TrainingCourse, TrainingEnrollment,
-		TrainingEvaluation, UserRoleAssignment, WithHoldingTax, WorkShift,
-		WorkShiftSchedule, WorkSite, WorkersUnion []ent.Interceptor
+		ShiftRotation, StaffPurchaseDeduction, StaffShiftOverride, SuccessionPlan,
+		Task, TaskComment, TaskLog, Timesheet, TimesheetEntry, TrainingCourse,
+		TrainingEnrollment, TrainingEvaluation, UserRoleAssignment, WithHoldingTax,
+		WorkShift, WorkShiftSchedule, WorkSite, WorkersUnion []ent.Interceptor
 	}
 )
 

@@ -66,8 +66,9 @@ func (h *ReportsHandler) producers() map[string]periodReport {
 func (h *ReportsHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/reports", func(rr chi.Router) {
 		// Statutory payroll returns + payroll schedules (all period-scoped).
-		rr.Get("/p9", h.period(h.svc.P9))
-		rr.Get("/p9a", h.period(h.svc.P9A))
+		// The yearly tax card: everybody's for reports.view, an employee's own otherwise.
+		rr.Get("/p9", h.ownPeriod(h.svc.P9))
+		rr.Get("/p9a", h.ownPeriod(h.svc.P9A))
 		rr.Get("/p10", h.period(h.svc.P10))
 		rr.Get("/p10a", h.period(h.svc.P10A))
 		rr.Get("/statutory", h.period(h.svc.Statutory))
@@ -104,50 +105,33 @@ func (h *ReportsHandler) RegisterRoutes(r chi.Router) {
 // the same period-scoped producers as the GET endpoints.
 func (h *ReportsHandler) Export(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permReportsView) {
+	if !ok {
 		return
 	}
 	reportType := chi.URLParam(r, "type")
 	if afn, ok := h.attendanceProducers()[reportType]; ok {
-		h.exportAttendance(w, r, scope, reportType, afn)
+		if requirePermission(w, scope, permReportsView) {
+			h.exportAttendance(w, r, scope, reportType, afn)
+		}
 		return
 	}
 	fn, found := h.producers()[reportType]
 	if !found {
-		writeError(w, http.StatusNotFound, "not_found", "unknown report type: "+reportType)
+		if requirePermission(w, scope, permReportsView) {
+			writeError(w, http.StatusNotFound, "not_found", "unknown report type: "+reportType)
+		}
+		return
+	}
+	rep, ok := h.run(w, r, scope, fn, ownCards[reportType])
+	if !ok {
 		return
 	}
 
 	rawFormat := defaultStr(r.URL.Query().Get("format"), "pdf")
-	year := atoiDefault(r.URL.Query().Get("year"), 0)
-	month := atoiDefault(r.URL.Query().Get("month"), 0)
-	if year == 0 {
-		writeError(w, http.StatusBadRequest, "bad_request", "year is required")
-		return
-	}
-	f, err := reports.ResolvePeriod(year, month, optionalUUIDParam(r, "outlet_id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		return
-	}
-	f.DepartmentID, f.RegionID = optionalUUIDParam(r, "department_id"), optionalUUIDParam(r, "region_id")
-	f.Deduction = r.URL.Query().Get("deduction")
-
-	rep, err := fn(r.Context(), scope.TenantID, f)
-	if errors.Is(err, reports.ErrBadFilter) {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		return
-	}
-	if err != nil {
-		h.log.Error("report export", zap.Error(err))
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to generate report")
-		return
-	}
-
 	// CSV (iTax / spreadsheet) is rendered straight from the Report envelope — no docs dependency.
 	if rawFormat == "csv" {
-		name := reportType + "-" + strconv.Itoa(year)
-		if month > 0 {
+		name := reportType + "-" + r.URL.Query().Get("year")
+		if month := atoiDefault(r.URL.Query().Get("month"), 0); month > 0 {
 			name += "-" + strconv.Itoa(month)
 		}
 		writeReportCSV(w, rep, name+".csv")
@@ -199,38 +183,65 @@ func defaultStr(s, def string) string {
 	return s
 }
 
-// period adapts a period-scoped report to an http.HandlerFunc, parsing year/month/outlet.
-func (h *ReportsHandler) period(fn periodReport) http.HandlerFunc {
+// ownCards are the reports an employee may open for themself: their yearly tax deduction card.
+var ownCards = map[string]bool{"p9": true, "p9a": true}
+
+// period adapts a period-scoped report to an http.HandlerFunc.
+func (h *ReportsHandler) period(fn periodReport) http.HandlerFunc { return h.serve(fn, false) }
+
+// ownPeriod is period for a report an employee may also open for themself.
+func (h *ReportsHandler) ownPeriod(fn periodReport) http.HandlerFunc { return h.serve(fn, true) }
+
+func (h *ReportsHandler) serve(fn periodReport, own bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		scope, ok := scopeFromRequest(w, r)
-		if !ok || !requirePermission(w, scope, permReportsView) {
+		if !ok {
 			return
 		}
-		year := atoiDefault(r.URL.Query().Get("year"), 0)
-		month := atoiDefault(r.URL.Query().Get("month"), 0)
-		if year == 0 {
-			writeError(w, http.StatusBadRequest, "bad_request", "year is required")
-			return
+		if rep, ok := h.run(w, r, scope, fn, own); ok {
+			writeJSON(w, http.StatusOK, rep)
 		}
-		f, err := reports.ResolvePeriod(year, month, optionalUUIDParam(r, "outlet_id"))
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-			return
-		}
-		f.DepartmentID, f.RegionID = optionalUUIDParam(r, "department_id"), optionalUUIDParam(r, "region_id")
-		f.Deduction = r.URL.Query().Get("deduction")
-		rep, err := fn(r.Context(), scope.TenantID, f)
-		if errors.Is(err, reports.ErrBadFilter) {
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-			return
-		}
-		if err != nil {
-			h.log.Error("report", zap.Error(err))
-			writeError(w, http.StatusInternalServerError, "internal_error", "failed to generate report")
-			return
-		}
-		writeJSON(w, http.StatusOK, rep)
 	}
+}
+
+// run builds a period-scoped report from the query (year, month, outlet, department, region,
+// deduction) and answers the request itself when it cannot. With own set, a caller without
+// reports.view, or one who asks with ?mine=true, gets the report of their own payslips.
+func (h *ReportsHandler) run(w http.ResponseWriter, r *http.Request, scope RequestScope, fn periodReport, own bool) (*reports.Report, bool) {
+	q := r.URL.Query()
+	var employeeID *uuid.UUID
+	if own && (q.Get("mine") == "true" || !hasPermission(scope, permReportsView)) {
+		_, id, ok := selfEmployee(w, r)
+		if !ok {
+			return nil, false
+		}
+		employeeID = &id
+	} else if !requirePermission(w, scope, permReportsView) {
+		return nil, false
+	}
+	year := atoiDefault(q.Get("year"), 0)
+	if year == 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "year is required")
+		return nil, false
+	}
+	f, err := reports.ResolvePeriod(year, atoiDefault(q.Get("month"), 0), optionalUUIDParam(r, "outlet_id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return nil, false
+	}
+	f.DepartmentID, f.RegionID = optionalUUIDParam(r, "department_id"), optionalUUIDParam(r, "region_id")
+	f.Deduction, f.EmployeeID = q.Get("deduction"), employeeID
+	rep, err := fn(r.Context(), scope.TenantID, f)
+	if errors.Is(err, reports.ErrBadFilter) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return nil, false
+	}
+	if err != nil {
+		h.log.Error("report", zap.Error(err))
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to generate report")
+		return nil, false
+	}
+	return rep, true
 }
 
 func (h *ReportsHandler) Headcount(w http.ResponseWriter, r *http.Request) {

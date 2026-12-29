@@ -232,19 +232,17 @@ func (h *PayrollHandler) ListPayslips(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// ESS: ?mine=true is self-service (caller's own payslips only) and bypasses the
-	// manager payroll-view permission; otherwise the manager perm is required.
-	mine := r.URL.Query().Get("mine") == "true"
-	if !mine && !requirePermission(w, scope, permPayrollView) {
+	everyone := hasPermission(scope, permPayrollView)
+	empID, ok := recordsOf(w, r, scope, everyone)
+	if !ok {
 		return
 	}
-	var period *time.Time
+	f := payroll.PayslipFilter{EmployeeID: empID, Released: !everyone || r.URL.Query().Get("mine") == "true"}
 	if p, has := parsePeriod(r.URL.Query().Get("payment_period")); has {
-		period = &p
+		f.Period = &p
 	}
-	empID := selfOrParamEmployeeID(r, scope)
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.ListPayslips(r.Context(), scope.TenantID, period, empID, p.Limit, p.Offset)
+	rows, total, err := h.svc.ListPayslips(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list payslips")
 		return
@@ -258,7 +256,7 @@ func (h *PayrollHandler) ListPayslips(w http.ResponseWriter, r *http.Request) {
 
 func (h *PayrollHandler) GetPayslip(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -275,7 +273,23 @@ func (h *PayrollHandler) GetPayslip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch payslip")
 		return
 	}
+	if !mayOpenPayslip(w, r, scope, ps) {
+		return
+	}
 	writeJSON(w, http.StatusOK, h.payslipView(r.Context(), scope.TenantID, ps))
+}
+
+// mayOpenPayslip opens any payslip for whoever sees payroll, and for everybody else their own once it
+// is approved or paid.
+func mayOpenPayslip(w http.ResponseWriter, r *http.Request, scope RequestScope, ps *ent.Payslip) bool {
+	if hasPermission(scope, permPayrollView) {
+		return true
+	}
+	if !payroll.IsReleased(ps) {
+		writeError(w, http.StatusNotFound, "not_found", "payslip not found")
+		return false
+	}
+	return mayOpenRecordOf(w, r, scope, false, ps.EmployeeID)
 }
 
 func (h *PayrollHandler) DeletePayslip(w http.ResponseWriter, r *http.Request) {
@@ -818,10 +832,13 @@ func advanceView(a *ent.Advance, name string) map[string]any {
 
 func (h *PayrollHandler) ListAdvances(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
+	if !ok {
+		return
+	}
 	status := r.URL.Query().Get("status")
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListAdvances(r.Context(), scope.TenantID, empID, status, p.Limit, p.Offset)
@@ -952,10 +969,13 @@ func lossDamageView(l *ent.LossAndDamage, name string) map[string]any {
 
 func (h *PayrollHandler) ListLossDamages(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
+	if !ok {
+		return
+	}
 	status := r.URL.Query().Get("status")
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListLossDamages(r.Context(), scope.TenantID, empID, status, p.Limit, p.Offset)
@@ -1169,10 +1189,13 @@ func claimStatus(c *ent.ExpenseClaim) string {
 
 func (h *PayrollHandler) ListClaims(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
+	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
+	if !ok {
+		return
+	}
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListClaims(r.Context(), scope.TenantID, empID, p.Limit, p.Offset)
 	if err != nil {
@@ -1189,7 +1212,7 @@ func (h *PayrollHandler) ListClaims(w http.ResponseWriter, r *http.Request) {
 
 func (h *PayrollHandler) GetClaim(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -1204,6 +1227,9 @@ func (h *PayrollHandler) GetClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch claim")
+		return
+	}
+	if !mayOpenRecordOf(w, r, scope, hasPermission(scope, permPayrollView), c.EmployeeID) {
 		return
 	}
 	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, c.EmployeeID)

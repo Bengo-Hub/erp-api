@@ -12,6 +12,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/appsetting"
+	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 )
 
 // Levy bases say, per earning, which levies it counts for: PAYE, NSSF, SHIF, Housing Levy, and
@@ -40,9 +41,14 @@ type LevyRule struct {
 // LevyBases maps earning codes to their rules.
 type LevyBases map[string][]LevyRule
 
-// DefaultLevyFlags is the treatment of an earning without a rule.
+// DefaultLevyFlags is the treatment of an earning without a rule. Pay at the end of employment
+// (unused leave, notice, severance) is not regular salary: income tax counts it and the levies on
+// monthly earnings do not.
 func DefaultLevyFlags(code, taxableStatus string) LevyFlags {
 	in := taxableStatus != "nontaxable"
+	if finalpay.IsEarning(code) {
+		return LevyFlags{PAYE: in}
+	}
 	return LevyFlags{PAYE: in, NSSF: in, SHIF: in, HousingLevy: in, Pensionable: code == "basic"}
 }
 

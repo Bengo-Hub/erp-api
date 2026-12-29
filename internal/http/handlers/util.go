@@ -12,8 +12,11 @@ import (
 	"github.com/Bengo-Hub/pagination"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
+	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
 // writeJSON writes the payload as a JSON response with the given status code.
@@ -56,12 +59,35 @@ func clientMessage(err error) string {
 	return err.Error()
 }
 
+// writeServiceError answers a failed service call: 400 with the reason when the rules refuse it, 404
+// for a record that is not the caller's, 409 for a clash with another record. Anything else is
+// logged, and the user reads only what did not work.
+func writeServiceError(w http.ResponseWriter, log *zap.Logger, err error, what string) {
+	var refused *refuse.Error
+	switch {
+	case errors.As(err, &refused):
+		writeError(w, http.StatusBadRequest, "not_allowed", refused.Message)
+	case ent.IsNotFound(err) || errors.Is(err, tenantref.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "not found")
+	case ent.IsConstraintError(err):
+		msg := clientMessage(err)
+		if msg == err.Error() {
+			msg = "this clashes with another record"
+		}
+		writeError(w, http.StatusConflict, "conflict", msg)
+	default:
+		log.Error("failed to "+what, zap.Error(err))
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to "+what)
+	}
+}
+
 // uniqueViolationMessages maps a unique index name to the message a user sees when a save breaks it.
 var uniqueViolationMessages = map[string]string{
 	"employee_tenant_id_national_id":                "Another employee already has this national ID",
 	"employee_tenant_id_device_pin":                 "Another employee already uses this device PIN",
 	"publicholiday_tenant_id_date_county":           "A holiday for this county already falls on that date",
 	"staffshiftoverride_tenant_id_employee_id_date": "This employee already has a shift override on that date",
+	"employeeexit_one_open":                         "This employee already has an exit in progress",
 }
 
 // writePaginated writes a list response using the shared pagination envelope

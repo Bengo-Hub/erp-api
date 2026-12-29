@@ -20,7 +20,7 @@ import (
 
 func TestTemplateKeys(t *testing.T) {
 	keys := TemplateKeys()
-	if len(keys) != 8 || keys[len(keys)-1] != KeyShareholdersAgreement {
+	if len(keys) != 9 || keys[len(keys)-1] != KeyShareholdersAgreement {
 		t.Fatalf("keys: %v", keys)
 	}
 	for _, k := range keys {

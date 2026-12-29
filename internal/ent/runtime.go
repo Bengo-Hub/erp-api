@@ -46,6 +46,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeedisciplinary"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeedocument"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeeducation"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeemetric"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeonboarding"
@@ -54,10 +55,13 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/esssettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exchangerate"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exchangerateapisettings"
+	"github.com/Bengo-Hub/erp-api/internal/ent/exitclearance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/expenseclaim"
 	"github.com/Bengo-Hub/erp-api/internal/ent/generalhrsettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/goal"
 	"github.com/Bengo-Hub/erp-api/internal/ent/goalprogress"
+	"github.com/Bengo-Hub/erp-api/internal/ent/grievance"
+	"github.com/Bengo-Hub/erp-api/internal/ent/headcountposition"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/idempotencykey"
 	"github.com/Bengo-Hub/erp-api/internal/ent/jobgroup"
@@ -106,6 +110,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/shiftrotation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffshiftoverride"
+	"github.com/Bengo-Hub/erp-api/internal/ent/successionplan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
@@ -1260,6 +1265,30 @@ func init() {
 	employeeeducationDescID := employeeeducationFields[0].Descriptor()
 	// employeeeducation.DefaultID holds the default value on creation for the id field.
 	employeeeducation.DefaultID = employeeeducationDescID.Default.(func() uuid.UUID)
+	employeeexitFields := schema.EmployeeExit{}.Fields()
+	_ = employeeexitFields
+	// employeeexitDescKind is the schema descriptor for kind field.
+	employeeexitDescKind := employeeexitFields[3].Descriptor()
+	// employeeexit.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	employeeexit.KindValidator = employeeexitDescKind.Validators[0].(func(string) error)
+	// employeeexitDescRequestedByEmployee is the schema descriptor for requested_by_employee field.
+	employeeexitDescRequestedByEmployee := employeeexitFields[12].Descriptor()
+	// employeeexit.DefaultRequestedByEmployee holds the default value on creation for the requested_by_employee field.
+	employeeexit.DefaultRequestedByEmployee = employeeexitDescRequestedByEmployee.Default.(bool)
+	// employeeexitDescCreatedAt is the schema descriptor for created_at field.
+	employeeexitDescCreatedAt := employeeexitFields[15].Descriptor()
+	// employeeexit.DefaultCreatedAt holds the default value on creation for the created_at field.
+	employeeexit.DefaultCreatedAt = employeeexitDescCreatedAt.Default.(func() time.Time)
+	// employeeexitDescUpdatedAt is the schema descriptor for updated_at field.
+	employeeexitDescUpdatedAt := employeeexitFields[16].Descriptor()
+	// employeeexit.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	employeeexit.DefaultUpdatedAt = employeeexitDescUpdatedAt.Default.(func() time.Time)
+	// employeeexit.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	employeeexit.UpdateDefaultUpdatedAt = employeeexitDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// employeeexitDescID is the schema descriptor for id field.
+	employeeexitDescID := employeeexitFields[0].Descriptor()
+	// employeeexit.DefaultID holds the default value on creation for the id field.
+	employeeexit.DefaultID = employeeexitDescID.Default.(func() uuid.UUID)
 	employeeloanFields := schema.EmployeeLoan{}.Fields()
 	_ = employeeloanFields
 	// employeeloanDescPrincipalAmount is the schema descriptor for principal_amount field.
@@ -1434,6 +1463,34 @@ func init() {
 	exchangerateapisettingsDescID := exchangerateapisettingsFields[0].Descriptor()
 	// exchangerateapisettings.DefaultID holds the default value on creation for the id field.
 	exchangerateapisettings.DefaultID = exchangerateapisettingsDescID.Default.(func() uuid.UUID)
+	exitclearanceFields := schema.ExitClearance{}.Fields()
+	_ = exitclearanceFields
+	// exitclearanceDescArea is the schema descriptor for area field.
+	exitclearanceDescArea := exitclearanceFields[3].Descriptor()
+	// exitclearance.DefaultArea holds the default value on creation for the area field.
+	exitclearance.DefaultArea = exitclearanceDescArea.Default.(string)
+	// exitclearanceDescTitle is the schema descriptor for title field.
+	exitclearanceDescTitle := exitclearanceFields[4].Descriptor()
+	// exitclearance.TitleValidator is a validator for the "title" field. It is called by the builders before save.
+	exitclearance.TitleValidator = exitclearanceDescTitle.Validators[0].(func(string) error)
+	// exitclearanceDescPosition is the schema descriptor for position field.
+	exitclearanceDescPosition := exitclearanceFields[5].Descriptor()
+	// exitclearance.DefaultPosition holds the default value on creation for the position field.
+	exitclearance.DefaultPosition = exitclearanceDescPosition.Default.(int)
+	// exitclearanceDescCreatedAt is the schema descriptor for created_at field.
+	exitclearanceDescCreatedAt := exitclearanceFields[12].Descriptor()
+	// exitclearance.DefaultCreatedAt holds the default value on creation for the created_at field.
+	exitclearance.DefaultCreatedAt = exitclearanceDescCreatedAt.Default.(func() time.Time)
+	// exitclearanceDescUpdatedAt is the schema descriptor for updated_at field.
+	exitclearanceDescUpdatedAt := exitclearanceFields[13].Descriptor()
+	// exitclearance.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	exitclearance.DefaultUpdatedAt = exitclearanceDescUpdatedAt.Default.(func() time.Time)
+	// exitclearance.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	exitclearance.UpdateDefaultUpdatedAt = exitclearanceDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// exitclearanceDescID is the schema descriptor for id field.
+	exitclearanceDescID := exitclearanceFields[0].Descriptor()
+	// exitclearance.DefaultID holds the default value on creation for the id field.
+	exitclearance.DefaultID = exitclearanceDescID.Default.(func() uuid.UUID)
 	expenseclaimFields := schema.ExpenseClaim{}.Fields()
 	_ = expenseclaimFields
 	// expenseclaimDescApproved is the schema descriptor for approved field.
@@ -1580,6 +1637,38 @@ func init() {
 	goalprogressDescID := goalprogressFields[0].Descriptor()
 	// goalprogress.DefaultID holds the default value on creation for the id field.
 	goalprogress.DefaultID = goalprogressDescID.Default.(func() uuid.UUID)
+	grievanceFields := schema.Grievance{}.Fields()
+	_ = grievanceFields
+	// grievanceDescReference is the schema descriptor for reference field.
+	grievanceDescReference := grievanceFields[2].Descriptor()
+	// grievance.ReferenceValidator is a validator for the "reference" field. It is called by the builders before save.
+	grievance.ReferenceValidator = grievanceDescReference.Validators[0].(func(string) error)
+	// grievanceDescAnonymous is the schema descriptor for anonymous field.
+	grievanceDescAnonymous := grievanceFields[4].Descriptor()
+	// grievance.DefaultAnonymous holds the default value on creation for the anonymous field.
+	grievance.DefaultAnonymous = grievanceDescAnonymous.Default.(bool)
+	// grievanceDescCategory is the schema descriptor for category field.
+	grievanceDescCategory := grievanceFields[5].Descriptor()
+	// grievance.DefaultCategory holds the default value on creation for the category field.
+	grievance.DefaultCategory = grievanceDescCategory.Default.(string)
+	// grievanceDescSubject is the schema descriptor for subject field.
+	grievanceDescSubject := grievanceFields[6].Descriptor()
+	// grievance.SubjectValidator is a validator for the "subject" field. It is called by the builders before save.
+	grievance.SubjectValidator = grievanceDescSubject.Validators[0].(func(string) error)
+	// grievanceDescCreatedAt is the schema descriptor for created_at field.
+	grievanceDescCreatedAt := grievanceFields[16].Descriptor()
+	// grievance.DefaultCreatedAt holds the default value on creation for the created_at field.
+	grievance.DefaultCreatedAt = grievanceDescCreatedAt.Default.(func() time.Time)
+	// grievanceDescUpdatedAt is the schema descriptor for updated_at field.
+	grievanceDescUpdatedAt := grievanceFields[17].Descriptor()
+	// grievance.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	grievance.DefaultUpdatedAt = grievanceDescUpdatedAt.Default.(func() time.Time)
+	// grievance.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	grievance.UpdateDefaultUpdatedAt = grievanceDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// grievanceDescID is the schema descriptor for id field.
+	grievanceDescID := grievanceFields[0].Descriptor()
+	// grievance.DefaultID holds the default value on creation for the id field.
+	grievance.DefaultID = grievanceDescID.Default.(func() uuid.UUID)
 	hrdetailsFields := schema.HRDetails{}.Fields()
 	_ = hrdetailsFields
 	// hrdetailsDescCreatedAt is the schema descriptor for created_at field.
@@ -1596,6 +1685,52 @@ func init() {
 	hrdetailsDescID := hrdetailsFields[0].Descriptor()
 	// hrdetails.DefaultID holds the default value on creation for the id field.
 	hrdetails.DefaultID = hrdetailsDescID.Default.(func() uuid.UUID)
+	headcountpositionFields := schema.HeadcountPosition{}.Fields()
+	_ = headcountpositionFields
+	// headcountpositionDescPlanned is the schema descriptor for planned field.
+	headcountpositionDescPlanned := headcountpositionFields[7].Descriptor()
+	// headcountposition.DefaultPlanned holds the default value on creation for the planned field.
+	headcountposition.DefaultPlanned = headcountpositionDescPlanned.Default.(int)
+	// headcountposition.PlannedValidator is a validator for the "planned" field. It is called by the builders before save.
+	headcountposition.PlannedValidator = headcountpositionDescPlanned.Validators[0].(func(int) error)
+	// headcountpositionDescMonthlyCost is the schema descriptor for monthly_cost field.
+	headcountpositionDescMonthlyCost := headcountpositionFields[8].Descriptor()
+	// headcountposition.DefaultMonthlyCost holds the default value on creation for the monthly_cost field.
+	headcountposition.DefaultMonthlyCost = headcountpositionDescMonthlyCost.Default.(decimal.Decimal)
+	// headcountpositionDescStartMonth is the schema descriptor for start_month field.
+	headcountpositionDescStartMonth := headcountpositionFields[9].Descriptor()
+	// headcountposition.DefaultStartMonth holds the default value on creation for the start_month field.
+	headcountposition.DefaultStartMonth = headcountpositionDescStartMonth.Default.(int)
+	// headcountposition.StartMonthValidator is a validator for the "start_month" field. It is called by the builders before save.
+	headcountposition.StartMonthValidator = func() func(int) error {
+		validators := headcountpositionDescStartMonth.Validators
+		fns := [...]func(int) error{
+			validators[0].(func(int) error),
+			validators[1].(func(int) error),
+		}
+		return func(start_month int) error {
+			for _, fn := range fns {
+				if err := fn(start_month); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// headcountpositionDescCreatedAt is the schema descriptor for created_at field.
+	headcountpositionDescCreatedAt := headcountpositionFields[14].Descriptor()
+	// headcountposition.DefaultCreatedAt holds the default value on creation for the created_at field.
+	headcountposition.DefaultCreatedAt = headcountpositionDescCreatedAt.Default.(func() time.Time)
+	// headcountpositionDescUpdatedAt is the schema descriptor for updated_at field.
+	headcountpositionDescUpdatedAt := headcountpositionFields[15].Descriptor()
+	// headcountposition.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	headcountposition.DefaultUpdatedAt = headcountpositionDescUpdatedAt.Default.(func() time.Time)
+	// headcountposition.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	headcountposition.UpdateDefaultUpdatedAt = headcountpositionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// headcountpositionDescID is the schema descriptor for id field.
+	headcountpositionDescID := headcountpositionFields[0].Descriptor()
+	// headcountposition.DefaultID holds the default value on creation for the id field.
+	headcountposition.DefaultID = headcountpositionDescID.Default.(func() uuid.UUID)
 	idempotencykeyFields := schema.IdempotencyKey{}.Fields()
 	_ = idempotencykeyFields
 	// idempotencykeyDescKey is the schema descriptor for key field.
@@ -1976,6 +2111,10 @@ func init() {
 	offday.DefaultID = offdayDescID.Default.(func() uuid.UUID)
 	onboardingtaskFields := schema.OnboardingTask{}.Fields()
 	_ = onboardingtaskFields
+	// onboardingtaskDescCategory is the schema descriptor for category field.
+	onboardingtaskDescCategory := onboardingtaskFields[3].Descriptor()
+	// onboardingtask.DefaultCategory holds the default value on creation for the category field.
+	onboardingtask.DefaultCategory = onboardingtaskDescCategory.Default.(string)
 	// onboardingtaskDescOrder is the schema descriptor for order field.
 	onboardingtaskDescOrder := onboardingtaskFields[5].Descriptor()
 	// onboardingtask.DefaultOrder holds the default value on creation for the order field.
@@ -2894,6 +3033,22 @@ func init() {
 	staffshiftoverrideDescID := staffshiftoverrideFields[0].Descriptor()
 	// staffshiftoverride.DefaultID holds the default value on creation for the id field.
 	staffshiftoverride.DefaultID = staffshiftoverrideDescID.Default.(func() uuid.UUID)
+	successionplanFields := schema.SuccessionPlan{}.Fields()
+	_ = successionplanFields
+	// successionplanDescCreatedAt is the schema descriptor for created_at field.
+	successionplanDescCreatedAt := successionplanFields[10].Descriptor()
+	// successionplan.DefaultCreatedAt holds the default value on creation for the created_at field.
+	successionplan.DefaultCreatedAt = successionplanDescCreatedAt.Default.(func() time.Time)
+	// successionplanDescUpdatedAt is the schema descriptor for updated_at field.
+	successionplanDescUpdatedAt := successionplanFields[11].Descriptor()
+	// successionplan.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	successionplan.DefaultUpdatedAt = successionplanDescUpdatedAt.Default.(func() time.Time)
+	// successionplan.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	successionplan.UpdateDefaultUpdatedAt = successionplanDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// successionplanDescID is the schema descriptor for id field.
+	successionplanDescID := successionplanFields[0].Descriptor()
+	// successionplan.DefaultID holds the default value on creation for the id field.
+	successionplan.DefaultID = successionplanDescID.Default.(func() uuid.UUID)
 	taskFields := schema.Task{}.Fields()
 	_ = taskFields
 	// taskDescTitle is the schema descriptor for title field.

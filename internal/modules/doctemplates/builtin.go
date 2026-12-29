@@ -1,5 +1,19 @@
 package doctemplates
 
+// certificateOfServiceHTML is the built-in certificate a leaver gets. It holds only what the
+// Employment Act asks for (s.51): the employer, the person, the dates, the work and its place. It
+// says nothing about conduct; a reference is a separate letter the employer may refuse.
+const certificateOfServiceHTML = `<p>Date: {{date}}</p>` +
+	`<p><b>To whom it may concern</b></p>` +
+	`<p>This is to certify that <b>{{employee_name}}</b> was employed by <b>{{company_name}}</b>, of {{company_address}}.</p>` +
+	`<ul>` +
+	`<li>Employment started on: <b>{{start_date}}</b></li>` +
+	`<li>Employment ended on: <b>{{last_day}}</b></li>` +
+	`<li>Nature of work: <b>{{role_title}}</b></li>` +
+	`<li>Usual place of work: <b>{{place_of_work}}</b></li>` +
+	`</ul>` +
+	`<p>This certificate is issued under section 51 of the Employment Act.</p>`
+
 // shareholdersAgreementHTML is the built-in shareholders' agreement. Companies customise it into
 // their own charter; the platform can replace it for every company.
 const shareholdersAgreementHTML = `<p>This Shareholders' Agreement is made on {{date}} between the shareholders of <b>{{company_name}}</b> (the "Company"), whose registered office is at {{company_address}}, as recorded in the Company's register of members (each a "Shareholder").</p>` +

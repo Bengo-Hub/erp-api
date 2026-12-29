@@ -1596,6 +1596,57 @@ var (
 			},
 		},
 	}
+	// EmployeeExitsColumns holds the columns for the "employee_exits" table.
+	EmployeeExitsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "employee_id", Type: field.TypeUUID},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"requested", "open", "closed", "cancelled"}, Default: "open"},
+		{Name: "notice_date", Type: field.TypeTime, Nullable: true},
+		{Name: "last_working_day", Type: field.TypeTime},
+		{Name: "reason", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "final_pay", Type: field.TypeJSON, Nullable: true},
+		{Name: "final_payslip_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "interview", Type: field.TypeJSON, Nullable: true},
+		{Name: "cancel_reason", Type: field.TypeString, Nullable: true},
+		{Name: "requested_by_employee", Type: field.TypeBool, Default: false},
+		{Name: "created_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "closed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// EmployeeExitsTable holds the schema information for the "employee_exits" table.
+	EmployeeExitsTable = &schema.Table{
+		Name:       "employee_exits",
+		Columns:    EmployeeExitsColumns,
+		PrimaryKey: []*schema.Column{EmployeeExitsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "employeeexit_tenant_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{EmployeeExitsColumns[1], EmployeeExitsColumns[4]},
+			},
+			{
+				Name:    "employeeexit_tenant_id_employee_id",
+				Unique:  false,
+				Columns: []*schema.Column{EmployeeExitsColumns[1], EmployeeExitsColumns[2]},
+			},
+			{
+				Name:    "employeeexit_tenant_id_last_working_day",
+				Unique:  false,
+				Columns: []*schema.Column{EmployeeExitsColumns[1], EmployeeExitsColumns[6]},
+			},
+			{
+				Name:    "employeeexit_one_open",
+				Unique:  true,
+				Columns: []*schema.Column{EmployeeExitsColumns[2]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "status = 'open'",
+				},
+			},
+		},
+	}
 	// EmployeeLoansColumns holds the columns for the "employee_loans" table.
 	EmployeeLoansColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -1826,6 +1877,41 @@ var (
 			},
 		},
 	}
+	// ExitClearancesColumns holds the columns for the "exit_clearances" table.
+	ExitClearancesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "exit_id", Type: field.TypeUUID},
+		{Name: "area", Type: field.TypeString, Default: "HR"},
+		{Name: "title", Type: field.TypeString},
+		{Name: "position", Type: field.TypeInt, Default: 0},
+		{Name: "responsible_employee_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "cleared", "not_needed"}, Default: "pending"},
+		{Name: "note", Type: field.TypeString, Nullable: true},
+		{Name: "loss_damage_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "done_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "done_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// ExitClearancesTable holds the schema information for the "exit_clearances" table.
+	ExitClearancesTable = &schema.Table{
+		Name:       "exit_clearances",
+		Columns:    ExitClearancesColumns,
+		PrimaryKey: []*schema.Column{ExitClearancesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "exitclearance_tenant_id_exit_id",
+				Unique:  false,
+				Columns: []*schema.Column{ExitClearancesColumns[1], ExitClearancesColumns[2]},
+			},
+			{
+				Name:    "exitclearance_tenant_id_responsible_employee_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{ExitClearancesColumns[1], ExitClearancesColumns[6], ExitClearancesColumns[7]},
+			},
+		},
+	}
 	// ExpenseClaimsColumns holds the columns for the "expense_claims" table.
 	ExpenseClaimsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -1973,6 +2059,55 @@ var (
 			},
 		},
 	}
+	// GrievancesColumns holds the columns for the "grievances" table.
+	GrievancesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "reference", Type: field.TypeString},
+		{Name: "raised_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "anonymous", Type: field.TypeBool, Default: false},
+		{Name: "category", Type: field.TypeString, Default: "other"},
+		{Name: "subject", Type: field.TypeString},
+		{Name: "details", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "about_employee_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "handler_employee_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"new", "in_review", "resolved", "appealed", "closed", "withdrawn"}, Default: "new"},
+		{Name: "due_date", Type: field.TypeTime, Nullable: true},
+		{Name: "outcome", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "resolved_at", Type: field.TypeTime, Nullable: true},
+		{Name: "log", Type: field.TypeJSON, Nullable: true},
+		{Name: "disciplinary_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// GrievancesTable holds the schema information for the "grievances" table.
+	GrievancesTable = &schema.Table{
+		Name:       "grievances",
+		Columns:    GrievancesColumns,
+		PrimaryKey: []*schema.Column{GrievancesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "grievance_tenant_id_reference",
+				Unique:  true,
+				Columns: []*schema.Column{GrievancesColumns[1], GrievancesColumns[2]},
+			},
+			{
+				Name:    "grievance_tenant_id_status_due_date",
+				Unique:  false,
+				Columns: []*schema.Column{GrievancesColumns[1], GrievancesColumns[10], GrievancesColumns[11]},
+			},
+			{
+				Name:    "grievance_tenant_id_raised_by",
+				Unique:  false,
+				Columns: []*schema.Column{GrievancesColumns[1], GrievancesColumns[3]},
+			},
+			{
+				Name:    "grievance_tenant_id_handler_employee_id",
+				Unique:  false,
+				Columns: []*schema.Column{GrievancesColumns[1], GrievancesColumns[9]},
+			},
+		},
+	}
 	// HrDetailsColumns holds the columns for the "hr_details" table.
 	HrDetailsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -2003,6 +2138,43 @@ var (
 				Name:    "hrdetails_employee_id",
 				Unique:  false,
 				Columns: []*schema.Column{HrDetailsColumns[2]},
+			},
+		},
+	}
+	// HeadcountPositionsColumns holds the columns for the "headcount_positions" table.
+	HeadcountPositionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "year", Type: field.TypeInt},
+		{Name: "department_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "job_title_id", Type: field.TypeUUID},
+		{Name: "outlet_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "employment_type", Type: field.TypeString, Nullable: true},
+		{Name: "planned", Type: field.TypeInt, Default: 1},
+		{Name: "monthly_cost", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
+		{Name: "start_month", Type: field.TypeInt, Default: 1},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"draft", "approved", "frozen"}, Default: "draft"},
+		{Name: "note", Type: field.TypeString, Nullable: true},
+		{Name: "approved_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "approved_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// HeadcountPositionsTable holds the schema information for the "headcount_positions" table.
+	HeadcountPositionsTable = &schema.Table{
+		Name:       "headcount_positions",
+		Columns:    HeadcountPositionsColumns,
+		PrimaryKey: []*schema.Column{HeadcountPositionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "headcountposition_tenant_id_year",
+				Unique:  false,
+				Columns: []*schema.Column{HeadcountPositionsColumns[1], HeadcountPositionsColumns[2]},
+			},
+			{
+				Name:    "headcountposition_tenant_id_year_job_title_id",
+				Unique:  false,
+				Columns: []*schema.Column{HeadcountPositionsColumns[1], HeadcountPositionsColumns[2], HeadcountPositionsColumns[4]},
 			},
 		},
 	}
@@ -2526,7 +2698,7 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "onboarding_id", Type: field.TypeUUID},
-		{Name: "category", Type: field.TypeEnum, Enums: []string{"IT", "HR", "Training", "Other"}, Default: "Other"},
+		{Name: "category", Type: field.TypeString, Default: "Other"},
 		{Name: "title", Type: field.TypeString},
 		{Name: "order", Type: field.TypeInt, Default: 0},
 		{Name: "is_done", Type: field.TypeBool, Default: false},
@@ -3711,6 +3883,39 @@ var (
 			},
 		},
 	}
+	// SuccessionPlansColumns holds the columns for the "succession_plans" table.
+	SuccessionPlansColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "job_title_id", Type: field.TypeUUID},
+		{Name: "department_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "incumbent_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "risk", Type: field.TypeEnum, Enums: []string{"low", "medium", "high"}, Default: "medium"},
+		{Name: "impact", Type: field.TypeEnum, Enums: []string{"low", "medium", "high"}, Default: "medium"},
+		{Name: "candidates", Type: field.TypeJSON, Nullable: true},
+		{Name: "note", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "review_on", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// SuccessionPlansTable holds the schema information for the "succession_plans" table.
+	SuccessionPlansTable = &schema.Table{
+		Name:       "succession_plans",
+		Columns:    SuccessionPlansColumns,
+		PrimaryKey: []*schema.Column{SuccessionPlansColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "successionplan_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{SuccessionPlansColumns[1]},
+			},
+			{
+				Name:    "successionplan_tenant_id_incumbent_id",
+				Unique:  false,
+				Columns: []*schema.Column{SuccessionPlansColumns[1], SuccessionPlansColumns[4]},
+			},
+		},
+	}
 	// TasksColumns holds the columns for the "tasks" table.
 	TasksColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -4245,6 +4450,7 @@ var (
 		EmployeeDisciplinariesTable,
 		EmployeeDocumentsTable,
 		EmployeeEducationsTable,
+		EmployeeExitsTable,
 		EmployeeLoansTable,
 		EmployeeMetricsTable,
 		EmployeeOnboardingsTable,
@@ -4252,11 +4458,14 @@ var (
 		EmploymentHistoriesTable,
 		ExchangeRatesTable,
 		ExchangeRateAPISettingsTable,
+		ExitClearancesTable,
 		ExpenseClaimsTable,
 		GeneralHrSettingsTable,
 		GoalsTable,
 		GoalProgressesTable,
+		GrievancesTable,
 		HrDetailsTable,
+		HeadcountPositionsTable,
 		IdempotencyKeysTable,
 		JobGroupsTable,
 		JobPostingsTable,
@@ -4304,6 +4513,7 @@ var (
 		ShiftRotationsTable,
 		StaffPurchaseDeductionsTable,
 		StaffShiftOverridesTable,
+		SuccessionPlansTable,
 		TasksTable,
 		TaskCommentsTable,
 		TaskLogsTable,
