@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/field"
 	"github.com/shopspring/decimal"
 )
@@ -33,6 +34,26 @@ func rateField(name string) ent.Field {
 	return field.Other(name, decimal.Decimal{}).
 		SchemaType(map[string]string{"postgres": "numeric(10,4)"}).
 		Default(decimal.Zero)
+}
+
+// addedMoneyField is moneyField for a column added to a table that already has rows. The
+// default of moneyField lives in Go only, so the start-up migration would add the column as
+// NOT NULL without a value and PostgreSQL refuses that. This one has the zero in the
+// database as well.
+func addedMoneyField(name string) ent.Field {
+	return field.Other(name, decimal.Decimal{}).
+		SchemaType(map[string]string{"postgres": "numeric(18,4)"}).
+		Default(decimal.Zero).
+		Annotations(entsql.DefaultExpr("0"))
+}
+
+// addedRateField is rateField for a column added to a table that already has rows, see
+// addedMoneyField.
+func addedRateField(name string) ent.Field {
+	return field.Other(name, decimal.Decimal{}).
+		SchemaType(map[string]string{"postgres": "numeric(10,4)"}).
+		Default(decimal.Zero).
+		Annotations(entsql.DefaultExpr("0"))
 }
 
 // daysField builds a decimal column for leave/work day quantities (numeric(7,2)) —

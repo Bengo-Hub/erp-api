@@ -26,7 +26,7 @@ func (LoanType) Fields() []ent.Field {
 		rateField("round_off"),
 
 		// The usual terms of this kind of loan: a new loan starts with them and may differ.
-		rateField("interest_rate"),
+		addedRateField("interest_rate"),
 		field.String("interest_method").Default("none").Comment("none | flat | reducing"),
 		field.String("interest_period").Default("year").Comment("What the rate covers: year | month | once"),
 		field.Int("installments").Default(0).Comment("Usual number of monthly installments, 0 = decided per loan"),
