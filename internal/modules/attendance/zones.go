@@ -23,7 +23,7 @@ type tenantZones struct {
 func CompanyZone(ctx context.Context, orm *ent.Client, tenantID uuid.UUID) (*time.Location, error) {
 	zone, _ := time.LoadLocation(defaultZone)
 	name, err := orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).
-		Select(companysettings.FieldTimezone).Limit(1).Strings(ctx)
+		Limit(1).Select(companysettings.FieldTimezone).Strings(ctx)
 	if err != nil || len(name) == 0 || name[0] == "" {
 		return zone, err
 	}
