@@ -13,8 +13,8 @@ import (
 )
 
 // Cron runs the attendance background work on every replica's ticker; the shared cache leases
-// make sure each unit of work runs once fleet-wide: rotation advance once a day, auto-absent
-// once per tenant and work day, and the punch processor sweep under an exclusive lease.
+// make sure each unit of work runs once fleet-wide: auto-absent once per tenant and work day, and
+// the punch processor sweep under an exclusive lease.
 type Cron struct {
 	svc      *Service
 	rdb      redis.UniversalClient
@@ -54,13 +54,6 @@ func (c *Cron) Start(ctx context.Context) {
 
 func (c *Cron) tick(ctx context.Context) {
 	now := time.Now()
-	if sharedcache.ClaimPeriod(ctx, "erp:attendance:rotations", 24*time.Hour) {
-		if n, err := c.svc.AdvanceRotations(ctx, now); err != nil {
-			c.log.Error("rotation advance failed", zap.Error(err))
-		} else if n > 0 {
-			c.log.Info("rotations advanced", zap.Int("count", n))
-		}
-	}
 	c.runOnce(ctx, "erp:attendance:punch-sweep", c.interval, func(ctx context.Context) error {
 		_, err := c.svc.ProcessPendingPunches(ctx, uuid.Nil)
 		return err

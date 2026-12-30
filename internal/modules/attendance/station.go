@@ -185,14 +185,14 @@ func (s *Service) StationByToken(ctx context.Context, token string) (*ent.Attend
 	return dev, nil
 }
 
-// stationStaff limits employees to those who clock in on a station: current staff of its outlet
-// and those without an outlet, or everyone when the station has none.
-func stationStaff(q *ent.EmployeeQuery, dev *ent.AttendanceDevice) *ent.EmployeeQuery {
-	q = q.Where(employee.TenantID(dev.TenantID), employee.Deleted(false), employee.Terminated(false))
-	if dev.OutletID != nil {
-		q = q.Where(employee.Or(employee.OutletIDIsNil(), employee.OutletID(*dev.OutletID)))
+// stationStaff is who clocks in on a station: current staff of its outlet and those without an
+// outlet, or everyone when the station has none, whose hours are kept.
+func (s *Service) stationStaff(ctx context.Context, dev *ent.AttendanceDevice) (*ent.EmployeeQuery, error) {
+	kept, err := s.hoursKept(ctx, dev.TenantID)
+	if err != nil {
+		return nil, err
 	}
-	return q
+	return currentStaff(s.orm.Employee.Query(), dev.TenantID, dev.OutletID).Where(kept), nil
 }
 
 func personName(e *ent.Employee) string {
@@ -218,13 +218,17 @@ func (s *Service) Station(ctx context.Context, dev *ent.AttendanceDevice) (*Stat
 			view.Outlet = o.Name
 		}
 	}
-	rows, err := stationStaff(s.orm.Employee.Query(), dev).All(ctx)
+	staff, err := s.stationStaff(ctx, dev)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := staff.All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("attendance: station staff: %w", err)
 	}
 	emps := make([]*ent.Employee, 0, len(rows))
 	for _, e := range rows {
-		if attendanceMode(e) != AttendanceModeNone && personName(e) != "" {
+		if personName(e) != "" {
 			emps = append(emps, e)
 		}
 	}
@@ -338,7 +342,11 @@ func (s *Service) StationClock(ctx context.Context, dev *ent.AttendanceDevice, i
 
 // stationEmployee loads someone who may clock in on the station.
 func (s *Service) stationEmployee(ctx context.Context, dev *ent.AttendanceDevice, id uuid.UUID) (*ent.Employee, error) {
-	emp, err := stationStaff(s.orm.Employee.Query(), dev).Where(employee.ID(id)).Only(ctx)
+	staff, err := s.stationStaff(ctx, dev)
+	if err != nil {
+		return nil, err
+	}
+	emp, err := staff.Where(employee.ID(id)).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, ErrEmployeeNotFound
 	}

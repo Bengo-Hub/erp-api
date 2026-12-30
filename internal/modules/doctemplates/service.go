@@ -21,9 +21,8 @@ import (
 
 // AppSetting keys.
 const (
-	KeyOfficerPay = "officer_remuneration"
-	KeyTemplates  = "document_templates"
-	KeySharing    = "document_sharing"
+	KeyTemplates = "document_templates"
+	KeySharing   = "document_sharing"
 )
 
 // ErrInvalid wraps a validation failure (the handlers answer 400).
@@ -43,11 +42,6 @@ func NewService(orm *ent.Client, system uuid.UUID) *Service {
 
 // SystemTenant is the platform tenant id.
 func (s *Service) SystemTenant() uuid.UUID { return s.system }
-
-var paySpec = inherited.Spec[employees.OfficerPay]{
-	Key: KeyOfficerPay, Default: employees.DefaultOfficerPay,
-	Validate: func(p employees.OfficerPay) error { return p.Validate() },
-}
 
 // staffSpec is the staff role policy: the SSO role codes that never make a member an employee
 // (customers, students and the like). Its key and default live in employees, which applies it.
@@ -75,7 +69,7 @@ var sharingSpec = inherited.Spec[SharingSettings]{
 
 // OfficerPay is the company's effective officer pay policy with the source of each field.
 func (s *Service) OfficerPay(ctx context.Context, tenantID uuid.UUID) (inherited.Record[employees.OfficerPay], error) {
-	return paySpec.Effective(ctx, s.orm, s.system, tenantID)
+	return employees.OfficerPaySpec.Effective(ctx, s.orm, s.system, tenantID)
 }
 
 // EffectiveOfficerPay is the policy contracts render with; the platform default on any error, so
@@ -93,12 +87,12 @@ func (s *Service) EffectiveOfficerPay(ctx context.Context, tenantID uuid.UUID) e
 
 // SaveOfficerPay stores a company's (or, for the system tenant, the platform's) changes.
 func (s *Service) SaveOfficerPay(ctx context.Context, tenantID uuid.UUID, patch []byte) (inherited.Record[employees.OfficerPay], error) {
-	return paySpec.Save(ctx, s.orm, s.system, tenantID, patch)
+	return employees.OfficerPaySpec.Save(ctx, s.orm, s.system, tenantID, patch)
 }
 
 // ResetOfficerPay drops the company's override so it inherits the platform policy again.
 func (s *Service) ResetOfficerPay(ctx context.Context, tenantID uuid.UUID) (inherited.Record[employees.OfficerPay], error) {
-	return paySpec.Reset(ctx, s.orm, s.system, tenantID)
+	return employees.OfficerPaySpec.Reset(ctx, s.orm, s.system, tenantID)
 }
 
 // StaffRoles is the company's effective staff role policy with the source of each field.

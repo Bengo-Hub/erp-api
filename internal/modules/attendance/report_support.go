@@ -38,7 +38,11 @@ func (s *Service) ExpectedStarts(ctx context.Context, tenantID uuid.UUID, day ti
 	if err != nil {
 		return nil, err
 	}
-	q := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.Deleted(false), employee.Terminated(false))
+	kept, err := s.hoursKept(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	q := currentStaff(s.orm.Employee.Query(), tenantID, nil).Where(kept)
 	if len(empIDs) > 0 {
 		q = q.Where(employee.IDIn(empIDs...))
 	}

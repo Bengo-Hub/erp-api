@@ -43,6 +43,8 @@ type UpdateInput struct {
 	MiddleName *string
 	// AttendanceMode is how the person's hours are kept: "site" (the default), "field" or "none".
 	AttendanceMode *string
+	// WorksAsStaff says a director or shareholder is also employed here and follows the staff rules.
+	WorksAsStaff *bool
 }
 
 // ErrStartExit refuses to mark somebody as left by hand. The exit keeps the last working day, the
@@ -136,7 +138,14 @@ func (s *Service) Update(ctx context.Context, tenantID, id uuid.UUID, in UpdateI
 			return nil, ErrAttendanceMode
 		}
 	}
-	if in.MiddleName != nil || in.AttendanceMode != nil {
+	if in.WorksAsStaff != nil {
+		value := ""
+		if *in.WorksAsStaff {
+			value = "true"
+		}
+		meta = withMeta(meta, metaWorksAsStaff, value)
+	}
+	if in.MiddleName != nil || in.AttendanceMode != nil || in.WorksAsStaff != nil {
 		u = u.SetMetadata(meta)
 	}
 	if in.IsDirector != nil {

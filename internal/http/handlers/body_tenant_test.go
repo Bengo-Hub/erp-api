@@ -45,10 +45,9 @@ func TestBodyIDsMustBelongToTheTenant(t *testing.T) {
 		return fmt.Sprintf(`{"employee_id":%q,"date":"2026-11-26","work_shift_id":%q}`, e, s)
 	}
 	offDay := func(e uuid.UUID) string { return fmt.Sprintf(`{"employee_id":%q,"date":"2026-11-27"}`, e) }
-	assign := func(e, r uuid.UUID) string {
-		return fmt.Sprintf(`{"employee_id":%q,"roster_id":%q,"start_date":"2026-11-02"}`, e, r)
+	roster := func(e uuid.UUID) string {
+		return fmt.Sprintf(`{"name":"R","cycle_days":7,"start_date":"2026-11-02","people":[{"employee_id":%q,"days":[{"cycle_day":1,"is_off_day":true}]}]}`, e)
 	}
-	slot := func(e uuid.UUID) string { return fmt.Sprintf(`{"employee_id":%q,"cycle_day":1,"is_off_day":true}`, e) }
 	ent := func(e, cat uuid.UUID) string {
 		return fmt.Sprintf(`{"employee_id":%q,"category_id":%q,"year":2026,"days_entitled":"10"}`, e, cat)
 	}
@@ -58,10 +57,9 @@ func TestBodyIDsMustBelongToTheTenant(t *testing.T) {
 		{"planner cell employee", http.MethodPut, att0 + "/shift-planner/cell", cell(theirs, myShift)},
 		{"planner cell shift", http.MethodPut, att0 + "/shift-planner/cell", cell(mine, theirShift)},
 		{"off day", http.MethodPost, att0 + "/off-days", offDay(theirs)},
-		{"assignment employee", http.MethodPost, att0 + "/assignments", assign(theirs, myRoster)},
-		{"assignment roster", http.MethodPost, att0 + "/assignments", assign(mine, theirRoster)},
-		{"slot employee", http.MethodPut, att0 + "/rosters/" + myRoster.String() + "/slots", slot(theirs)},
-		{"slot roster", http.MethodPut, att0 + "/rosters/" + theirRoster.String() + "/slots", slot(mine)},
+		{"new roster employee", http.MethodPost, att0 + "/rosters", roster(theirs)},
+		{"roster employee", http.MethodPut, att0 + "/rosters/" + myRoster.String(), roster(theirs)},
+		{"roster", http.MethodPut, att0 + "/rosters/" + theirRoster.String(), roster(mine)},
 		{"entitlement employee", http.MethodPost, "/hrm/leave/entitlements", ent(theirs, myCat)},
 	} {
 		if code, body := call(tc.method, tc.path, tc.body); code != http.StatusNotFound {
@@ -80,10 +78,9 @@ func TestBodyIDsMustBelongToTheTenant(t *testing.T) {
 	_, ov := call(http.MethodPost, att0+"/overrides", override(mine))
 	_, od := call(http.MethodPost, att0+"/off-days", offDay(mine))
 	for what, code := range map[string]int{
-		"cell":       first(call(http.MethodPut, att0+"/shift-planner/cell", cell(mine, myShift))),
-		"assignment": first(call(http.MethodPost, att0+"/assignments", assign(mine, myRoster))),
-		"slot":       first(call(http.MethodPut, att0+"/rosters/"+myRoster.String()+"/slots", slot(mine))),
-		"ent":        first(call(http.MethodPost, "/hrm/leave/entitlements", ent(mine, myCat))),
+		"cell":   first(call(http.MethodPut, att0+"/shift-planner/cell", cell(mine, myShift))),
+		"roster": first(call(http.MethodPut, att0+"/rosters/"+myRoster.String(), roster(mine))),
+		"ent":    first(call(http.MethodPost, "/hrm/leave/entitlements", ent(mine, myCat))),
 	} {
 		if code >= 300 {
 			t.Errorf("own %s: %d", what, code)

@@ -70,13 +70,6 @@ func (h *AttendanceHandler) RegisterRoutes(r chi.Router) {
 		ar.Patch("/rules/{id}", h.UpdateRule)
 		ar.Delete("/rules/{id}", h.DeleteRule)
 
-		// Rotations.
-		ar.Get("/rotations", h.ListRotations)
-		ar.Post("/rotations", h.CreateRotation)
-		ar.Put("/rotations/{id}", h.UpdateRotation)
-		ar.Patch("/rotations/{id}", h.UpdateRotation)
-		ar.Delete("/rotations/{id}", h.DeleteRotation)
-
 		// Off days.
 		ar.Get("/off-days", h.ListOffDays)
 		ar.Post("/off-days", h.CreateOffDay)
@@ -243,9 +236,11 @@ func (h *AttendanceHandler) ListRecords(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	f := attendance.RecordFilter{
-		EmployeeID: empID,
-		OutletID:   optionalUUIDParam(r, "outlet_id"),
-		Status:     r.URL.Query().Get("status"),
+		EmployeeID:   empID,
+		OutletID:     optionalUUIDParam(r, "outlet_id"),
+		DepartmentID: optionalUUIDParam(r, "department_id"),
+		Search:       r.URL.Query().Get("search"),
+		Status:       r.URL.Query().Get("status"),
 	}
 	if d, err := parseDate(r.URL.Query().Get("from")); err == nil {
 		f.From = &d
@@ -473,105 +468,6 @@ func (h *AttendanceHandler) DeleteRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteRule(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// ---- Rotations ----
-
-func (h *AttendanceHandler) ListRotations(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
-		return
-	}
-	rows, err := h.svc.ListRotations(r.Context(), scope.TenantID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list rotations")
-		return
-	}
-	p := pagination.Parse(r)
-	page, total := pageWindow(rows, p)
-	writePaginated(w, h.svc.RotationViews(r.Context(), scope.TenantID, page), total, p)
-}
-
-type rotationBody struct {
-	Title         string   `json:"title"`
-	ShiftIDs      []string `json:"shift_ids"`
-	RunDuration   int      `json:"run_duration"`
-	RunUnit       string   `json:"run_unit"`
-	BreakDuration int      `json:"break_duration"`
-	BreakUnit     string   `json:"break_unit"`
-	IsActive      *bool    `json:"is_active"`
-}
-
-func (h *AttendanceHandler) CreateRotation(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceManage) {
-		return
-	}
-	var b rotationBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	row, err := h.svc.CreateRotation(r.Context(), scope.TenantID, b.input())
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", clientMessage(err))
-		return
-	}
-	writeJSON(w, http.StatusCreated, row)
-}
-
-// input maps the wire body to the service input; unparseable shift ids are dropped.
-func (b rotationBody) input() attendance.RotationInput {
-	ids := make([]uuid.UUID, 0, len(b.ShiftIDs))
-	for _, s := range b.ShiftIDs {
-		if id, err := uuid.Parse(s); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	return attendance.RotationInput{
-		Title: b.Title, ShiftIDs: ids, RunDuration: b.RunDuration, RunUnit: b.RunUnit,
-		BreakDuration: b.BreakDuration, BreakUnit: b.BreakUnit, IsActive: b.IsActive == nil || *b.IsActive,
-	}
-}
-
-func (h *AttendanceHandler) UpdateRotation(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceManage) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	var b rotationBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	row, err := h.svc.UpdateRotation(r.Context(), scope.TenantID, id, b.input())
-	if err != nil {
-		writeUpdateError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, row)
-}
-
-func (h *AttendanceHandler) DeleteRotation(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceManage) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	if err := h.svc.DeleteRotation(r.Context(), scope.TenantID, id); err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}

@@ -123,8 +123,8 @@ const (
 	BonusRuleBoardDiscretion      = "board_discretion"
 )
 
-// OfficerPay is how directors and shareholders are paid, as independent components. It is stored
-// as the inherited AppSetting "officer_remuneration" (platform default, company override).
+// OfficerPay is how a company treats its directors and shareholders: how they are paid, as
+// independent components, and which staff rules they follow (see OfficerPaySpec).
 type OfficerPay struct {
 	SalaryEnabled    bool   `json:"salary_enabled"`
 	DividendsEnabled bool   `json:"dividends_enabled"`
@@ -134,11 +134,16 @@ type OfficerPay struct {
 	BonusRule        string `json:"bonus_rule"`
 	// SalaryNote has no omitempty: a setting only keeps fields its default writes out.
 	SalaryNote string `json:"salary_note"`
+	// FollowAttendance puts directors and shareholders on rosters, clock-in stations and the month
+	// sheet, and lets them be marked absent.
+	FollowAttendance bool `json:"follow_attendance"`
+	// FollowLeave gives them yearly leave days like staff.
+	FollowLeave bool `json:"follow_leave"`
 }
 
 // DefaultOfficerPay is the platform default every company works from until it customises:
 // salary, dividends and bonuses all available, dividends at financial year end after a reserve
-// of three months of fixed costs, bonuses at the Board's discretion.
+// of three months of fixed costs, bonuses at the Board's discretion, no staff rules.
 func DefaultOfficerPay() OfficerPay {
 	return OfficerPay{
 		SalaryEnabled: true, DividendsEnabled: true, BonusesEnabled: true,

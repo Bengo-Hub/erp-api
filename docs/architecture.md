@@ -184,12 +184,19 @@ to the platform's row. A setting that is a map of overrides (the document templa
 
 | AppSetting key | Shape | Default |
 |---|---|---|
-| `officer_remuneration` | `{salary_enabled, dividends_enabled, bonuses_enabled, dividend_timing, reserve_months, bonus_rule, salary_note}`; a company row stores only changed fields | all three on, `financial_year_end`, 3 months, `board_discretion` |
+| `officer_remuneration` | `{salary_enabled, dividends_enabled, bonuses_enabled, dividend_timing, reserve_months, bonus_rule, salary_note, follow_attendance, follow_leave}`; a company row stores only changed fields | all three on, `financial_year_end`, 3 months, `board_discretion`, outside attendance and yearly leave days |
 | `document_templates` | map of template key to `{title, body_html, updated_by, updated_at}` | the built-in templates in code |
 | `document_sharing` | `{default_expiry_days}` | 30 |
 
 `dividend_timing` is `financial_year_end` or `interim_and_final`; `reserve_months` is 0 to 36; at least
-one of salary, dividends and bonuses must stay on.
+one of salary, dividends and bonuses must stay on. `follow_attendance` and `follow_leave` put directors and
+shareholders under the staff rules; `works_as_staff` on one employee does it for that person
+(`docs/time-attendance.md`, section 5).
+
+**Staff numbers.** Every new employee, also one copied from a login, takes the next number of the company's
+`employee_number` sequence (`/business/sequences`). `POST /hrm/employees/renumber` numbers everybody again from
+one, in the order they were added. A sequence with a yearly or monthly reset starts again at the first number
+of the new period.
 
 **Officer pay.** The director, shareholder and director_shareholder remuneration clause is composed
 from the enabled components: a salary paragraph (the amount from the contract's `metadata.salary`,

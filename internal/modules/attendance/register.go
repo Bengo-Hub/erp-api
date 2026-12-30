@@ -89,8 +89,12 @@ type RegisterResult struct {
 func (s *Service) MonthRegister(ctx context.Context, tenantID uuid.UUID, month time.Time, outletID *uuid.UUID) (*Register, error) {
 	from := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
 	to := from.AddDate(0, 1, 0)
+	kept, err := s.hoursKept(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	q := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.Deleted(false),
-		employee.Or(employee.Terminated(false), employee.TerminatedAtGTE(from)))
+		employee.Or(employee.Terminated(false), employee.TerminatedAtGTE(from)), kept)
 	if outletID != nil {
 		q = q.Where(employee.Or(employee.OutletIDIsNil(), employee.OutletID(*outletID)))
 	}
@@ -101,7 +105,7 @@ func (s *Service) MonthRegister(ctx context.Context, tenantID uuid.UUID, month t
 	ids := make([]uuid.UUID, 0, len(emps))
 	rows := make(map[uuid.UUID]*RegisterRow, len(emps))
 	for _, e := range emps {
-		if attendanceMode(e) == AttendanceModeNone || personName(e) == "" {
+		if personName(e) == "" {
 			continue
 		}
 		r := &RegisterRow{EmployeeID: e.ID, Name: personName(e), Left: e.Terminated,

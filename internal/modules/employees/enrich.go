@@ -46,6 +46,8 @@ type EmployeeView struct {
 	MiddleName string `json:"middle_name,omitempty"`
 	// AttendanceMode is "field" or "none"; left out for people who clock in at the work site.
 	AttendanceMode string `json:"attendance_mode,omitempty"`
+	// WorksAsStaff is set on a director or shareholder who also follows the staff rules.
+	WorksAsStaff bool `json:"works_as_staff,omitempty"`
 	// Salary is the stored salary form. Set on a single employee read only, for callers who may
 	// manage employees or see payroll.
 	Salary *SalaryView `json:"salary,omitempty"`
@@ -65,6 +67,7 @@ func (s *Service) Enrich(ctx context.Context, tenantID uuid.UUID, emps []*ent.Em
 		out[i] = EmployeeView{Employee: e}
 		out[i].MiddleName, _ = e.Metadata[metaMiddleName].(string)
 		out[i].AttendanceMode, _ = e.Metadata[metaAttendanceMode].(string)
+		out[i].WorksAsStaff = e.Metadata[metaWorksAsStaff] == "true"
 	}
 	if len(emps) == 0 {
 		return out, nil

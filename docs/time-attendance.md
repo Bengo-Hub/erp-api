@@ -7,7 +7,7 @@ corrections, overtime and pay are in the sprint notes (`erp-ui/docs/sprints/spri
 
 | Way | Who it suits | How |
 |---|---|---|
-| Clock-in station | one shared tablet at work, no terminal | tap the name, enter a PIN of 4 digits |
+| Clock-in station | one shared device at work (tablet, laptop, desktop or phone), no terminal | tap the name, enter a PIN of 4 digits |
 | Till | staff who open a till shift anyway | the shift start counts when the person has not clocked in yet, ending the shift clocks out unless they already did |
 | Own phone | field staff, offices | My Attendance, with location and an optional photo |
 | Fingerprint or face terminal | many staff, doors | ZKTeco push (`/iclock`) |
@@ -26,7 +26,7 @@ shift ended afterwards changes nothing. The record keeps the way of the last clo
 
 ## 2. The clock-in station
 
-A station is an attendance device of mode `kiosk`. The tablet has no login. It sends
+A station is an attendance device of mode `kiosk`. The device needs no login. It sends
 `Authorization: Station <serial>.<secret>`; the database keeps a hash of the secret, and a new link makes the
 old one useless.
 
@@ -45,8 +45,8 @@ Rules:
   may choose the same digits.
 - No photo is taken unless the company switches `station_photo` on (owner's decision, 30 December 2026). With it
   on, a clock-in without a photo still counts and is flagged for HR.
-- A station of a branch lists the staff of that branch and staff without a branch. People whose attendance
-  mode is `none` are never listed.
+- A station of a branch lists the staff of that branch and staff without a branch. Only people whose hours are
+  kept are listed (section 5).
 - The station needs the internet. Without it the page says so and HR adds the time as a correction.
 - A photo of a person is personal data. A company that switches photos on tells its staff that they are taken,
   why and how long they are kept. Photos have no automatic end date yet (open point).
@@ -80,3 +80,47 @@ anywhere, `none` means the hours are not followed, such as an owner.
 day, A absent, O day off, L approved leave. `PUT` writes P, A, O or an empty mark. A day somebody clocked
 themselves cannot be changed here, only through a correction, and is listed under `skipped`. A present day from
 the sheet has no times, so it never makes anyone late and adds no overtime.
+
+## 5. Whose hours are kept
+
+Stations, rosters, the shift planner, the month sheet and the absence check all use the same list
+(`attendance.Service.hoursKept`): current staff, without directors and shareholders and without anyone whose
+`attendance_mode` is `none`. The list is also at `GET /hrm/attendance/staff?outlet_id=`, for pickers.
+
+Directors and shareholders are outside attendance, rosters and yearly leave days by default, for every company
+(owner's decision, 30 December 2026). There are two ways to change that:
+
+- for the whole company or for the platform: `follow_attendance` and `follow_leave` in `/business/officer-pay`,
+  both off by default and inherited like every other setting there;
+- for one person who is a director and also works as staff: `works_as_staff` on the employee.
+
+## 6. Rosters and the shift planner
+
+A roster repeats after `cycle_days` days (at most 84) from its start date and holds the hours of each person per
+day of the cycle. The planned shift of a day is the first of these that exists: a change made in the planner,
+the roster, the person's standard shift.
+
+`GET`, `PUT` and `DELETE /hrm/attendance/rosters/{id}` and `POST /hrm/attendance/rosters` read and save a roster
+whole: `{name, cycle_days, start_date, people: [{employee_id, days: [{cycle_day, start_time, end_time,
+is_off_day}]}]}`. A person follows one roster at a time. Somebody added to a roster leaves the one they were on
+the day before they start here, so next month's roster can be prepared early. Somebody taken off keeps the days
+that are past.
+
+Rotations are part of the roster (merged on 30 December 2026; the separate shift rotations never changed
+anybody's shift). A shift pattern is a list of steps, each a number of days of one shift, of straight days or of
+days off, and the page fills the days of the chosen people with it. `GET`, `PUT` and `DELETE
+/hrm/attendance/shift-patterns` hold the patterns to choose from: the platform's list until the company keeps
+its own. A step can name a work shift or its place in the day (`shift_no` 1 is the shift that starts first), so
+the platform's patterns fit every company. A straight day runs from the start of the first shift to the end of
+the last. The table `shift_rotations` is no longer read; it goes with the next schema change.
+
+`PUT /hrm/attendance/shift-planner/cell` changes one date for one person: a work shift, hours without a shift
+(a straight day), or a day off when it has neither.
+
+`GET /hrm/attendance/shift-planner?from=&to=&outlet_id=` answers `{staff, data}`: the people, and one cell per
+person and day with the shift, its hours and `source` (`override`, `roster`, `employee` or `default`). A roster
+keeps hours only, so hours equal to a work shift are shown under that shift's name. A request covers at most 62
+days. Only a cell of source `override` was set by hand, and clearing it brings the roster back.
+
+`GET /hrm/attendance/records` takes `from`, `to`, `search` (name or staff number), `employee_id`,
+`department_id`, `outlet_id` and `status`, in any combination.

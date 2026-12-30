@@ -115,21 +115,6 @@ func TestAutoAbsentDay(t *testing.T) {
 	}
 }
 
-func TestNextRotationState(t *testing.T) {
-	a, b := uuid.New(), uuid.New()
-	day := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
-	r := &ent.ShiftRotation{ShiftIds: []uuid.UUID{a, b}, RunDuration: 2, RunUnit: "Weeks", BreakDuration: 1, BreakUnit: "Day"}
-	cur, last, next, ok := nextRotationState(r, day)
-	if !ok || *cur != a || last != nil || !next.Equal(day.AddDate(0, 0, 15)) {
-		t.Fatalf("start: cur %v last %v next %v", cur, last, next)
-	}
-	r.CurrentActiveShiftID = &a
-	cur, last, _, _ = nextRotationState(r, day)
-	if *cur != b || *last != a {
-		t.Fatalf("advance: cur %v last %v", cur, last)
-	}
-}
-
 func TestGeoDecision(t *testing.T) {
 	site := &ent.WorkSite{ID: uuid.New(), Name: "Main gate", CenterLat: -1.2921, CenterLng: 36.8219, RadiusM: 100}
 	inside := checkFence(geo.Point{Lat: -1.2925, Lng: 36.8219}, []*ent.WorkSite{site}, 0)

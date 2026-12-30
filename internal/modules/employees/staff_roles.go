@@ -12,7 +12,6 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/customuser"
-	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 )
 
 // KeyStaffRoles is the AppSetting key of the staff role policy. The platform tenant's row is the
@@ -253,7 +252,8 @@ func (s *Service) ProjectAuthMember(ctx context.Context, m AuthMember) (*ent.Emp
 }
 
 // OfAuthUser finds the company's employee record linked to an auth user (through the
-// CustomUser shadow), deleted ones included so a removed person is never re-created. Nil when none.
+// CustomUser shadow): the current record, else a removed one so a removed person is never
+// re-created. Nil when none.
 func (s *Service) OfAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID) (*ent.Employee, error) {
 	cu, err := s.orm.CustomUser.Query().Where(customuser.ExternalID(authUserID.String())).Only(ctx)
 	if ent.IsNotFound(err) {
@@ -262,7 +262,7 @@ func (s *Service) OfAuthUser(ctx context.Context, tenantID, authUserID uuid.UUID
 	if err != nil {
 		return nil, fmt.Errorf("employees: query custom_user: %w", err)
 	}
-	e, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.UserID(cu.ID)).First(ctx)
+	e, err := ofLogin(s.orm.Employee.Query(), tenantID, cu.ID).First(ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil
 	}

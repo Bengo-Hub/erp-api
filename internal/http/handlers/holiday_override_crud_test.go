@@ -173,16 +173,17 @@ func TestShiftOverrideEdits(t *testing.T) {
 	if code != http.StatusOK || body["start_time"] != "21:00" {
 		t.Fatalf("planner row edit with times: %d %v", code, body)
 	}
-	cells, err := svc.ResolvePlanner(ctx, tenant, day, day)
-	if err != nil || len(cells) != 1 || cells[0].ShiftName != "Night" || cells[0].StartTime != "21:00" || cells[0].EndTime != "06:00" {
-		t.Fatalf("planner must show the edited cell: %v %+v", err, cells)
+	plan, err := svc.ResolvePlanner(ctx, tenant, day, day, nil)
+	if err != nil || len(plan.Staff) != 2 || len(plan.Cells) != 1 || plan.Cells[0].Source != attendance.ShiftFromOverride ||
+		plan.Cells[0].ShiftName != "Night" || plan.Cells[0].StartTime != "21:00" || plan.Cells[0].EndTime != "06:00" {
+		t.Fatalf("planner must show the edited cell: %v %+v", err, plan)
 	}
 	if code, _ := call(http.MethodDelete, "/hrm/attendance/overrides/"+cell.ID.String(), ""); code != http.StatusNoContent {
 		t.Fatalf("delete planner override: %d", code)
 	}
-	cells, err = svc.ResolvePlanner(ctx, tenant, day, day)
-	if err != nil || len(cells) != 0 {
-		t.Fatalf("deleting the override must clear the planner cell: %v %+v", err, cells)
+	plan, err = svc.ResolvePlanner(ctx, tenant, day, day, nil)
+	if err != nil || len(plan.Cells) != 0 {
+		t.Fatalf("deleting the override must clear the planner cell: %v %+v", err, plan)
 	}
 	if code, _ := call(http.MethodDelete, "/hrm/attendance/overrides/"+cell.ID.String(), ""); code != http.StatusNotFound {
 		t.Fatalf("second delete must be 404, got %d", code)

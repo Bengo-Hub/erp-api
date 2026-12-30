@@ -12,6 +12,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leavebalance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaveentitlement"
+	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 )
 
 // AccrueResult reports rows processed by an accrual run.
@@ -22,7 +23,9 @@ type AccrueResult struct {
 
 // AccrueYear establishes/refreshes leave balances for a tenant's year with year-end
 // carryover (port of accrue_leave.py). Idempotent: re-running never clobbers already-taken
-// days — it only refreshes entitled/remaining. For each active employee × active category:
+// days — it only refreshes entitled/remaining. Directors and shareholders get leave days only when
+// the company gives them (OfficerPay.FollowLeave) or they also work as staff. For each active
+// employee × active category:
 //
 //	entitled = (explicit entitlement OR category.default_annual_days)
 //	         + carryover(prev-year remaining, capped by max_carryover_days when allow_carryover)
@@ -30,8 +33,13 @@ func (s *Service) AccrueYear(ctx context.Context, tenantID uuid.UUID, year int) 
 	res := AccrueResult{Year: year}
 	prev := year - 1
 
+	officers, err := employees.OfficerPaySpec.Effective(ctx, s.orm, s.systemTenant, tenantID)
+	if err != nil {
+		return res, fmt.Errorf("leave: rules for directors: %w", err)
+	}
 	emps, err := s.orm.Employee.Query().
-		Where(employee.TenantID(tenantID), employee.Deleted(false), employee.Terminated(false)).
+		Where(employee.TenantID(tenantID), employee.Deleted(false), employee.Terminated(false),
+			employees.UnderStaffRules(officers.Value.FollowLeave)).
 		All(ctx)
 	if err != nil {
 		return res, fmt.Errorf("leave: accrual employees: %w", err)

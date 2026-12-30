@@ -32,6 +32,8 @@ func blankOrNull(col string) func(*entsql.Selector) {
 // service). Kept as a minimal interface so employees doesn't import the docs/sequence package.
 type StaffNumberer interface {
 	GenerateEmployeeNumber(ctx context.Context, tenantID uuid.UUID, slug string) (string, error)
+	// RestartEmployeeNumbers makes the next staff number the first one again.
+	RestartEmployeeNumbers(ctx context.Context, tenantID uuid.UUID) error
 }
 
 // Service holds employee CRUD + derived-field recomputation. Every query is filtered by
@@ -207,7 +209,8 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 //  1. resolve/create the erp CustomUser shadow for this auth user (keyed on external_id =
 //     authUserID), mirroring rbac.EnsureUserFromToken's provisioning;
 //  2. find the employee by user_id == customUser.id (the CustomUser shadow id) and upsert
-//     name/email/outlet, generating a stable employee_number when none exists.
+//     name/email/outlet, giving the next number of the company's staff number sequence when the
+//     record has none.
 //
 // With no outlet given, a new record gets the company's default outlet and an existing record
 // without one gets the company's only outlet; an existing link is never changed by a default.
@@ -220,9 +223,7 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 
 	first, last := splitName(fullName)
 
-	existing, err := s.orm.Employee.Query().
-		Where(employee.TenantID(tenantID), employee.UserID(cu.ID)).
-		First(ctx)
+	existing, err := ofLogin(s.orm.Employee.Query(), tenantID, cu.ID).First(ctx)
 	if ent.IsNotFound(err) {
 		b := s.orm.Employee.Create().
 			SetTenantID(tenantID).
@@ -230,7 +231,7 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 			SetFirstName(first).
 			SetLastName(last).
 			SetEmail(email).
-			SetEmployeeNumber(employeeNumberFromEmail(email, authUserID))
+			SetEmployeeNumber(s.nextStaffNumber(ctx, tenantID))
 		if outletID == nil {
 			if outletID, err = s.DefaultOutlet(ctx, tenantID); err != nil {
 				return nil, err
@@ -267,10 +268,16 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 	if outletID != nil {
 		upd = upd.SetOutletID(*outletID)
 	}
-	if existing.EmployeeNumber == nil || *existing.EmployeeNumber == "" {
-		upd = upd.SetEmployeeNumber(employeeNumberFromEmail(email, authUserID))
+	if !existing.Deleted && (existing.EmployeeNumber == nil || *existing.EmployeeNumber == "") {
+		upd = upd.SetEmployeeNumber(s.nextStaffNumber(ctx, tenantID))
 	}
 	return upd.Save(ctx)
+}
+
+// ofLogin finds a login's employee record: the current one before a removed one, then the newest.
+func ofLogin(q *ent.EmployeeQuery, tenantID, userID uuid.UUID) *ent.EmployeeQuery {
+	return q.Where(employee.TenantID(tenantID), employee.UserID(userID)).
+		Order(ent.Asc(employee.FieldDeleted), ent.Desc(employee.FieldCreatedAt))
 }
 
 // followsLogin reports whether an employee field is empty or still holds what the login held.
@@ -478,9 +485,9 @@ func splitName(full string) (first, last string) {
 	return full, ""
 }
 
-// RenumberEmployees re-issues clean staff numbers (SLUG/YYYY/###) to every active employee in the
-// tenant, in creation order. Cosmetic + safe — payslips/contracts reference the employee UUID, not
-// the number. Returns the count updated.
+// RenumberEmployees gives every employee on record a new staff number in the format of the company's
+// document sequence, from the first number on, in creation order. Payslips and contracts reference
+// the employee id, not the number. Returns the count updated.
 func (s *Service) RenumberEmployees(ctx context.Context, tenantID uuid.UUID) (int, error) {
 	if s.seq == nil {
 		return 0, fmt.Errorf("employees: staff-number generator not configured")
@@ -490,6 +497,9 @@ func (s *Service) RenumberEmployees(ctx context.Context, tenantID uuid.UUID) (in
 		Order(ent.Asc(employee.FieldCreatedAt)).All(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if err := s.seq.RestartEmployeeNumbers(ctx, tenantID); err != nil {
+		return 0, fmt.Errorf("employees: restart staff numbers: %w", err)
 	}
 	slug := s.tenantSlug(ctx, tenantID)
 	n := 0
@@ -504,21 +514,6 @@ func (s *Service) RenumberEmployees(ctx context.Context, tenantID uuid.UUID) (in
 		n++
 	}
 	return n, nil
-}
-
-// employeeNumberFromEmail derives a stable employee number from the email local-part, falling
-// back to a short slice of the auth user id when the email has no usable local-part. Stable so
-// re-running the backfill/consumer does not churn the value.
-func employeeNumberFromEmail(email string, authUserID uuid.UUID) string {
-	local := email
-	if i := strings.IndexByte(email, '@'); i > 0 {
-		local = email[:i]
-	}
-	local = strings.TrimSpace(local)
-	if local != "" {
-		return "EMP-" + strings.ToUpper(local)
-	}
-	return "EMP-" + strings.ToUpper(strings.ReplaceAll(authUserID.String(), "-", "")[:8])
 }
 
 // SoftDelete marks an employee deleted (tenant-scoped).

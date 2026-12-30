@@ -12,7 +12,6 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerule"
 	"github.com/Bengo-Hub/erp-api/internal/ent/offday"
-	"github.com/Bengo-Hub/erp-api/internal/ent/shiftrotation"
 )
 
 // RuleInput is the create payload for an attendance rule (decimal fields as strings). Empty
@@ -195,115 +194,6 @@ func (s *Service) DeleteRule(ctx context.Context, tenantID, id uuid.UUID) error 
 	}
 	if n == 0 {
 		return fmt.Errorf("attendance: rule not found")
-	}
-	return nil
-}
-
-// ---- Shift rotations ----
-
-// ListRotations returns tenant-scoped shift rotations.
-func (s *Service) ListRotations(ctx context.Context, tenantID uuid.UUID) ([]*ent.ShiftRotation, error) {
-	return s.orm.ShiftRotation.Query().
-		Where(shiftrotation.TenantID(tenantID)).
-		Order(ent.Desc(shiftrotation.FieldCreatedAt)).All(ctx)
-}
-
-// RotationInput is the create payload for a shift rotation.
-type RotationInput struct {
-	Title         string
-	ShiftIDs      []uuid.UUID
-	RunDuration   int
-	RunUnit       string
-	BreakDuration int
-	BreakUnit     string
-	IsActive      bool
-}
-
-// CreateRotation inserts a tenant-scoped shift rotation.
-func (s *Service) CreateRotation(ctx context.Context, tenantID uuid.UUID, in RotationInput) (*ent.ShiftRotation, error) {
-	b := s.orm.ShiftRotation.Create().
-		SetTenantID(tenantID).SetTitle(in.Title).
-		SetShiftIds(in.ShiftIDs).
-		SetRunDuration(in.RunDuration).SetBreakDuration(in.BreakDuration).
-		SetIsActive(in.IsActive)
-	if in.RunUnit != "" {
-		b = b.SetRunUnit(in.RunUnit)
-	}
-	if in.BreakUnit != "" {
-		b = b.SetBreakUnit(in.BreakUnit)
-	}
-	row, err := b.Save(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("attendance: create rotation: %w", err)
-	}
-	return row, nil
-}
-
-// UpdateRotation replaces a tenant-scoped shift rotation's title, shifts, cadence and status.
-// An empty unit keeps the stored unit.
-func (s *Service) UpdateRotation(ctx context.Context, tenantID, id uuid.UUID, in RotationInput) (*ent.ShiftRotation, error) {
-	existing, err := s.orm.ShiftRotation.Query().
-		Where(shiftrotation.TenantID(tenantID), shiftrotation.ID(id)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return nil, fmt.Errorf("rotation %w", ErrNotFound)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("attendance: load rotation: %w", err)
-	}
-	u := existing.Update().
-		SetTitle(in.Title).SetShiftIds(in.ShiftIDs).
-		SetRunDuration(in.RunDuration).SetBreakDuration(in.BreakDuration).
-		SetIsActive(in.IsActive)
-	if in.RunUnit != "" {
-		u = u.SetRunUnit(in.RunUnit)
-	}
-	if in.BreakUnit != "" {
-		u = u.SetBreakUnit(in.BreakUnit)
-	}
-	row, err := u.Save(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("attendance: update rotation: %w", err)
-	}
-	return row, nil
-}
-
-// RotationView is a shift rotation with the names of its shifts, in rotation order.
-type RotationView struct {
-	*ent.ShiftRotation
-	ShiftNames []string `json:"shift_names"`
-}
-
-// RotationViews adds shift names to a page of rotations (one query for the whole page).
-func (s *Service) RotationViews(ctx context.Context, tenantID uuid.UUID, rows []*ent.ShiftRotation) []RotationView {
-	ids := []*uuid.UUID{}
-	for _, r := range rows {
-		for i := range r.ShiftIds {
-			ids = append(ids, &r.ShiftIds[i])
-		}
-	}
-	shifts := s.workShifts(ctx, tenantID, uniq(ids...))
-	out := make([]RotationView, len(rows))
-	for i, r := range rows {
-		names := make([]string, 0, len(r.ShiftIds))
-		for _, id := range r.ShiftIds {
-			if sh, ok := shifts[id]; ok {
-				names = append(names, sh.Name)
-			}
-		}
-		out[i] = RotationView{ShiftRotation: r, ShiftNames: names}
-	}
-	return out
-}
-
-// DeleteRotation removes a tenant-scoped shift rotation.
-func (s *Service) DeleteRotation(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.ShiftRotation.Delete().
-		Where(shiftrotation.TenantID(tenantID), shiftrotation.ID(id)).Exec(ctx)
-	if err != nil {
-		return fmt.Errorf("attendance: delete rotation: %w", err)
-	}
-	if n == 0 {
-		return fmt.Errorf("attendance: rotation not found")
 	}
 	return nil
 }

@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
-	"time"
 
 	"github.com/Bengo-Hub/pagination"
 	"github.com/go-chi/chi/v5"
@@ -15,17 +15,22 @@ import (
 func (h *AttendanceHandler) registerRosterRoutes(ar chi.Router) {
 	ar.Get("/rosters", h.ListRosters)
 	ar.Post("/rosters", h.CreateRoster)
+	ar.Get("/rosters/{id}", h.GetRoster)
+	ar.Put("/rosters/{id}", h.UpdateRoster)
 	ar.Delete("/rosters/{id}", h.DeleteRoster)
-	ar.Get("/rosters/{id}/slots", h.ListSlots)
-	ar.Put("/rosters/{id}/slots", h.UpsertSlot)
-	ar.Get("/assignments", h.ListAssignments)
-	ar.Post("/assignments", h.AssignRoster)
-	ar.Delete("/assignments/{id}", h.DeleteAssignment)
+	inheritedSetting[attendance.ShiftPatterns]{log: h.log, what: "the shift patterns", system: h.svc.SystemTenant(),
+		view: func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permAttendanceView) },
+		manage: func(w http.ResponseWriter, s RequestScope) bool {
+			return requirePermission(w, s, permAttendanceManage)
+		},
+		load: h.svc.ShiftPatterns, save: h.svc.SaveShiftPatterns, reset: h.svc.ResetShiftPatterns}.register(ar, "/shift-patterns")
 	ar.Get("/overrides", h.ListOverrides)
 	ar.Post("/overrides", h.CreateOverride)
 	ar.Put("/overrides/{id}", h.UpdateOverride)
 	ar.Patch("/overrides/{id}", h.UpdateOverride)
 	ar.Delete("/overrides/{id}", h.DeleteOverride)
+
+	ar.Get("/staff", h.ListStaff)
 
 	// Weekly shift planner (drawable per-cell roster).
 	ar.Get("/shift-planner", h.ResolvePlanner)
@@ -50,12 +55,26 @@ func (h *AttendanceHandler) ResolvePlanner(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid or missing 'to'")
 		return
 	}
-	rows, err := h.svc.ResolvePlanner(r.Context(), scope.TenantID, from, to)
+	planner, err := h.svc.ResolvePlanner(r.Context(), scope.TenantID, from, to, optionalUUIDParam(r, "outlet_id"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to resolve planner")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": rows})
+	writeJSON(w, http.StatusOK, planner)
+}
+
+// ListStaff lists the people whose hours are kept, for the check-in and roster pickers.
+func (h *AttendanceHandler) ListStaff(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permAttendanceView) {
+		return
+	}
+	staff, err := h.svc.Staff(r.Context(), scope.TenantID, optionalUUIDParam(r, "outlet_id"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list staff")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": staff})
 }
 
 type plannerCellBody struct {
@@ -145,33 +164,58 @@ func (h *AttendanceHandler) ListRosters(w http.ResponseWriter, r *http.Request) 
 	writePagedSlice(w, rows, pagination.Parse(r))
 }
 
-type rosterBody struct {
-	Name      string `json:"name"`
-	CycleDays int    `json:"cycle_days"`
-	StartDate string `json:"start_date"`
+// GetRoster answers one roster with its people and their days.
+func (h *AttendanceHandler) GetRoster(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permAttendanceView) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	plan, err := h.svc.Roster(r.Context(), scope.TenantID, id)
+	h.writeRoster(w, http.StatusOK, plan, err, "load the roster")
 }
 
 func (h *AttendanceHandler) CreateRoster(w http.ResponseWriter, r *http.Request) {
+	h.saveRoster(w, r, nil, http.StatusCreated)
+}
+
+// UpdateRoster replaces a roster, its people and their days.
+func (h *AttendanceHandler) UpdateRoster(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	h.saveRoster(w, r, &id, http.StatusOK)
+}
+
+func (h *AttendanceHandler) saveRoster(w http.ResponseWriter, r *http.Request, id *uuid.UUID, status int) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permAttendanceManage) {
 		return
 	}
-	var b rosterBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+	var plan attendance.RosterPlan
+	if err := json.NewDecoder(r.Body).Decode(&plan); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	start, err := parseDate(b.StartDate)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid start_date")
-		return
+	saved, err := h.svc.SaveRoster(r.Context(), scope.TenantID, id, plan)
+	h.writeRoster(w, status, saved, err, "save the roster")
+}
+
+func (h *AttendanceHandler) writeRoster(w http.ResponseWriter, status int, plan *attendance.RosterPlan, err error, what string) {
+	switch {
+	case errors.Is(err, attendance.ErrNotFound), errors.Is(err, attendance.ErrEmployeeNotFound):
+		writeAttendanceError(w, "not_found", err)
+	case err != nil:
+		writeServiceError(w, h.log, err, what)
+	default:
+		writeJSON(w, status, plan)
 	}
-	row, err := h.svc.CreateRoster(r.Context(), scope.TenantID, b.Name, b.CycleDays, start)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", clientMessage(err))
-		return
-	}
-	writeJSON(w, http.StatusCreated, row)
 }
 
 func (h *AttendanceHandler) DeleteRoster(w http.ResponseWriter, r *http.Request) {
@@ -185,140 +229,6 @@ func (h *AttendanceHandler) DeleteRoster(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.svc.DeleteRoster(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *AttendanceHandler) ListSlots(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	rows, err := h.svc.ListSlots(r.Context(), scope.TenantID, id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list slots")
-		return
-	}
-	writePagedSlice(w, rows, pagination.Parse(r))
-}
-
-type slotBody struct {
-	EmployeeID string `json:"employee_id"`
-	CycleDay   int    `json:"cycle_day"`
-	StartTime  string `json:"start_time"`
-	EndTime    string `json:"end_time"`
-	IsOffDay   bool   `json:"is_off_day"`
-}
-
-func (h *AttendanceHandler) UpsertSlot(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceManage) {
-		return
-	}
-	rosterID, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	var b slotBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	empID, err := uuid.Parse(b.EmployeeID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid employee_id")
-		return
-	}
-	row, err := h.svc.UpsertSlot(r.Context(), scope.TenantID, attendance.SlotInput{
-		RosterID: rosterID, EmployeeID: empID, CycleDay: b.CycleDay,
-		StartTime: b.StartTime, EndTime: b.EndTime, IsOffDay: b.IsOffDay,
-	})
-	if err != nil {
-		writeAttendanceError(w, "upsert_failed", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, row)
-}
-
-// ---- Assignments ----
-
-func (h *AttendanceHandler) ListAssignments(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceView) {
-		return
-	}
-	empID := optionalUUIDParam(r, "employee_id")
-	rows, err := h.svc.ListAssignments(r.Context(), scope.TenantID, empID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list assignments")
-		return
-	}
-	writePagedSlice(w, rows, pagination.Parse(r))
-}
-
-type assignBody struct {
-	EmployeeID string `json:"employee_id"`
-	RosterID   string `json:"roster_id"`
-	StartDate  string `json:"start_date"`
-	EndDate    string `json:"end_date"`
-}
-
-func (h *AttendanceHandler) AssignRoster(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceManage) {
-		return
-	}
-	var b assignBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	empID, err := uuid.Parse(b.EmployeeID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid employee_id")
-		return
-	}
-	rosterID, err := uuid.Parse(b.RosterID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid roster_id")
-		return
-	}
-	start, err := parseDate(b.StartDate)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid start_date")
-		return
-	}
-	var end *time.Time
-	if d, derr := parseDate(b.EndDate); derr == nil {
-		end = &d
-	}
-	row, err := h.svc.AssignRoster(r.Context(), scope.TenantID, empID, rosterID, start, end)
-	if err != nil {
-		writeAttendanceError(w, "assign_failed", err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, row)
-}
-
-func (h *AttendanceHandler) DeleteAssignment(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permAttendanceManage) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	if err := h.svc.DeleteAssignment(r.Context(), scope.TenantID, id); err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}

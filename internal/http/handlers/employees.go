@@ -281,8 +281,10 @@ type updateEmployeeBody struct {
 	// WorkShiftID is the standard work shift (weekly working hours); "" clears it.
 	WorkShiftID *string `json:"work_shift_id"`
 	// AttendanceMode is "site" (clocks in at work, the default), "field" (anywhere) or "none"
-	// (hours are not followed, such as an owner).
+	// (hours are not followed).
 	AttendanceMode *string `json:"attendance_mode"`
+	// WorksAsStaff puts a director or shareholder under the staff rules (attendance, leave).
+	WorksAsStaff *bool `json:"works_as_staff"`
 }
 
 // Update edits a tenant-scoped employee (PUT/PATCH /hrm/employees/{id}).
@@ -350,6 +352,7 @@ func (h *EmployeesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		DateOfBirth:       dob,
 		MiddleName:        body.MiddleName,
 		AttendanceMode:    body.AttendanceMode,
+		WorksAsStaff:      body.WorksAsStaff,
 		WorkShiftID:       workShiftID,
 		FirstName:         body.FirstName,
 		LastName:          body.LastName,

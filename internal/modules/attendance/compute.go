@@ -1,6 +1,6 @@
 // Package attendance implements tenant-isolated attendance: shifts, schedules, records
-// (with late-detection + overtime computation), rules, rotations, off-days, per-tenant ESS
-// settings, timesheets, and the shift-planner roster (rosters/slots/assignments/overrides).
+// (with late-detection + overtime computation), rules, off-days, per-tenant ESS settings,
+// timesheets, rosters with their shift patterns, and the shift planner.
 package attendance
 
 import (

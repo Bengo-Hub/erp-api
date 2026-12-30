@@ -13,10 +13,9 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 )
 
-// TestAttendanceRuleRotationOffDayUpdates: PUT and PATCH edit rules, rotations and off-days
-// with the create validation, another tenant's row answers 404, and the list views carry
-// employee and shift names.
-func TestAttendanceRuleRotationOffDayUpdates(t *testing.T) {
+// TestAttendanceRuleRosterOffDayUpdates: PUT and PATCH edit rules, rosters and off-days with the
+// create validation, another tenant's row answers 404, and the list views carry employee names.
+func TestAttendanceRuleRosterOffDayUpdates(t *testing.T) {
 	client := handlersTestClient(t)
 	ctx := context.Background()
 	tenant, other := uuid.New(), uuid.New()
@@ -48,30 +47,35 @@ func TestAttendanceRuleRotationOffDayUpdates(t *testing.T) {
 		t.Fatalf("other tenant's rule must be 404, got %d", code)
 	}
 
-	// Rotations.
-	day := client.WorkShift.Create().SetTenantID(tenant).SetName("Day").SetStartTime("08:00").SetEndTime("17:00").SaveX(ctx)
-	night := client.WorkShift.Create().SetTenantID(tenant).SetName("Night").SetStartTime("20:00").SetEndTime("05:00").SaveX(ctx)
-	code, rot := call(http.MethodPost, "/hrm/attendance/rotations", fmt.Sprintf(`{"title":"Weekly","shift_ids":[%q],"run_duration":1,"run_unit":"Weeks"}`, day.ID))
-	if code != http.StatusCreated {
-		t.Fatalf("create rotation: %d %v", code, rot)
+	jane := hrmEmployee(ctx, client, tenant, "Jane", "Wanjiru", "S-1001")
+	peter := hrmEmployee(ctx, client, tenant, "Peter", "Otieno", "S-1002")
+
+	// Rosters are read and saved whole.
+	kitchen := fmt.Sprintf(`{"name":" Kitchen ","cycle_days":7,"start_date":"2026-11-02","people":[{"employee_id":%q,"days":[{"cycle_day":1,"start_time":"08:00","end_time":"17:00"},{"cycle_day":2,"is_off_day":true}]}]}`, jane.ID)
+	code, roster := call(http.MethodPost, "/hrm/attendance/rosters", kitchen)
+	if code != http.StatusCreated || roster["name"] != "Kitchen" {
+		t.Fatalf("create roster: %d %v", code, roster)
 	}
-	rotID := rot["id"].(string)
-	code, body = call(http.MethodPut, "/hrm/attendance/rotations/"+rotID,
-		fmt.Sprintf(`{"title":"Fortnightly","shift_ids":[%q,%q],"run_duration":2,"run_unit":"Weeks","break_duration":1,"break_unit":"Day"}`, day.ID, night.ID))
-	if code != http.StatusOK || body["title"] != "Fortnightly" || body["run_duration"] != float64(2) {
-		t.Fatalf("update rotation: %d %v", code, body)
+	rosterPath := "/hrm/attendance/rosters/" + roster["id"].(string)
+	if code, got := call(http.MethodGet, rosterPath, ""); code != http.StatusOK || len(got["people"].([]any)) != 1 {
+		t.Fatalf("read roster: %d %v", code, got)
 	}
-	if code, _ := callOther(http.MethodPatch, "/hrm/attendance/rotations/"+rotID, `{"title":"x"}`); code != http.StatusNotFound {
-		t.Fatalf("other tenant's rotation must be 404, got %d", code)
+	if code, got := call(http.MethodPut, rosterPath, `{"name":"Kitchen","cycle_days":7,"start_date":"2026-11-02","people":[]}`); code != http.StatusOK || len(got["people"].([]any)) != 0 {
+		t.Fatalf("empty roster: %d %v", code, got)
 	}
-	_, list := call(http.MethodGet, "/hrm/attendance/rotations", "")
-	if _, rows := listTotal(t, list); len(rows) != 1 || fmt.Sprint(rows[0].(map[string]any)["shift_names"]) != "[Day Night]" {
-		t.Fatalf("rotation list must carry shift names in order: %v", list)
+	if code, got := call(http.MethodPut, rosterPath, `{"name":"","cycle_days":7,"start_date":"2026-11-02"}`); code != http.StatusBadRequest || got["error"] != "Give the roster a name." {
+		t.Fatalf("a refused roster says why: %d %v", code, got)
+	}
+	for _, m := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		if code, _ := callOther(m, rosterPath, `{"name":"x","cycle_days":7,"start_date":"2026-11-02"}`); code != http.StatusNotFound {
+			t.Fatalf("other tenant's roster must be 404 on %s, got %d", m, code)
+		}
+	}
+	if code, got := call(http.MethodGet, "/hrm/attendance/shift-patterns", ""); code != http.StatusOK || len(got["value"].(map[string]any)["patterns"].([]any)) == 0 {
+		t.Fatalf("shift patterns have defaults: %d %v", code, got)
 	}
 
 	// Off days.
-	jane := hrmEmployee(ctx, client, tenant, "Jane", "Wanjiru", "S-1001")
-	peter := hrmEmployee(ctx, client, tenant, "Peter", "Otieno", "S-1002")
 	code, off := call(http.MethodPost, "/hrm/attendance/off-days", fmt.Sprintf(`{"employee_id":%q,"date":"2026-11-20","reason":"Family event"}`, jane.ID))
 	if code != http.StatusCreated {
 		t.Fatalf("create off-day: %d %v", code, off)
@@ -87,12 +91,13 @@ func TestAttendanceRuleRotationOffDayUpdates(t *testing.T) {
 	if code, _ := callOther(http.MethodPut, "/hrm/attendance/off-days/"+offID, fmt.Sprintf(`{"employee_id":%q,"date":"2026-11-21"}`, peter.ID)); code != http.StatusNotFound {
 		t.Fatalf("other tenant's off-day must be 404, got %d", code)
 	}
-	_, list = call(http.MethodGet, "/hrm/attendance/off-days", "")
+	_, list := call(http.MethodGet, "/hrm/attendance/off-days", "")
 	if _, rows := listTotal(t, list); len(rows) != 1 || rows[0].(map[string]any)["employee_name"] != "Peter Otieno" {
 		t.Fatalf("off-day list must carry the employee name: %v", list)
 	}
 
 	// Overrides written by the planner carry the shift hours and the planner marker.
+	night := client.WorkShift.Create().SetTenantID(tenant).SetName("Night").SetStartTime("20:00").SetEndTime("05:00").SaveX(ctx)
 	if _, err := svc.UpsertPlannerCell(ctx, tenant, attendance.PlannerCellInput{EmployeeID: jane.ID, Date: time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC), WorkShiftID: &night.ID}); err != nil {
 		t.Fatal(err)
 	}

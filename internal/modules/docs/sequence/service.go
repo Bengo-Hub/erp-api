@@ -159,6 +159,11 @@ func (s *Service) ResetCounter(ctx context.Context, tenantID uuid.UUID, docType 
 	return err
 }
 
+// RestartEmployeeNumbers makes the next staff number the first one again (renumbering all staff).
+func (s *Service) RestartEmployeeNumbers(ctx context.Context, tenantID uuid.UUID) error {
+	return s.ResetCounter(ctx, tenantID, DocTypeEmployeeNumber)
+}
+
 // atomicIncrement uses a raw SQL SELECT FOR UPDATE to safely increment the counter.
 func (s *Service) atomicIncrement(ctx context.Context, tenantID uuid.UUID, docType string) (string, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -224,7 +229,8 @@ func (s *Service) atomicIncrement(ctx context.Context, tenantID uuid.UUID, docTy
 
 	nextVal := currentVal + 1
 
-	if needReset {
+	// The first number starts the period the resets are counted from.
+	if needReset || !lastReset.Valid {
 		_, err = tx.ExecContext(ctx,
 			`UPDATE document_sequences SET current_val = $1, last_reset = $2, updated_at = NOW() WHERE id = $3`,
 			nextVal, now, seqID,

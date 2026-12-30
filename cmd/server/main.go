@@ -356,7 +356,7 @@ func run() error {
 			log.Warn("till-shifts consumer start failed", zap.Error(err))
 		}
 	}
-	// Rotation advance, auto-absent per tenant and day, and the punch processor sweep.
+	// Auto-absent per tenant and day, and the punch processor sweep.
 	attendance.NewCron(attendanceSvc, redisClient, log, 0).Start(ctx)
 	employeesHandler.WithAttendance(attendanceSvc) // PUT /hrm/employees/{id}/device-pin
 	// ZKTeco PUSH (ADMS) endpoints for biometric terminals: public, keyed by device serial.

@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 )
 
 // autoAbsentChunk bounds the employee ids sent in one statement.
@@ -26,7 +24,6 @@ FROM employees e
 WHERE e.tenant_id = $1
   AND e.id = ANY($3)
   AND e.deleted = false AND e.terminated = false
-  AND COALESCE(e.metadata->>'attendance_mode', '') <> 'none'
   AND NOT EXISTS (
     SELECT 1 FROM leave_requests l
     WHERE l.tenant_id = $1 AND l.employee_id = e.id AND l.status = 'approved'
@@ -39,15 +36,17 @@ WHERE e.tenant_id = $1
     WHERE h.tenant_id = $1 AND h.employee_id = e.id AND h.date_joined >= $4)
 ON CONFLICT (tenant_id, employee_id, date) DO NOTHING`
 
-// MarkAbsent writes absent records for one tenant and work day: every active employee whose
+// MarkAbsent writes absent records for one tenant and work day: everyone whose hours are kept, whose
 // planned shift makes the day a working day (overrides, rosters, standard shift, default) and
 // who is not on a public holiday (national or their county's), approved leave or an off-day,
 // and has no record yet. Returns the rows inserted.
 func (s *Service) MarkAbsent(ctx context.Context, tenantID uuid.UUID, day time.Time, st Settings) (int64, error) {
 	day = dateOnly(day)
-	emps, err := s.orm.Employee.Query().Where(
-		employee.TenantID(tenantID), employee.Deleted(false), employee.Terminated(false),
-	).IDs(ctx)
+	kept, err := s.hoursKept(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	emps, err := currentStaff(s.orm.Employee.Query(), tenantID, nil).Where(kept).IDs(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("attendance: auto-absent employees: %w", err)
 	}

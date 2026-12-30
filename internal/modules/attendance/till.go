@@ -10,6 +10,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancepunch"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
@@ -34,14 +35,22 @@ const (
 // themselves another way or a later end is already known.
 func (s *Service) RecordTillShift(ctx context.Context, shift TillShift) (string, error) {
 	emp := shift.Employee
-	if emp.Deleted || emp.Terminated || attendanceMode(emp) == AttendanceModeNone {
-		return TillIgnored, nil
-	}
 	st, err := s.GetSettings(ctx, emp.TenantID)
 	if err != nil {
 		return "", err
 	}
 	if !st.TillClock {
+		return TillIgnored, nil
+	}
+	kept, err := s.hoursKept(ctx, emp.TenantID)
+	if err != nil {
+		return "", err
+	}
+	followed, err := currentStaff(s.orm.Employee.Query(), emp.TenantID, nil).Where(employee.ID(emp.ID), kept).Exist(ctx)
+	if err != nil {
+		return "", fmt.Errorf("attendance: person of the till shift: %w", err)
+	}
+	if !followed {
 		return TillIgnored, nil
 	}
 	if shift.Ended {
