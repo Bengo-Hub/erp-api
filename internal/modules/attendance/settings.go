@@ -57,8 +57,9 @@ type Settings struct {
 	StandardMonthlyHours decimal.Decimal `json:"standard_monthly_hours"`
 	// StationPIN asks staff for their own PIN on a clock-in station.
 	StationPIN bool `json:"station_pin"`
-	// StationPhoto takes a picture with every clock-in and clock-out on a station. One without a
-	// picture (no camera, camera refused) still counts and is flagged for HR.
+	// StationPhoto takes a picture with every clock-in and clock-out on a station. Off unless a
+	// company asks for it. One without a picture (no camera, camera refused) still counts and is
+	// flagged for HR.
 	StationPhoto bool `json:"station_photo"`
 	// TillClock lets a shift started or ended on the till (POS) clock the person in or out.
 	TillClock bool `json:"till_clock"`
@@ -82,7 +83,6 @@ func DefaultSettings() Settings {
 		DefaultWorkingDays:     []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
 		StandardMonthlyHours:   decimal.NewFromInt(195), // 45 hours a week, 52 weeks over 12 months
 		StationPIN:             true,
-		StationPhoto:           true,
 		TillClock:              true,
 	}
 }

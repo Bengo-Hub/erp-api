@@ -15,8 +15,11 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
 )
 
+// metaOutSource on a day's record says which way the last clock-out came in (a punch source).
+const metaOutSource = "out_source"
+
 // clockEvent is one clock-in or clock-out that already passed the checks of the way it came in:
-// the own phone (location), a clock-in station (PIN and photo) or the till (the till's own login).
+// the own phone (location), a clock-in station (PIN) or the till (the till's own login).
 type clockEvent struct {
 	Out     bool
 	At      time.Time
@@ -52,6 +55,7 @@ func (s *Service) clock(ctx context.Context, tenantID uuid.UUID, emp *ent.Employ
 		if open.Metadata["flagged"] == true {
 			ev.Record["flagged"] = true
 		}
+		ev.Record[metaOutSource] = string(ev.Source)
 		status = stateOut
 		rec, err = s.CheckOutWith(ctx, tenantID, open.ID, ev.At, ev.Record)
 	} else {

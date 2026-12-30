@@ -301,7 +301,9 @@ func (s *Service) dayStates(ctx context.Context, tenantID uuid.UUID, emps []*ent
 		}
 		if r := byDay[day]; r != nil {
 			p.State, p.In = StationIn, r.CheckIn
-			if r.CheckOut != nil {
+			// Ending a shift on the till may only be a handover. Whoever stays at work clocks out
+			// here later, which moves the end of the day.
+			if r.CheckOut != nil && r.Metadata[metaOutSource] != string(attendancepunch.SourcePos) {
 				p.State, p.Out = StationDone, r.CheckOut
 			}
 		}

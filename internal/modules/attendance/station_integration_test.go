@@ -77,6 +77,13 @@ func TestIntegration_ClockStation(t *testing.T) {
 	if len(st.Staff) != 2 || findPerson(t, st, cook.ID) == nil || findPerson(t, st, roamer.ID) == nil || st.Outlet != "Cafe" {
 		t.Fatalf("staff on the station: %+v", st)
 	}
+	// No photo unless the company asks for one. This one does.
+	if st.Photo || !st.AskPIN {
+		t.Fatalf("built-in station settings: photo %v, PIN %v", st.Photo, st.AskPIN)
+	}
+	if _, err := svc.SaveSettings(ctx, tenant, []byte(`{"station_photo":true}`)); err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []uuid.UUID{elsewhere.ID, left.ID} {
 		if _, err := svc.StationClock(ctx, dev, StationClockInput{EmployeeID: id, NewPIN: "1234"}, noPhoto); !errors.Is(err, ErrEmployeeNotFound) {
 			t.Fatalf("someone of another outlet or gone: %v", err)
@@ -211,6 +218,31 @@ func TestIntegration_TillShift(t *testing.T) {
 	till(waiter, true, start.Add(10*time.Minute), TillIgnored) // an older end does not move the day back
 	if r := day(waiter); r.CheckOut == nil || !r.CheckOut.Equal(start.Add(20*time.Minute)) {
 		t.Fatalf("clock-out %v", r.CheckOut)
+	}
+	// Somebody who handed over the till and stayed can still clock out on the station.
+	door, _, err := svc.CreateStation(ctx, tenant, "Door", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		view, err := svc.Station(ctx, door)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return findPerson(t, view, waiter.ID).State
+	}
+	if got := state(); got != StationIn {
+		t.Fatalf("after the till shift the station says %q", got)
+	}
+	if _, err := svc.StationClock(ctx, door, StationClockInput{EmployeeID: waiter.ID, NewPIN: "4821", Out: true}, noPhoto); err != nil {
+		t.Fatal(err)
+	}
+	if r := day(waiter); !r.CheckOut.After(start.Add(20*time.Minute)) || state() != StationDone {
+		t.Fatalf("the station did not end the day: %v, %q", r.CheckOut, state())
+	}
+	till(waiter, true, time.Now().Add(time.Minute), TillIgnored) // the station has the last word
+	if got := state(); got != StationDone {
+		t.Fatalf("a till shift ended after the clock-out reopened the day: %q", got)
 	}
 	// A clock-in made on the station earlier stays.
 	client.AttendanceRecord.Create().SetTenantID(tenant).SetEmployeeID(barista.ID).SetDate(day(waiter).Date).

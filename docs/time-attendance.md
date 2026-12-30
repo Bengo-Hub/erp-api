@@ -7,8 +7,8 @@ corrections, overtime and pay are in the sprint notes (`erp-ui/docs/sprints/spri
 
 | Way | Who it suits | How |
 |---|---|---|
-| Clock-in station | one shared tablet at work, no terminal | tap the name, enter a PIN of 4 digits, a photo is taken |
-| Till | staff who open a till shift anyway | the shift start counts when the person has not clocked in yet, ending the shift clocks out |
+| Clock-in station | one shared tablet at work, no terminal | tap the name, enter a PIN of 4 digits |
+| Till | staff who open a till shift anyway | the shift start counts when the person has not clocked in yet, ending the shift clocks out unless they already did |
 | Own phone | field staff, offices | My Attendance, with location and an optional photo |
 | Fingerprint or face terminal | many staff, doors | ZKTeco push (`/iclock`) |
 | Month sheet | paper registers, months before the system | HR marks each day P, A or O |
@@ -18,6 +18,11 @@ its source (`device`, `web`, `mobile`, `manual`, `kiosk`, `pos`).
 
 A till shift that the system closes by itself after 12 hours says nothing about the person, so POS sends no
 event for it and the day stays open for HR.
+
+When the station and the till both speak on one day, the station wins. Somebody who clocked in at 07:30 and
+starts the till shift at the first order keeps 07:30. Ending the till shift may only be a handover, so the
+station still offers them the clock-out and that later time counts. Once they clocked out on the station, a till
+shift ended afterwards changes nothing. The record keeps the way of the last clock-out in `out_source`.
 
 ## 2. The clock-in station
 
@@ -36,12 +41,15 @@ old one useless.
 Rules:
 
 - The PIN is chosen at the first clock-in and kept as a bcrypt hash. Five wrong PINs lock it for five minutes.
-- A clock-in without a photo counts and is flagged for HR, so a broken camera never stops the work.
+  It is the ERP's own PIN, not the till PIN, because kitchen and cleaning staff often have no till login. People
+  may choose the same digits.
+- No photo is taken unless the company switches `station_photo` on (owner's decision, 30 December 2026). With it
+  on, a clock-in without a photo still counts and is flagged for HR.
 - A station of a branch lists the staff of that branch and staff without a branch. People whose attendance
   mode is `none` are never listed.
 - The station needs the internet. Without it the page says so and HR adds the time as a correction.
-- A photo of a person is personal data. The employer tells staff that photos are taken, why and how long they
-  are kept. Photos have no automatic end date yet (open point).
+- A photo of a person is personal data. A company that switches photos on tells its staff that they are taken,
+  why and how long they are kept. Photos have no automatic end date yet (open point).
 
 Answers a station acts on: `pin_not_set`, `pin_wrong`, `pin_locked`, `already_clocked_in`, `not_clocked_in`,
 `unknown_station`, `feature_not_in_plan`.
@@ -55,7 +63,8 @@ the values that apply.
 
 | Setting | Built in |
 |---|---|
-| `station_pin`, `station_photo`, `till_clock` | on |
+| `station_pin`, `till_clock` | on |
+| `station_photo` | off |
 | `geo_mode`, `require_photo` (phone) | flag, off |
 | `auto_absent_enabled`, `auto_absent_time` | off, 23:00 |
 | `default_working_days` | Monday to Friday |

@@ -30,7 +30,8 @@ const (
 
 // RecordTillShift keeps attendance in step with the till. Starting a shift clocks in whoever has
 // not clocked in yet that day, so somebody who walked past the station is not marked absent; a
-// clock-in already there stays. Ending the shift clocks out, unless a later clock-out exists.
+// clock-in already there stays. Ending the shift clocks out, unless the person clocked out
+// themselves another way or a later end is already known.
 func (s *Service) RecordTillShift(ctx context.Context, shift TillShift) (string, error) {
 	emp := shift.Employee
 	if emp.Deleted || emp.Terminated || attendanceMode(emp) == AttendanceModeNone {
@@ -44,12 +45,13 @@ func (s *Service) RecordTillShift(ctx context.Context, shift TillShift) (string,
 		return TillIgnored, nil
 	}
 	if shift.Ended {
-		later, err := s.orm.AttendanceRecord.Query().Where(attendancerecord.TenantID(emp.TenantID), attendancerecord.EmployeeID(emp.ID),
-			attendancerecord.CheckInLTE(shift.At), attendancerecord.CheckOutGTE(shift.At)).Exist(ctx)
-		if err != nil {
-			return "", fmt.Errorf("attendance: later clock-out: %w", err)
+		last, err := s.orm.AttendanceRecord.Query().Where(attendancerecord.TenantID(emp.TenantID), attendancerecord.EmployeeID(emp.ID),
+			attendancerecord.CheckInLTE(shift.At)).Order(ent.Desc(attendancerecord.FieldCheckIn)).First(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			return "", fmt.Errorf("attendance: day of the till shift: %w", err)
 		}
-		if later {
+		if last != nil && last.CheckOut != nil &&
+			(!last.CheckOut.Before(shift.At) || last.Metadata[metaOutSource] != string(attendancepunch.SourcePos)) {
 			return TillIgnored, nil
 		}
 	}
