@@ -72,6 +72,10 @@ func main() {
 		unlock()
 		log.Fatalf("drop retired indexes: %v", err)
 	}
+	if err := fringeBenefitOff(ctx, sqlDB); err != nil {
+		unlock()
+		log.Fatalf("switch fringe benefit off: %v", err)
+	}
 	if err := client.Schema.Create(ctx, schema.WithDir(migrate.Dir)); err != nil {
 		unlock()
 		log.Fatalf("apply migrations: %v", err)
@@ -94,6 +98,30 @@ var retiredIndexes = []string{"timesheetentry_tenant_id_timesheet_id_date"}
 //   - company_settings.officer_remuneration_policy: the officer pay policy is now the inherited
 //     AppSetting "officer_remuneration" (platform default, company override), 2026-12-02.
 var retiredColumns = [][2]string{{"company_settings", "officer_remuneration_policy"}}
+
+// fringeBenefitOff undoes the first default of the fringe benefit switch. The column came with "true"
+// for every loan and loan type already there, which nobody chose. It acts only while the column still
+// has that default, so a switch HR turns on later stays on.
+func fringeBenefitOff(ctx context.Context, db *sql.DB) error {
+	for _, table := range []string{"employee_loans", "loan_types"} {
+		var old bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name = $1 AND column_name = 'fringe_benefit' AND column_default = 'true')`,
+			table).Scan(&old); err != nil {
+			return fmt.Errorf("%s: %w", table, err)
+		}
+		if !old {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE "`+table+`" SET "fringe_benefit" = false WHERE "fringe_benefit"`); err != nil {
+			return fmt.Errorf("%s: %w", table, err)
+		}
+		if _, err := db.ExecContext(ctx, `ALTER TABLE "`+table+`" ALTER COLUMN "fringe_benefit" SET DEFAULT false`); err != nil {
+			return fmt.Errorf("%s: %w", table, err)
+		}
+	}
+	return nil
+}
 
 func dropRetiredIndexes(ctx context.Context, db *sql.DB) error {
 	for _, name := range retiredIndexes {

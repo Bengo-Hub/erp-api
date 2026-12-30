@@ -1666,7 +1666,7 @@ var (
 		{Name: "interest_period", Type: field.TypeString, Default: "year"},
 		{Name: "total_interest", Type: field.TypeOther, Default: schema.Expr("0"), SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "installments", Type: field.TypeInt, Default: 0},
-		{Name: "fringe_benefit", Type: field.TypeBool, Default: true},
+		{Name: "fringe_benefit", Type: field.TypeBool, Default: false},
 		{Name: "is_active", Type: field.TypeBool, Default: false},
 		{Name: "start_date", Type: field.TypeTime, Nullable: true},
 		{Name: "end_date", Type: field.TypeTime, Nullable: true},
@@ -2495,7 +2495,7 @@ var (
 		{Name: "interest_method", Type: field.TypeString, Default: "none"},
 		{Name: "interest_period", Type: field.TypeString, Default: "year"},
 		{Name: "installments", Type: field.TypeInt, Default: 0},
-		{Name: "fringe_benefit", Type: field.TypeBool, Default: true},
+		{Name: "fringe_benefit", Type: field.TypeBool, Default: false},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 	}

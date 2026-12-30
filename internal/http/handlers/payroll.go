@@ -501,16 +501,19 @@ func (h *PayrollHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		res := line.Result
 		nssf := res.NSSFEmployeeTier1.Add(res.NSSFEmployeeTier2)
 		rows = append(rows, map[string]any{
-			"employee":         line.EmployeeID,
-			"employee_id":      line.EmployeeID,
-			"employee_name":    line.EmployeeName,
-			"employee_number":  line.EmployeeNumber,
-			"pay_type":         line.PayType,
-			"employment_type":  line.EmploymentType,
-			"withholding_tax":  line.WithholdingTax.StringFixed(2),
-			"loans":            line.Loans.StringFixed(2),
-			"advances":         line.Advances.StringFixed(2),
-			"staff_purchases":  line.StaffPurchases.StringFixed(2),
+			"employee":        line.EmployeeID,
+			"employee_id":     line.EmployeeID,
+			"employee_name":   line.EmployeeName,
+			"employee_number": line.EmployeeNumber,
+			"pay_type":        line.PayType,
+			"employment_type": line.EmploymentType,
+			"withholding_tax": line.WithholdingTax.StringFixed(2),
+			"loans":           line.Loans.StringFixed(2),
+			"advances":        line.Advances.StringFixed(2),
+			"losses_damages":  line.LossDamages.StringFixed(2),
+			"staff_purchases": line.StaffPurchases.StringFixed(2),
+			// Every earning, benefit, deduction, relief and employer part by name, as on the payslip.
+			"items":            line.Items(),
 			"gross_pay":        res.GrossPay.StringFixed(2),
 			"paye":             res.PAYE.StringFixed(2),
 			"nssf":             nssf.StringFixed(2),
@@ -911,6 +914,7 @@ func (h *PayrollHandler) CreateAdvance(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	in.ApprovedBy = approvedOnSave(r, scope, in.EmployeeID)
 	a, err := h.svc.CreateAdvance(r.Context(), scope.TenantID, in)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
@@ -1043,6 +1047,7 @@ func (h *PayrollHandler) CreateLossDamage(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	in.ApprovedBy = approvedOnSave(r, scope, in.EmployeeID)
 	l, err := h.svc.CreateLossDamage(r.Context(), scope.TenantID, in)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())

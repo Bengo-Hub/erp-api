@@ -83,14 +83,52 @@ type LineResult struct {
 	// PayType is staff, casual or consultant; EmploymentType is the type in the HR details.
 	PayType        string `json:"pay_type"`
 	EmploymentType string `json:"employment_type,omitempty"`
-	// What came off the net pay for each. Advances holds salary advances and losses and damages.
+	// What came off the net pay for each.
 	Loans           decimal.Decimal `json:"loans"`
 	Advances        decimal.Decimal `json:"advances"`
+	LossDamages     decimal.Decimal `json:"losses_damages"`
 	StaffPurchases  decimal.Decimal `json:"staff_purchases"`
 	WithholdingTax  decimal.Decimal `json:"withholding_tax"`
 	OtherDeductions decimal.Decimal `json:"other_deductions"`
-	// Lines are the itemised payslip lines of the result (the ones a persisted run stores).
+	// Lines are the itemised payslip lines of the result, on a preview (a run stores them instead).
 	Lines []ComposedLine `json:"-"`
+}
+
+// PreviewItem is one amount on a person's pay as the preview shows it. Column groups the same kind of
+// item across people: every staff purchase is in one column, whatever was bought.
+type PreviewItem struct {
+	Section string          `json:"section"`
+	Code    string          `json:"code"`
+	Column  string          `json:"column"`
+	Label   string          `json:"label"`
+	Amount  decimal.Decimal `json:"amount"`
+}
+
+// itemColumns names the columns of items that carry a reason or a rate in their own label.
+var itemColumns = map[string]string{
+	"basic": "Basic Pay", "advance": "Salary Advance", "loss_damage": "Losses & Damages", "staff_purchase": "Staff Purchases",
+	CodeWithholdingTax: "Withholding Tax", "attendance_deduction": "Unpaid Time", claimEarningCode: "Expense Claims",
+}
+
+// Items lists everything that makes up the pay, in payslip order. They are the lines the payslip gets,
+// so the preview and the payslip cannot differ.
+func (l LineResult) Items() []PreviewItem {
+	out := make([]PreviewItem, 0, len(l.Lines))
+	for _, ln := range l.Lines {
+		amount := ln.Cash
+		if ln.Section == secEmployer {
+			amount = ln.Employer
+		}
+		if amount.IsZero() {
+			continue
+		}
+		column := itemColumns[ln.Code]
+		if column == "" {
+			column = ln.Label
+		}
+		out = append(out, PreviewItem{Section: ln.Section, Code: ln.Code, Column: column, Label: ln.Label, Amount: amount.Round(2)})
+	}
+	return out
 }
 
 // Run is RunAll without the report on who was left out.
@@ -222,7 +260,8 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 			EmployeeNumber: text(emp.EmployeeNumber), Result: res, PayType: payType, EmploymentType: kind}
 		line.sumDeductions(res, items)
 		rep.review(emp, line, pre)
-		if !p.Persist && len(p.EmployeeIDs) > 0 {
+		rep.reviewItems(emp, items, res, pre)
+		if !p.Persist {
 			line.Lines = composeLines(in.GrossPay, res, items)
 		}
 		if p.Persist {
@@ -548,9 +587,10 @@ func (s *Service) persistPayslip(ctx context.Context, p RunParams, emp *ent.Empl
 	return row.ID, nil
 }
 
-// dateActive reports whether period falls within [start, end] (nil bounds are open).
+// dateActive reports whether something with these dates applies in the period's month (nil bounds are
+// open). Any day of the month counts: a loan effective on the 15th is on that month's payslip.
 func dateActive(start, end *time.Time, period time.Time) bool {
-	if start != nil && period.Before(*start) {
+	if start != nil && start.After(employees.MonthEnd(period)) {
 		return false
 	}
 	if end != nil && period.After(*end) {

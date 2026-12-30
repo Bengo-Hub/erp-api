@@ -42,12 +42,12 @@ func TestIntegration_RunInputsBatch(t *testing.T) {
 
 	// Advance on a 4-installment repay option (installment 2000), one issued after the period.
 	ro := client.RepayOption.Create().SetTenantID(tenant).SetAmount(d("8000")).SetNoOfInstallments(4).SaveX(ctx)
-	adv := client.Advance.Create().SetTenantID(tenant).SetEmployeeID(a.ID).SetIsActive(true).
+	adv := client.Advance.Create().SetTenantID(tenant).SetEmployeeID(a.ID).SetIsActive(true).SetApproved(true).
 		SetAmountIssued(d("8000")).SetRepayOptionID(ro.ID).SetIssueDate(before).SaveX(ctx)
-	client.Advance.Create().SetTenantID(tenant).SetEmployeeID(a.ID).SetIsActive(true).
+	client.Advance.Create().SetTenantID(tenant).SetEmployeeID(a.ID).SetIsActive(true).SetApproved(true).
 		SetAmountIssued(d("3000")).SetRepayOptionID(ro.ID).SetIssueDate(after).SaveX(ctx)
 
-	ld := client.LossAndDamage.Create().SetTenantID(tenant).SetEmployeeID(b.ID).SetIsActive(true).
+	ld := client.LossAndDamage.Create().SetTenantID(tenant).SetEmployeeID(b.ID).SetIsActive(true).SetApproved(true).
 		SetDamageAmount(d("1200")).SetRepayOptionID(ro.ID).SaveX(ctx)
 	sp := client.StaffPurchaseDeduction.Create().SetTenantID(tenant).SetEmployeeID(b.ID).SetIsActive(true).
 		SetOrigin(staffpurchasededuction.OriginCreditSale).SetSourceKey("pos:1").

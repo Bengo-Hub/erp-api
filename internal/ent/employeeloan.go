@@ -45,7 +45,7 @@ type EmployeeLoan struct {
 	TotalInterest decimal.Decimal `json:"total_interest,omitempty"`
 	// Number of monthly installments agreed, 0 = not recorded
 	Installments int `json:"installments,omitempty"`
-	// Counts for fringe benefit tax (the company's own money)
+	// Counts for fringe benefit tax; HR switches it on per loan or loan type
 	FringeBenefit bool `json:"fringe_benefit,omitempty"`
 	// IsActive holds the value of the "is_active" field.
 	IsActive bool `json:"is_active,omitempty"`

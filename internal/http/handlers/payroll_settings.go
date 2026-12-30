@@ -465,16 +465,6 @@ func (h *PayrollSettingsHandler) CreateComponent(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusCreated, componentView(*saved))
 }
 
-// editsForEveryone reports whether the platform owner's edit of a platform row is meant for every
-// company. Inside a client's company they change that company's own values, like anybody else there.
-func editsForEveryone(scope RequestScope) bool {
-	if scope.Claims == nil || !scope.Claims.IsPlatformOwner {
-		return false
-	}
-	own, err := scope.Claims.TenantUUID()
-	return err == nil && own != nil && *own == scope.TenantID
-}
-
 func (h *PayrollSettingsHandler) UpdateComponent(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permPayrollManage) {
@@ -496,15 +486,10 @@ func (h *PayrollSettingsHandler) UpdateComponent(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	if owner := resolved.Component.TenantID; owner != tenant && editsForEveryone(scope) && h.svc.IsPlatformTenant(owner) {
-		// The platform owner edits the platform component itself: the change reaches every
-		// tenant that has not set its own values (same rule as platform formulas). The form's
-		// on/off reflects the owner's own organisation, so it never retires the platform row.
-		tenant, b.IsActive, b.AppliesTo = owner, nil, nil
-		if resolved, err = h.svc.Component(r.Context(), tenant, id); err != nil {
-			writeSettingsError(w, err, "internal_error")
-			return
-		}
+	if h.svc.IsPlatformTenant(tenant) {
+		// The platform default itself (scope=platform): the change reaches every company that has not
+		// set its own values. Who gets the item and whether it is on stay each company's choice.
+		b.IsActive, b.AppliesTo = nil, nil
 	}
 	if resolved.Component.TenantID != tenant && b.TaxableStatus == "" {
 		b.IsTaxable = nil // the tax treatment of a platform item changes by taxable_status only

@@ -259,15 +259,10 @@ func (h *PayrollSettingsHandler) upsertFormula(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	// A platform owner edits a platform formula in place (it reaches every tenant without its own
-	// version), except while working in a client's company; everyone else writes the tenant's own
-	// rows, and a platform row must be customised first.
+	// A platform owner edits a platform formula in place with scope=platform: it reaches every company
+	// without its own version. Without it they write the company's own rows like everyone else, and a
+	// platform row must be customised first.
 	tenant := h.settingsTenant(r, scope)
-	if id != nil && tenant == scope.TenantID && editsForEveryone(scope) {
-		if cur, err := h.svc.GetFormulaDetail(r.Context(), tenant, *id); err == nil && h.svc.IsPlatformTenant(cur.Formula.TenantID) {
-			tenant = cur.Formula.TenantID
-		}
-	}
 	formula, err := h.svc.UpsertFormula(r.Context(), tenant, b.toInput(id))
 	if err != nil {
 		writeSettingsError(w, err, "formula_failed")

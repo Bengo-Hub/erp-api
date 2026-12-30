@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings/payrolltest"
 )
 
 func ownerRouter(tenant uuid.UUID, register func(chi.Router)) *httptest.Server {
@@ -168,6 +169,78 @@ func TestEmployeeLoanTermsAndCorrections(t *testing.T) {
 	}
 	if code, _ := doJSON(t, http.MethodDelete, base+"/loans/"+loan["id"].(string), nil); code != http.StatusNoContent {
 		t.Errorf("remove a loan = %d, want 204", code)
+	}
+}
+
+// Whoever may approve an advance or a loss approves it by recording it. Without a repayment plan it is
+// one installment in full.
+func TestRecoverableApprovedWhenRecorded(t *testing.T) {
+	client := handlersTestClient(t)
+	tenant, hr := uuid.New(), uuid.New()
+	emp := client.Employee.Create().SetTenantID(tenant).SetFirstName("Victor").SaveX(context.Background())
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			claims := &authclient.Claims{TenantID: tenant.String(), IsPlatformOwner: true}
+			claims.Subject = hr.String()
+			next.ServeHTTP(w, req.WithContext(authclient.ContextWithClaims(req.Context(), claims)))
+		})
+	})
+	NewPayrollHandler(zap.NewNop(), payroll.NewService(client, nil), nil).RegisterRoutes(r)
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	for _, path := range []string{"/hrm/payroll/advances", "/hrm/payroll/losses-damages"} {
+		code, got := doJSON(t, http.MethodPost, srv.URL+path, map[string]any{"employee_id": emp.ID, "amount": "5000", "reason": "x"})
+		if code != http.StatusCreated || got["approved"] != true || got["status"] != "scheduled" || got["installment_amount"] != "5000.00" {
+			t.Errorf("%s = %d %v, want it approved and due in full", path, code, got)
+		}
+	}
+	if a := client.Advance.Query().OnlyX(context.Background()); a.ApproverID == nil || *a.ApproverID != hr {
+		t.Errorf("approver = %v, want the person who recorded it", a.ApproverID)
+	}
+}
+
+// A platform owner who works inside a company changes that company's values. The platform default for
+// every company changes only when they ask for it with scope=platform.
+func TestPlatformDefaultChangesOnlyOnRequest(t *testing.T) {
+	client := handlersTestClient(t)
+	ctx := context.Background()
+	platform, tenant := uuid.New(), uuid.New()
+	set := payrollsettings.NewService(client, platform)
+	payrolltest.SeedPlatform(ctx, t, client, set)
+	srv := ownerRouter(tenant, NewPayrollSettingsHandler(zap.NewNop(), set, client).RegisterRoutes)
+	defer srv.Close()
+
+	comps, err := set.ResolveComponents(ctx, tenant, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sacco uuid.UUID
+	for _, c := range comps {
+		if c.Code == "sacco" {
+			sacco = c.Component.ID
+		}
+	}
+	amountOf := func(company uuid.UUID) string {
+		t.Helper()
+		c, err := set.Component(ctx, company, sacco)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Amount.String()
+	}
+	url := srv.URL + "/hrm/payroll-settings/payroll-components/" + sacco.String()
+	if code, got := doJSON(t, http.MethodPut, url, map[string]any{"amount": "500", "is_active": true, "applies_to": "everyone"}); code != http.StatusOK || got["applies_to"] != "everyone" {
+		t.Fatalf("company value = %d %v", code, got)
+	}
+	if own, other := amountOf(tenant), amountOf(uuid.New()); own != "500" || other != "0" {
+		t.Errorf("after the company's edit: own %s, another company %s; want 500 and 0", own, other)
+	}
+	if code, got := doJSON(t, http.MethodPut, url+"?scope=platform", map[string]any{"amount": "200"}); code != http.StatusOK {
+		t.Fatalf("platform default = %d %v", code, got)
+	}
+	if own, other := amountOf(tenant), amountOf(uuid.New()); own != "500" || other != "200" {
+		t.Errorf("after the platform edit: own %s, another company %s; want 500 and 200", own, other)
 	}
 }
 

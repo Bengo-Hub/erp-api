@@ -143,6 +143,9 @@ type RecoverableInput struct {
 	// NoOfInstallments drives the RepayOption installment plan (installment_amount = amount/n).
 	// 0 or 1 means a single lump-sum recovery (no plan created).
 	NoOfInstallments int
+	// ApprovedBy, on create, is the person who records it and may approve it: it is approved at once.
+	// Nil leaves it waiting for an approval.
+	ApprovedBy *uuid.UUID
 	// RepayOptionID is the existing plan id on update (so editing the installment count reuses
 	// the row instead of orphaning it). Nil on create.
 	RepayOptionID *uuid.UUID
@@ -221,6 +224,8 @@ func (s *Service) CreateAdvance(ctx context.Context, tenantID uuid.UUID, in Reco
 		SetEmployeeID(in.EmployeeID).
 		SetAmountIssued(in.Amount).
 		SetIsActive(in.IsActive == nil || *in.IsActive).
+		SetApproved(in.ApprovedBy != nil).
+		SetNillableApproverID(in.ApprovedBy).
 		SetNillableRepayOptionID(repayID)
 	if in.IssueDate != nil {
 		b = b.SetIssueDate(*in.IssueDate)
@@ -339,6 +344,8 @@ func (s *Service) CreateLossDamage(ctx context.Context, tenantID uuid.UUID, in R
 		SetEmployeeID(in.EmployeeID).
 		SetDamageAmount(in.Amount).
 		SetIsActive(in.IsActive == nil || *in.IsActive).
+		SetApproved(in.ApprovedBy != nil).
+		SetNillableApproverID(in.ApprovedBy).
 		SetNillableRepayOptionID(repayID)
 	if in.Description != "" {
 		b = b.SetDescription(in.Description)

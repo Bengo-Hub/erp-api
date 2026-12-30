@@ -201,6 +201,14 @@ func Compute(cfg Config, in EmployeeInput) (PayslipResult, error) {
 		}
 	}
 
+	// A stored deduction order can be older than a kind of recovery. What the employee owes is then
+	// taken after PAYE; leaving it out would drop it without a word.
+	for _, comp := range []string{CompLoans, CompAdvances, CompLossDamages, CompStaffPurchase} {
+		if recPhase[comp] == "" && !cfg.Disabled[comp] && (comp != CompAdvances || cfg.RecoverAdvances) {
+			recPhase[comp] = PhaseAfterPAYE
+		}
+	}
+
 	// NITA (employer-only levy) is computed OUTSIDE the phase loop: stored per-tenant
 	// deduction orders predate it, and it never touches employee deductions or net pay.
 	if cfg.NITA != nil && !cfg.Disabled[CompNITA] {
@@ -307,7 +315,7 @@ func applyDeductionLimits(res *PayslipResult, cfg Config, order []Phase, gross d
 		applied := make([]decimal.Decimal, len(items))
 		phase, ok := recPhase[comp]
 		if !ok {
-			return applied // not in the tenant's deduction order (or advances not recovered this run)
+			return applied // switched off for the company, or advances not recovered this run
 		}
 		loansTaken := decimal.Zero
 		for i, r := range items {

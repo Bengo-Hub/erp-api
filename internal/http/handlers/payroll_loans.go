@@ -384,7 +384,7 @@ func (h *PayrollSettingsHandler) CreateLoan(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	d := loanDraft{active: true, fringe: true}
+	d := loanDraft{active: true}
 	if b.LoanTypeID != nil && *b.LoanTypeID != "" {
 		t, err := h.loanTypeOf(r.Context(), scope.TenantID, *b.LoanTypeID, nil)
 		if err != nil {

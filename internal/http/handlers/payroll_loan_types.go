@@ -130,7 +130,7 @@ func (h *PayrollSettingsHandler) CreateLoanType(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, "bad_request", "title is required")
 		return
 	}
-	t, err := b.over(ent.LoanType{IsActive: true, FringeBenefit: true})
+	t, err := b.over(ent.LoanType{IsActive: true})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return

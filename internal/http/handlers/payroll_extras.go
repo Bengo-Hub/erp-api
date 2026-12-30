@@ -31,6 +31,16 @@ func toLookupOptions(in []payroll.LookupOption) []lookups.Option {
 
 // ---- Advance / loss-damage approval transitions ----
 
+// approvedOnSave is who approves an advance or a loss while recording it. Recording and approving need
+// the same permission, so a second click would add nothing. A record about the person themselves waits
+// for an approval like before.
+func approvedOnSave(r *http.Request, scope RequestScope, employeeID uuid.UUID) *uuid.UUID {
+	if scope.UserID == uuid.Nil || isOwnEmployee(r, scope, employeeID) {
+		return nil
+	}
+	return &scope.UserID
+}
+
 func (h *PayrollHandler) ApproveAdvance(w http.ResponseWriter, r *http.Request) {
 	h.setAdvanceApproval(w, r, true)
 }

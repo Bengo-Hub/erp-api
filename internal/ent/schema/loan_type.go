@@ -30,8 +30,8 @@ func (LoanType) Fields() []ent.Field {
 		field.String("interest_method").Default("none").Comment("none | flat | reducing"),
 		field.String("interest_period").Default("year").Comment("What the rate covers: year | month | once"),
 		field.Int("installments").Default(0).Comment("Usual number of monthly installments, 0 = decided per loan"),
-		field.Bool("fringe_benefit").Default(true).
-			Comment("The company's own money, so fringe benefit tax applies when the interest is below the market rate"),
+		field.Bool("fringe_benefit").Default(false).
+			Comment("Loans of this type count for fringe benefit tax, when the interest is below the market rate. Off unless HR switches it on"),
 
 		field.Time("created_at").Default(time.Now).Immutable(),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now),

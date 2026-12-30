@@ -19,6 +19,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
 
 // What HR should look at before a payroll is processed. The preview shows it above the figures, and
@@ -43,6 +44,11 @@ const (
 	IssuePaidElsewhere  = "paid_elsewhere"
 	IssueLoanInterest   = "loan_interest"
 	IssueOldPayslip     = "old_payslip"
+	IssueWaiting        = "waiting_approval"   // recorded for the person, but nobody approved it
+	IssueLoanStuck      = "loan_not_deducted"  // money is owed, but the loan's terms take nothing
+	IssueItemOff        = "component_off"      // given to the person, but switched off for the company
+	IssueItemEmpty      = "component_no_value" // given to the person without an amount or a rate
+	IssueLimited        = "deduction_limited"  // the legal limits or the net pay left stopped a deduction
 )
 
 // RunIssue is one thing to look at for one person.
@@ -129,7 +135,7 @@ func (l *LineResult) sumDeductions(res payrollengine.PayslipResult, items Employ
 	for _, g := range []struct {
 		sum     *decimal.Decimal
 		applied []decimal.Decimal
-	}{{&l.Loans, res.LoansApplied}, {&l.Advances, res.AdvancesApplied}, {&l.Advances, res.LossDamagesApplied}, {&l.StaffPurchases, res.StaffPurchasesApplied}} {
+	}{{&l.Loans, res.LoansApplied}, {&l.Advances, res.AdvancesApplied}, {&l.LossDamages, res.LossDamagesApplied}, {&l.StaffPurchases, res.StaffPurchasesApplied}} {
 		for _, a := range g.applied {
 			*g.sum = g.sum.Add(a)
 		}
@@ -184,6 +190,63 @@ func (r *RunReport) review(e *ent.Employee, line LineResult, pre *runInputs) {
 				r.check(e, IssueNoPhone, "Paid by mobile money, but no payout phone number is set.")
 			}
 		}
+	}
+}
+
+// reviewItems names every deduction, earning or benefit recorded for a person that the month leaves out
+// or takes only in part, with the reason, so nothing goes missing without a word.
+func (r *RunReport) reviewItems(e *ent.Employee, items EmployeeItemized, res payrollengine.PayslipResult, pre *runInputs) {
+	for _, w := range pre.waiting[e.ID] {
+		r.check(e, IssueWaiting, fmt.Sprintf("%s of %s waits for approval, so it does not come off this pay.", w.label, w.amount.StringFixed(2)))
+	}
+	for _, l := range pre.loans[e.ID] {
+		owed := loans.Of(l).Owed()
+		switch {
+		case items.LastPayslip || !owed.IsPositive() || l.StartDate != nil && l.StartDate.After(employees.MonthEnd(pre.period)):
+			// Taken in full, repaid, or not due yet.
+		case !dateActive(l.StartDate, l.EndDate, pre.period):
+			r.check(e, IssueLoanStuck, fmt.Sprintf("%s still has %s to repay, but its end date %s has passed, so nothing comes off. Edit the loan to move the end date.",
+				pre.loanLabel(l), owed.StringFixed(2), l.EndDate.Format("2 January 2006")))
+		case !l.MonthlyInstallment.IsPositive():
+			r.check(e, IssueLoanStuck, fmt.Sprintf("%s still has %s to repay, but no monthly installment is set, so nothing comes off. Edit the loan to set it.",
+				pre.loanLabel(l), owed.StringFixed(2)))
+		}
+	}
+	for _, b := range pre.benefits[e.ID] {
+		if b.ComponentID == nil || !dateActive(b.EffectiveDate, b.EndDate, pre.period) {
+			continue
+		}
+		rc, ok := pre.components[*b.ComponentID]
+		if !ok || rc.Statutory || rc.ManagedBy != "" || !rc.InForce(pre.period) {
+			continue
+		}
+		if !rc.Active {
+			r.check(e, IssueItemOff, rc.Title+" is given to this person, but it is switched off in the payroll settings, so it is not on this pay.")
+			continue
+		}
+		if t := payrollsettings.Terms(b, rc); !t.Amount.IsPositive() && !t.Percentage.IsPositive() {
+			r.check(e, IssueItemEmpty, rc.Title+" is given to this person without an amount or a rate, so it is not on this pay.")
+		}
+	}
+	var short []string
+	for _, d := range items.Deferred {
+		short = append(short, d.Label+" "+d.Amount.StringFixed(2))
+	}
+	if len(short) > 0 {
+		when := "is left for next month"
+		if items.LastPayslip {
+			when = "is still owed after this last payslip"
+		}
+		r.check(e, IssueLimited, "The law limits how much may come off a month's pay, so this "+when+": "+strings.Join(short, ", ")+".")
+	}
+	short = nil
+	for _, d := range items.OtherDeductions {
+		if left := d.Amount.Sub(res.OtherDeductionsApplied[d.Index]); left.IsPositive() {
+			short = append(short, d.Label+" "+left.StringFixed(2))
+		}
+	}
+	if len(short) > 0 {
+		r.check(e, IssueLimited, "There is not enough pay left, so this is not deducted and does not carry over: "+strings.Join(short, ", ")+".")
 	}
 }
 

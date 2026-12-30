@@ -32,7 +32,7 @@ func (EmployeeLoan) Fields() []ent.Field {
 		field.String("interest_period").Default("year").Comment("What the rate covers: year | month | once"),
 		addedMoneyField("total_interest"), // interest the loan charges in all, by its schedule
 		field.Int("installments").Default(0).Comment("Number of monthly installments agreed, 0 = not recorded"),
-		field.Bool("fringe_benefit").Default(true).Comment("Counts for fringe benefit tax (the company's own money)"),
+		field.Bool("fringe_benefit").Default(false).Comment("Counts for fringe benefit tax; HR switches it on per loan or loan type"),
 		field.Bool("is_active").Default(false),
 		field.Time("start_date").Optional().Nillable(),
 		field.Time("end_date").Optional().Nillable(),

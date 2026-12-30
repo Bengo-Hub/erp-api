@@ -39,7 +39,7 @@ type LoanType struct {
 	InterestPeriod string `json:"interest_period,omitempty"`
 	// Usual number of monthly installments, 0 = decided per loan
 	Installments int `json:"installments,omitempty"`
-	// The company's own money, so fringe benefit tax applies when the interest is below the market rate
+	// Loans of this type count for fringe benefit tax, when the interest is below the market rate. Off unless HR switches it on
 	FringeBenefit bool `json:"fringe_benefit,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`

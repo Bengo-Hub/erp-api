@@ -61,10 +61,31 @@ reference (`reference_label` on the component says which number). A payroll run 
   amount even when net pay could not cover all of it. Only these codes change PAYE.
 - Rule for a deduction larger than net pay: it is capped at the net pay left and the remainder is
   reported (`DeductionShortfall` on the run result, `deduction_shortfall` in the preview, and
-  a `deduction_shortfall` payslip line that no total counts); it is not carried forward. The engine has no cap for
-  loans (they can still take net pay below zero, unchanged), so these deductions never take
-  anything from a loan or advance recovery.
+  a `deduction_shortfall` payslip line that no total counts); it is not carried forward.
+- Loans, advances, losses and staff purchases stay within the limits of the Employment Act, section 19:
+  all deductions together at most two thirds of the pay, and loans at most half of the pay left after
+  the other deductions. What does not fit stays on the balance for the next month.
 - Payslip lines carry the component title the organisation sees and its `component_id`.
+
+**What a person owes.** The run takes these for every pay type (staff, casual workers, consultants):
+
+- Loans that are switched on, from the month of their start date to the month of their end date.
+- Approved advances and losses issued by the end of the month: the installment of the repayment plan,
+  or the whole amount when there is no plan. One that nobody approved comes off no pay, because
+  section 19 of the Employment Act allows a loss to be deducted only when the employee is at fault.
+  Whoever records an advance or a loss may approve it, so saving it approves it. A record about the
+  person who saves it waits for somebody else.
+- Staff purchases from their payroll month on, in installments or in full.
+
+**Nothing is left out without a word.** The preview lists, per person, an advance or
+loss that waits for approval (`waiting_approval`), a loan whose end date passed or that has no
+installment (`loan_not_deducted`), a component given to the person but switched off (`component_off`) or
+without a value (`component_no_value`), and what the limits left for later (`deduction_limited`). The pay
+summary on the employee page shows the same notes. Each preview row carries `items`: every line of the
+payslip with its section, code, label, amount and `column`, the name shared by the same kind of item.
+
+**Fringe benefit tax** is charged only on loans marked for it. It is off by default on loan types and
+loans.
 
 Endpoints: `GET|POST /employees/{employeeId}/components`, `PUT|DELETE
 /employees/{employeeId}/components/{id}` (view needs `hrm.payroll.view`, changes `hrm.payroll.manage`).
@@ -84,9 +105,10 @@ Relief off removes it from PAYE for that tenant only.
 ## Who can change what
 
 - Tenant payroll managers: switch components and reliefs on or off, customise and revert.
-- Platform owner: editing a platform formula or component changes it for every tenant that has not
-  customised that item. `?scope=platform` on the settings endpoints reads and writes the platform
-  rows directly. A current platform formula and statutory platform components cannot be deleted.
+- Platform owner: only a request with `?scope=platform` reads and writes the platform rows, and it
+  reaches every tenant that has not customised that item. Without it the platform owner edits the
+  values of the company on screen, like that company's own payroll manager. A current platform
+  formula and statutory platform components cannot be deleted.
 
 ## Endpoints (under `/api/v1/hrm/payroll-settings`)
 

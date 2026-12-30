@@ -38,7 +38,10 @@ type runInputs struct {
 	staffPurchases map[uuid.UUID][]*ent.StaffPurchaseDeduction
 	benefits       map[uuid.UUID][]*ent.EmployeeBenefit
 	installments   map[uuid.UUID]decimal.Decimal // repay option id -> per-period installment
-	titles         map[uuid.UUID]string          // payroll component id -> title the tenant sees
+	// waiting holds the advances and losses nobody has approved yet. They come off no pay; the
+	// report names them (run_report.go).
+	waiting map[uuid.UUID][]waitingItem
+	titles  map[uuid.UUID]string // payroll component id -> title the tenant sees
 	// inactive marks components the tenant has switched off (an opt-in catalogue item it never
 	// enabled, or its own component deactivated): benefits, earnings and deductions assigned on
 	// them are not applied.
@@ -83,6 +86,7 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 		staffPurchases: map[uuid.UUID][]*ent.StaffPurchaseDeduction{},
 		benefits:       map[uuid.UUID][]*ent.EmployeeBenefit{},
 		installments:   map[uuid.UUID]decimal.Decimal{},
+		waiting:        map[uuid.UUID][]waitingItem{},
 		titles:         map[uuid.UUID]string{},
 		inactive:       map[uuid.UUID]bool{},
 		components:     map[uuid.UUID]payrollsettings.ResolvedComponent{},
@@ -128,6 +132,10 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 			return nil, fmt.Errorf("advances: %w", err)
 		}
 		for _, a := range advs {
+			if !a.Approved {
+				in.wait(a.EmployeeID, a.IssueDate, withReason("Salary Advance", a.Metadata["reason"]), a.AmountIssued.Sub(a.AmountRepaid))
+				continue
+			}
 			in.advances[a.EmployeeID] = append(in.advances[a.EmployeeID], a)
 			if a.RepayOptionID != nil {
 				repayIDs[*a.RepayOptionID] = true
@@ -140,6 +148,10 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 			return nil, fmt.Errorf("loss and damage: %w", err)
 		}
 		for _, ld := range lds {
+			if !ld.Approved {
+				in.wait(ld.EmployeeID, ld.IssueDate, withReason("Loss & Damage", text(ld.Description)), ld.DamageAmount.Sub(ld.AmountRepaid))
+				continue
+			}
 			in.lossDamages[ld.EmployeeID] = append(in.lossDamages[ld.EmployeeID], ld)
 			if ld.RepayOptionID != nil {
 				repayIDs[*ld.RepayOptionID] = true
@@ -251,11 +263,29 @@ func chunkIDs(set map[uuid.UUID]bool) [][]uuid.UUID {
 	return out
 }
 
-func (in *runInputs) installment(repayOptionID *uuid.UUID) decimal.Decimal {
-	if repayOptionID == nil {
-		return decimal.Zero
+// installment is what a month takes of an advance or a loss: the installment of its repayment plan, or
+// everything still owed when it has none. A record without a plan is one deduction in full, which is
+// also what the lists show for it.
+func (in *runInputs) installment(repayOptionID *uuid.UUID, outstanding decimal.Decimal) decimal.Decimal {
+	if repayOptionID != nil {
+		if per := in.installments[*repayOptionID]; per.IsPositive() {
+			return per
+		}
 	}
-	return in.installments[*repayOptionID] // zero when the option is missing or has no installments
+	return outstanding
+}
+
+// waitingItem is an advance or a loss that still needs an approval.
+type waitingItem struct {
+	label  string
+	amount decimal.Decimal
+}
+
+// wait notes a record nobody has approved yet, when it belongs to the run's month or an earlier one.
+func (in *runInputs) wait(employeeID uuid.UUID, issued *time.Time, label string, amount decimal.Decimal) {
+	if amount.IsPositive() && (issued == nil || !issued.After(employees.MonthEnd(in.period))) {
+		in.waiting[employeeID] = append(in.waiting[employeeID], waitingItem{label, amount})
+	}
 }
 
 // withReason names a deduction on the payslip with what it is for, when that was written down.
@@ -332,7 +362,7 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 			continue
 		}
 		outstanding := a.AmountIssued.Sub(a.AmountRepaid)
-		install := due(pre.installment(a.RepayOptionID), outstanding)
+		install := due(pre.installment(a.RepayOptionID, outstanding), outstanding)
 		in.Advances = append(in.Advances, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if p.RecoverAdvances || items.LastPayslip {
 			if rec := recovered(install, outstanding); rec.IsPositive() {
@@ -348,14 +378,10 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 			continue
 		}
 		outstanding := ld.DamageAmount.Sub(ld.AmountRepaid)
-		install := due(pre.installment(ld.RepayOptionID), outstanding)
+		install := due(pre.installment(ld.RepayOptionID, outstanding), outstanding)
 		in.LossDamages = append(in.LossDamages, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if rec := recovered(install, outstanding); rec.IsPositive() {
-			var what any
-			if ld.Description != nil {
-				what = *ld.Description
-			}
-			items.LossDamages = append(items.LossDamages, LabeledAmount{Label: withReason("Loss & Damage", what), Amount: rec})
+			items.LossDamages = append(items.LossDamages, LabeledAmount{Label: withReason("Loss & Damage", text(ld.Description)), Amount: rec})
 			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "loss_damage", ID: ld.ID, Amount: rec})
 		}
 	}
@@ -366,7 +392,11 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 			continue
 		}
 		outstanding := sp.Principal.Sub(sp.AmountRecovered)
-		install := due(sp.InstallmentAmount, outstanding)
+		per := sp.InstallmentAmount
+		if !per.IsPositive() {
+			per = outstanding // no installments agreed: the whole purchase comes off
+		}
+		install := due(per, outstanding)
 		in.StaffPurchases = append(in.StaffPurchases, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if rec := recovered(install, outstanding); rec.IsPositive() {
 			items.StaffPurchases = append(items.StaffPurchases, LabeledAmount{Label: staffpurchase.Label(sp), Amount: rec})

@@ -52,7 +52,8 @@ type PaySummary struct {
 	Lines  []PaySummaryLine `json:"lines"`
 	Gross  *decimal.Decimal `json:"gross_pay,omitempty"`
 	Net    *decimal.Decimal `json:"net_pay,omitempty"`
-	// Notes are the person's own tax position (second job, exemption certificate).
+	// Notes are the person's own tax position (second job, exemption certificate) and what is recorded
+	// for them but not on this month's pay.
 	Notes []string `json:"notes,omitempty"`
 }
 
@@ -158,6 +159,13 @@ func (s *Service) paySummary(ctx context.Context, tenantID, employeeID uuid.UUID
 		out.Notes = append(out.Notes, "Casual worker: statutory deductions are off unless one is switched on for this person.")
 	case PayTypeConsultant:
 		out.Notes = append(out.Notes, "Consultant: withholding tax instead of the statutory deductions.")
+	}
+	// What is recorded for the person but not taken this month, or only in part.
+	for _, i := range rep.Issues {
+		switch i.Code {
+		case IssueWaiting, IssueLoanStuck, IssueItemOff, IssueItemEmpty, IssueLimited:
+			out.Notes = append(out.Notes, i.Message)
+		}
 	}
 	lines, r := rep.Lines[0].Lines, rep.Lines[0].Result
 	gross, net := r.GrossPay, r.NetPay
