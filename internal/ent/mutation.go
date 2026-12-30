@@ -107504,6 +107504,9 @@ type StaffPurchaseDeductionMutation struct {
 	origin                *staffpurchasededuction.Origin
 	pos_reference         *string
 	source_key            *string
+	description           *string
+	purchased_on          *time.Time
+	recover_from          *time.Time
 	principal             *decimal.Decimal
 	amount_recovered      *decimal.Decimal
 	installment_amount    *decimal.Decimal
@@ -107815,6 +107818,153 @@ func (m *StaffPurchaseDeductionMutation) OldSourceKey(ctx context.Context) (v st
 // ResetSourceKey resets all changes to the "source_key" field.
 func (m *StaffPurchaseDeductionMutation) ResetSourceKey() {
 	m.source_key = nil
+}
+
+// SetDescription sets the "description" field.
+func (m *StaffPurchaseDeductionMutation) SetDescription(s string) {
+	m.description = &s
+}
+
+// Description returns the value of the "description" field in the mutation.
+func (m *StaffPurchaseDeductionMutation) Description() (r string, exists bool) {
+	v := m.description
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDescription returns the old "description" field's value of the StaffPurchaseDeduction entity.
+// If the StaffPurchaseDeduction object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StaffPurchaseDeductionMutation) OldDescription(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDescription is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDescription requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDescription: %w", err)
+	}
+	return oldValue.Description, nil
+}
+
+// ClearDescription clears the value of the "description" field.
+func (m *StaffPurchaseDeductionMutation) ClearDescription() {
+	m.description = nil
+	m.clearedFields[staffpurchasededuction.FieldDescription] = struct{}{}
+}
+
+// DescriptionCleared returns if the "description" field was cleared in this mutation.
+func (m *StaffPurchaseDeductionMutation) DescriptionCleared() bool {
+	_, ok := m.clearedFields[staffpurchasededuction.FieldDescription]
+	return ok
+}
+
+// ResetDescription resets all changes to the "description" field.
+func (m *StaffPurchaseDeductionMutation) ResetDescription() {
+	m.description = nil
+	delete(m.clearedFields, staffpurchasededuction.FieldDescription)
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (m *StaffPurchaseDeductionMutation) SetPurchasedOn(t time.Time) {
+	m.purchased_on = &t
+}
+
+// PurchasedOn returns the value of the "purchased_on" field in the mutation.
+func (m *StaffPurchaseDeductionMutation) PurchasedOn() (r time.Time, exists bool) {
+	v := m.purchased_on
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPurchasedOn returns the old "purchased_on" field's value of the StaffPurchaseDeduction entity.
+// If the StaffPurchaseDeduction object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StaffPurchaseDeductionMutation) OldPurchasedOn(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPurchasedOn is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPurchasedOn requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPurchasedOn: %w", err)
+	}
+	return oldValue.PurchasedOn, nil
+}
+
+// ClearPurchasedOn clears the value of the "purchased_on" field.
+func (m *StaffPurchaseDeductionMutation) ClearPurchasedOn() {
+	m.purchased_on = nil
+	m.clearedFields[staffpurchasededuction.FieldPurchasedOn] = struct{}{}
+}
+
+// PurchasedOnCleared returns if the "purchased_on" field was cleared in this mutation.
+func (m *StaffPurchaseDeductionMutation) PurchasedOnCleared() bool {
+	_, ok := m.clearedFields[staffpurchasededuction.FieldPurchasedOn]
+	return ok
+}
+
+// ResetPurchasedOn resets all changes to the "purchased_on" field.
+func (m *StaffPurchaseDeductionMutation) ResetPurchasedOn() {
+	m.purchased_on = nil
+	delete(m.clearedFields, staffpurchasededuction.FieldPurchasedOn)
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (m *StaffPurchaseDeductionMutation) SetRecoverFrom(t time.Time) {
+	m.recover_from = &t
+}
+
+// RecoverFrom returns the value of the "recover_from" field in the mutation.
+func (m *StaffPurchaseDeductionMutation) RecoverFrom() (r time.Time, exists bool) {
+	v := m.recover_from
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRecoverFrom returns the old "recover_from" field's value of the StaffPurchaseDeduction entity.
+// If the StaffPurchaseDeduction object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StaffPurchaseDeductionMutation) OldRecoverFrom(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRecoverFrom is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRecoverFrom requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRecoverFrom: %w", err)
+	}
+	return oldValue.RecoverFrom, nil
+}
+
+// ClearRecoverFrom clears the value of the "recover_from" field.
+func (m *StaffPurchaseDeductionMutation) ClearRecoverFrom() {
+	m.recover_from = nil
+	m.clearedFields[staffpurchasededuction.FieldRecoverFrom] = struct{}{}
+}
+
+// RecoverFromCleared returns if the "recover_from" field was cleared in this mutation.
+func (m *StaffPurchaseDeductionMutation) RecoverFromCleared() bool {
+	_, ok := m.clearedFields[staffpurchasededuction.FieldRecoverFrom]
+	return ok
+}
+
+// ResetRecoverFrom resets all changes to the "recover_from" field.
+func (m *StaffPurchaseDeductionMutation) ResetRecoverFrom() {
+	m.recover_from = nil
+	delete(m.clearedFields, staffpurchasededuction.FieldRecoverFrom)
 }
 
 // SetPrincipal sets the "principal" field.
@@ -108222,7 +108372,7 @@ func (m *StaffPurchaseDeductionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *StaffPurchaseDeductionMutation) Fields() []string {
-	fields := make([]string, 0, 14)
+	fields := make([]string, 0, 17)
 	if m.tenant_id != nil {
 		fields = append(fields, staffpurchasededuction.FieldTenantID)
 	}
@@ -108237,6 +108387,15 @@ func (m *StaffPurchaseDeductionMutation) Fields() []string {
 	}
 	if m.source_key != nil {
 		fields = append(fields, staffpurchasededuction.FieldSourceKey)
+	}
+	if m.description != nil {
+		fields = append(fields, staffpurchasededuction.FieldDescription)
+	}
+	if m.purchased_on != nil {
+		fields = append(fields, staffpurchasededuction.FieldPurchasedOn)
+	}
+	if m.recover_from != nil {
+		fields = append(fields, staffpurchasededuction.FieldRecoverFrom)
 	}
 	if m.principal != nil {
 		fields = append(fields, staffpurchasededuction.FieldPrincipal)
@@ -108283,6 +108442,12 @@ func (m *StaffPurchaseDeductionMutation) Field(name string) (ent.Value, bool) {
 		return m.PosReference()
 	case staffpurchasededuction.FieldSourceKey:
 		return m.SourceKey()
+	case staffpurchasededuction.FieldDescription:
+		return m.Description()
+	case staffpurchasededuction.FieldPurchasedOn:
+		return m.PurchasedOn()
+	case staffpurchasededuction.FieldRecoverFrom:
+		return m.RecoverFrom()
 	case staffpurchasededuction.FieldPrincipal:
 		return m.Principal()
 	case staffpurchasededuction.FieldAmountRecovered:
@@ -108320,6 +108485,12 @@ func (m *StaffPurchaseDeductionMutation) OldField(ctx context.Context, name stri
 		return m.OldPosReference(ctx)
 	case staffpurchasededuction.FieldSourceKey:
 		return m.OldSourceKey(ctx)
+	case staffpurchasededuction.FieldDescription:
+		return m.OldDescription(ctx)
+	case staffpurchasededuction.FieldPurchasedOn:
+		return m.OldPurchasedOn(ctx)
+	case staffpurchasededuction.FieldRecoverFrom:
+		return m.OldRecoverFrom(ctx)
 	case staffpurchasededuction.FieldPrincipal:
 		return m.OldPrincipal(ctx)
 	case staffpurchasededuction.FieldAmountRecovered:
@@ -108381,6 +108552,27 @@ func (m *StaffPurchaseDeductionMutation) SetField(name string, value ent.Value) 
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSourceKey(v)
+		return nil
+	case staffpurchasededuction.FieldDescription:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDescription(v)
+		return nil
+	case staffpurchasededuction.FieldPurchasedOn:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPurchasedOn(v)
+		return nil
+	case staffpurchasededuction.FieldRecoverFrom:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRecoverFrom(v)
 		return nil
 	case staffpurchasededuction.FieldPrincipal:
 		v, ok := value.(decimal.Decimal)
@@ -108493,6 +108685,15 @@ func (m *StaffPurchaseDeductionMutation) ClearedFields() []string {
 	if m.FieldCleared(staffpurchasededuction.FieldPosReference) {
 		fields = append(fields, staffpurchasededuction.FieldPosReference)
 	}
+	if m.FieldCleared(staffpurchasededuction.FieldDescription) {
+		fields = append(fields, staffpurchasededuction.FieldDescription)
+	}
+	if m.FieldCleared(staffpurchasededuction.FieldPurchasedOn) {
+		fields = append(fields, staffpurchasededuction.FieldPurchasedOn)
+	}
+	if m.FieldCleared(staffpurchasededuction.FieldRecoverFrom) {
+		fields = append(fields, staffpurchasededuction.FieldRecoverFrom)
+	}
 	if m.FieldCleared(staffpurchasededuction.FieldInstallmentsTotal) {
 		fields = append(fields, staffpurchasededuction.FieldInstallmentsTotal)
 	}
@@ -108515,6 +108716,15 @@ func (m *StaffPurchaseDeductionMutation) ClearField(name string) error {
 	switch name {
 	case staffpurchasededuction.FieldPosReference:
 		m.ClearPosReference()
+		return nil
+	case staffpurchasededuction.FieldDescription:
+		m.ClearDescription()
+		return nil
+	case staffpurchasededuction.FieldPurchasedOn:
+		m.ClearPurchasedOn()
+		return nil
+	case staffpurchasededuction.FieldRecoverFrom:
+		m.ClearRecoverFrom()
 		return nil
 	case staffpurchasededuction.FieldInstallmentsTotal:
 		m.ClearInstallmentsTotal()
@@ -108544,6 +108754,15 @@ func (m *StaffPurchaseDeductionMutation) ResetField(name string) error {
 		return nil
 	case staffpurchasededuction.FieldSourceKey:
 		m.ResetSourceKey()
+		return nil
+	case staffpurchasededuction.FieldDescription:
+		m.ResetDescription()
+		return nil
+	case staffpurchasededuction.FieldPurchasedOn:
+		m.ResetPurchasedOn()
+		return nil
+	case staffpurchasededuction.FieldRecoverFrom:
+		m.ResetRecoverFrom()
 		return nil
 	case staffpurchasededuction.FieldPrincipal:
 		m.ResetPrincipal()

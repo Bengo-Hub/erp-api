@@ -63,6 +63,48 @@ func (_c *StaffPurchaseDeductionCreate) SetSourceKey(v string) *StaffPurchaseDed
 	return _c
 }
 
+// SetDescription sets the "description" field.
+func (_c *StaffPurchaseDeductionCreate) SetDescription(v string) *StaffPurchaseDeductionCreate {
+	_c.mutation.SetDescription(v)
+	return _c
+}
+
+// SetNillableDescription sets the "description" field if the given value is not nil.
+func (_c *StaffPurchaseDeductionCreate) SetNillableDescription(v *string) *StaffPurchaseDeductionCreate {
+	if v != nil {
+		_c.SetDescription(*v)
+	}
+	return _c
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (_c *StaffPurchaseDeductionCreate) SetPurchasedOn(v time.Time) *StaffPurchaseDeductionCreate {
+	_c.mutation.SetPurchasedOn(v)
+	return _c
+}
+
+// SetNillablePurchasedOn sets the "purchased_on" field if the given value is not nil.
+func (_c *StaffPurchaseDeductionCreate) SetNillablePurchasedOn(v *time.Time) *StaffPurchaseDeductionCreate {
+	if v != nil {
+		_c.SetPurchasedOn(*v)
+	}
+	return _c
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (_c *StaffPurchaseDeductionCreate) SetRecoverFrom(v time.Time) *StaffPurchaseDeductionCreate {
+	_c.mutation.SetRecoverFrom(v)
+	return _c
+}
+
+// SetNillableRecoverFrom sets the "recover_from" field if the given value is not nil.
+func (_c *StaffPurchaseDeductionCreate) SetNillableRecoverFrom(v *time.Time) *StaffPurchaseDeductionCreate {
+	if v != nil {
+		_c.SetRecoverFrom(*v)
+	}
+	return _c
+}
+
 // SetPrincipal sets the "principal" field.
 func (_c *StaffPurchaseDeductionCreate) SetPrincipal(v decimal.Decimal) *StaffPurchaseDeductionCreate {
 	_c.mutation.SetPrincipal(v)
@@ -378,6 +420,18 @@ func (_c *StaffPurchaseDeductionCreate) createSpec() (*StaffPurchaseDeduction, *
 		_spec.SetField(staffpurchasededuction.FieldSourceKey, field.TypeString, value)
 		_node.SourceKey = value
 	}
+	if value, ok := _c.mutation.Description(); ok {
+		_spec.SetField(staffpurchasededuction.FieldDescription, field.TypeString, value)
+		_node.Description = value
+	}
+	if value, ok := _c.mutation.PurchasedOn(); ok {
+		_spec.SetField(staffpurchasededuction.FieldPurchasedOn, field.TypeTime, value)
+		_node.PurchasedOn = &value
+	}
+	if value, ok := _c.mutation.RecoverFrom(); ok {
+		_spec.SetField(staffpurchasededuction.FieldRecoverFrom, field.TypeTime, value)
+		_node.RecoverFrom = &value
+	}
 	if value, ok := _c.mutation.Principal(); ok {
 		_spec.SetField(staffpurchasededuction.FieldPrincipal, field.TypeOther, value)
 		_node.Principal = value
@@ -529,6 +583,60 @@ func (u *StaffPurchaseDeductionUpsert) SetSourceKey(v string) *StaffPurchaseDedu
 // UpdateSourceKey sets the "source_key" field to the value that was provided on create.
 func (u *StaffPurchaseDeductionUpsert) UpdateSourceKey() *StaffPurchaseDeductionUpsert {
 	u.SetExcluded(staffpurchasededuction.FieldSourceKey)
+	return u
+}
+
+// SetDescription sets the "description" field.
+func (u *StaffPurchaseDeductionUpsert) SetDescription(v string) *StaffPurchaseDeductionUpsert {
+	u.Set(staffpurchasededuction.FieldDescription, v)
+	return u
+}
+
+// UpdateDescription sets the "description" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsert) UpdateDescription() *StaffPurchaseDeductionUpsert {
+	u.SetExcluded(staffpurchasededuction.FieldDescription)
+	return u
+}
+
+// ClearDescription clears the value of the "description" field.
+func (u *StaffPurchaseDeductionUpsert) ClearDescription() *StaffPurchaseDeductionUpsert {
+	u.SetNull(staffpurchasededuction.FieldDescription)
+	return u
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (u *StaffPurchaseDeductionUpsert) SetPurchasedOn(v time.Time) *StaffPurchaseDeductionUpsert {
+	u.Set(staffpurchasededuction.FieldPurchasedOn, v)
+	return u
+}
+
+// UpdatePurchasedOn sets the "purchased_on" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsert) UpdatePurchasedOn() *StaffPurchaseDeductionUpsert {
+	u.SetExcluded(staffpurchasededuction.FieldPurchasedOn)
+	return u
+}
+
+// ClearPurchasedOn clears the value of the "purchased_on" field.
+func (u *StaffPurchaseDeductionUpsert) ClearPurchasedOn() *StaffPurchaseDeductionUpsert {
+	u.SetNull(staffpurchasededuction.FieldPurchasedOn)
+	return u
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (u *StaffPurchaseDeductionUpsert) SetRecoverFrom(v time.Time) *StaffPurchaseDeductionUpsert {
+	u.Set(staffpurchasededuction.FieldRecoverFrom, v)
+	return u
+}
+
+// UpdateRecoverFrom sets the "recover_from" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsert) UpdateRecoverFrom() *StaffPurchaseDeductionUpsert {
+	u.SetExcluded(staffpurchasededuction.FieldRecoverFrom)
+	return u
+}
+
+// ClearRecoverFrom clears the value of the "recover_from" field.
+func (u *StaffPurchaseDeductionUpsert) ClearRecoverFrom() *StaffPurchaseDeductionUpsert {
+	u.SetNull(staffpurchasededuction.FieldRecoverFrom)
 	return u
 }
 
@@ -771,6 +879,69 @@ func (u *StaffPurchaseDeductionUpsertOne) SetSourceKey(v string) *StaffPurchaseD
 func (u *StaffPurchaseDeductionUpsertOne) UpdateSourceKey() *StaffPurchaseDeductionUpsertOne {
 	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
 		s.UpdateSourceKey()
+	})
+}
+
+// SetDescription sets the "description" field.
+func (u *StaffPurchaseDeductionUpsertOne) SetDescription(v string) *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.SetDescription(v)
+	})
+}
+
+// UpdateDescription sets the "description" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsertOne) UpdateDescription() *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.UpdateDescription()
+	})
+}
+
+// ClearDescription clears the value of the "description" field.
+func (u *StaffPurchaseDeductionUpsertOne) ClearDescription() *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.ClearDescription()
+	})
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (u *StaffPurchaseDeductionUpsertOne) SetPurchasedOn(v time.Time) *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.SetPurchasedOn(v)
+	})
+}
+
+// UpdatePurchasedOn sets the "purchased_on" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsertOne) UpdatePurchasedOn() *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.UpdatePurchasedOn()
+	})
+}
+
+// ClearPurchasedOn clears the value of the "purchased_on" field.
+func (u *StaffPurchaseDeductionUpsertOne) ClearPurchasedOn() *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.ClearPurchasedOn()
+	})
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (u *StaffPurchaseDeductionUpsertOne) SetRecoverFrom(v time.Time) *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.SetRecoverFrom(v)
+	})
+}
+
+// UpdateRecoverFrom sets the "recover_from" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsertOne) UpdateRecoverFrom() *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.UpdateRecoverFrom()
+	})
+}
+
+// ClearRecoverFrom clears the value of the "recover_from" field.
+func (u *StaffPurchaseDeductionUpsertOne) ClearRecoverFrom() *StaffPurchaseDeductionUpsertOne {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.ClearRecoverFrom()
 	})
 }
 
@@ -1199,6 +1370,69 @@ func (u *StaffPurchaseDeductionUpsertBulk) SetSourceKey(v string) *StaffPurchase
 func (u *StaffPurchaseDeductionUpsertBulk) UpdateSourceKey() *StaffPurchaseDeductionUpsertBulk {
 	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
 		s.UpdateSourceKey()
+	})
+}
+
+// SetDescription sets the "description" field.
+func (u *StaffPurchaseDeductionUpsertBulk) SetDescription(v string) *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.SetDescription(v)
+	})
+}
+
+// UpdateDescription sets the "description" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsertBulk) UpdateDescription() *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.UpdateDescription()
+	})
+}
+
+// ClearDescription clears the value of the "description" field.
+func (u *StaffPurchaseDeductionUpsertBulk) ClearDescription() *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.ClearDescription()
+	})
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (u *StaffPurchaseDeductionUpsertBulk) SetPurchasedOn(v time.Time) *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.SetPurchasedOn(v)
+	})
+}
+
+// UpdatePurchasedOn sets the "purchased_on" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsertBulk) UpdatePurchasedOn() *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.UpdatePurchasedOn()
+	})
+}
+
+// ClearPurchasedOn clears the value of the "purchased_on" field.
+func (u *StaffPurchaseDeductionUpsertBulk) ClearPurchasedOn() *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.ClearPurchasedOn()
+	})
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (u *StaffPurchaseDeductionUpsertBulk) SetRecoverFrom(v time.Time) *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.SetRecoverFrom(v)
+	})
+}
+
+// UpdateRecoverFrom sets the "recover_from" field to the value that was provided on create.
+func (u *StaffPurchaseDeductionUpsertBulk) UpdateRecoverFrom() *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.UpdateRecoverFrom()
+	})
+}
+
+// ClearRecoverFrom clears the value of the "recover_from" field.
+func (u *StaffPurchaseDeductionUpsertBulk) ClearRecoverFrom() *StaffPurchaseDeductionUpsertBulk {
+	return u.Update(func(s *StaffPurchaseDeductionUpsert) {
+		s.ClearRecoverFrom()
 	})
 }
 

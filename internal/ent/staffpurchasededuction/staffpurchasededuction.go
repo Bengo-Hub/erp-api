@@ -26,6 +26,12 @@ const (
 	FieldPosReference = "pos_reference"
 	// FieldSourceKey holds the string denoting the source_key field in the database.
 	FieldSourceKey = "source_key"
+	// FieldDescription holds the string denoting the description field in the database.
+	FieldDescription = "description"
+	// FieldPurchasedOn holds the string denoting the purchased_on field in the database.
+	FieldPurchasedOn = "purchased_on"
+	// FieldRecoverFrom holds the string denoting the recover_from field in the database.
+	FieldRecoverFrom = "recover_from"
 	// FieldPrincipal holds the string denoting the principal field in the database.
 	FieldPrincipal = "principal"
 	// FieldAmountRecovered holds the string denoting the amount_recovered field in the database.
@@ -56,6 +62,9 @@ var Columns = []string{
 	FieldOrigin,
 	FieldPosReference,
 	FieldSourceKey,
+	FieldDescription,
+	FieldPurchasedOn,
+	FieldRecoverFrom,
 	FieldPrincipal,
 	FieldAmountRecovered,
 	FieldInstallmentAmount,
@@ -105,6 +114,7 @@ type Origin string
 const (
 	OriginLayaway    Origin = "layaway"
 	OriginCreditSale Origin = "credit_sale"
+	OriginManual     Origin = "manual"
 )
 
 func (o Origin) String() string {
@@ -114,7 +124,7 @@ func (o Origin) String() string {
 // OriginValidator is a validator for the "origin" field enum values. It is called by the builders before save.
 func OriginValidator(o Origin) error {
 	switch o {
-	case OriginLayaway, OriginCreditSale:
+	case OriginLayaway, OriginCreditSale, OriginManual:
 		return nil
 	default:
 		return fmt.Errorf("staffpurchasededuction: invalid enum value for origin field: %q", o)
@@ -179,6 +189,21 @@ func ByPosReference(opts ...sql.OrderTermOption) OrderOption {
 // BySourceKey orders the results by the source_key field.
 func BySourceKey(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSourceKey, opts...).ToFunc()
+}
+
+// ByDescription orders the results by the description field.
+func ByDescription(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDescription, opts...).ToFunc()
+}
+
+// ByPurchasedOn orders the results by the purchased_on field.
+func ByPurchasedOn(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPurchasedOn, opts...).ToFunc()
+}
+
+// ByRecoverFrom orders the results by the recover_from field.
+func ByRecoverFrom(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRecoverFrom, opts...).ToFunc()
 }
 
 // ByPrincipal orders the results by the principal field.

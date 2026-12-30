@@ -106,6 +106,66 @@ func (_u *StaffPurchaseDeductionUpdate) SetNillableSourceKey(v *string) *StaffPu
 	return _u
 }
 
+// SetDescription sets the "description" field.
+func (_u *StaffPurchaseDeductionUpdate) SetDescription(v string) *StaffPurchaseDeductionUpdate {
+	_u.mutation.SetDescription(v)
+	return _u
+}
+
+// SetNillableDescription sets the "description" field if the given value is not nil.
+func (_u *StaffPurchaseDeductionUpdate) SetNillableDescription(v *string) *StaffPurchaseDeductionUpdate {
+	if v != nil {
+		_u.SetDescription(*v)
+	}
+	return _u
+}
+
+// ClearDescription clears the value of the "description" field.
+func (_u *StaffPurchaseDeductionUpdate) ClearDescription() *StaffPurchaseDeductionUpdate {
+	_u.mutation.ClearDescription()
+	return _u
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (_u *StaffPurchaseDeductionUpdate) SetPurchasedOn(v time.Time) *StaffPurchaseDeductionUpdate {
+	_u.mutation.SetPurchasedOn(v)
+	return _u
+}
+
+// SetNillablePurchasedOn sets the "purchased_on" field if the given value is not nil.
+func (_u *StaffPurchaseDeductionUpdate) SetNillablePurchasedOn(v *time.Time) *StaffPurchaseDeductionUpdate {
+	if v != nil {
+		_u.SetPurchasedOn(*v)
+	}
+	return _u
+}
+
+// ClearPurchasedOn clears the value of the "purchased_on" field.
+func (_u *StaffPurchaseDeductionUpdate) ClearPurchasedOn() *StaffPurchaseDeductionUpdate {
+	_u.mutation.ClearPurchasedOn()
+	return _u
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (_u *StaffPurchaseDeductionUpdate) SetRecoverFrom(v time.Time) *StaffPurchaseDeductionUpdate {
+	_u.mutation.SetRecoverFrom(v)
+	return _u
+}
+
+// SetNillableRecoverFrom sets the "recover_from" field if the given value is not nil.
+func (_u *StaffPurchaseDeductionUpdate) SetNillableRecoverFrom(v *time.Time) *StaffPurchaseDeductionUpdate {
+	if v != nil {
+		_u.SetRecoverFrom(*v)
+	}
+	return _u
+}
+
+// ClearRecoverFrom clears the value of the "recover_from" field.
+func (_u *StaffPurchaseDeductionUpdate) ClearRecoverFrom() *StaffPurchaseDeductionUpdate {
+	_u.mutation.ClearRecoverFrom()
+	return _u
+}
+
 // SetPrincipal sets the "principal" field.
 func (_u *StaffPurchaseDeductionUpdate) SetPrincipal(v decimal.Decimal) *StaffPurchaseDeductionUpdate {
 	_u.mutation.SetPrincipal(v)
@@ -320,6 +380,24 @@ func (_u *StaffPurchaseDeductionUpdate) sqlSave(ctx context.Context) (_node int,
 	if value, ok := _u.mutation.SourceKey(); ok {
 		_spec.SetField(staffpurchasededuction.FieldSourceKey, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.Description(); ok {
+		_spec.SetField(staffpurchasededuction.FieldDescription, field.TypeString, value)
+	}
+	if _u.mutation.DescriptionCleared() {
+		_spec.ClearField(staffpurchasededuction.FieldDescription, field.TypeString)
+	}
+	if value, ok := _u.mutation.PurchasedOn(); ok {
+		_spec.SetField(staffpurchasededuction.FieldPurchasedOn, field.TypeTime, value)
+	}
+	if _u.mutation.PurchasedOnCleared() {
+		_spec.ClearField(staffpurchasededuction.FieldPurchasedOn, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RecoverFrom(); ok {
+		_spec.SetField(staffpurchasededuction.FieldRecoverFrom, field.TypeTime, value)
+	}
+	if _u.mutation.RecoverFromCleared() {
+		_spec.ClearField(staffpurchasededuction.FieldRecoverFrom, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Principal(); ok {
 		_spec.SetField(staffpurchasededuction.FieldPrincipal, field.TypeOther, value)
 	}
@@ -446,6 +524,66 @@ func (_u *StaffPurchaseDeductionUpdateOne) SetNillableSourceKey(v *string) *Staf
 	if v != nil {
 		_u.SetSourceKey(*v)
 	}
+	return _u
+}
+
+// SetDescription sets the "description" field.
+func (_u *StaffPurchaseDeductionUpdateOne) SetDescription(v string) *StaffPurchaseDeductionUpdateOne {
+	_u.mutation.SetDescription(v)
+	return _u
+}
+
+// SetNillableDescription sets the "description" field if the given value is not nil.
+func (_u *StaffPurchaseDeductionUpdateOne) SetNillableDescription(v *string) *StaffPurchaseDeductionUpdateOne {
+	if v != nil {
+		_u.SetDescription(*v)
+	}
+	return _u
+}
+
+// ClearDescription clears the value of the "description" field.
+func (_u *StaffPurchaseDeductionUpdateOne) ClearDescription() *StaffPurchaseDeductionUpdateOne {
+	_u.mutation.ClearDescription()
+	return _u
+}
+
+// SetPurchasedOn sets the "purchased_on" field.
+func (_u *StaffPurchaseDeductionUpdateOne) SetPurchasedOn(v time.Time) *StaffPurchaseDeductionUpdateOne {
+	_u.mutation.SetPurchasedOn(v)
+	return _u
+}
+
+// SetNillablePurchasedOn sets the "purchased_on" field if the given value is not nil.
+func (_u *StaffPurchaseDeductionUpdateOne) SetNillablePurchasedOn(v *time.Time) *StaffPurchaseDeductionUpdateOne {
+	if v != nil {
+		_u.SetPurchasedOn(*v)
+	}
+	return _u
+}
+
+// ClearPurchasedOn clears the value of the "purchased_on" field.
+func (_u *StaffPurchaseDeductionUpdateOne) ClearPurchasedOn() *StaffPurchaseDeductionUpdateOne {
+	_u.mutation.ClearPurchasedOn()
+	return _u
+}
+
+// SetRecoverFrom sets the "recover_from" field.
+func (_u *StaffPurchaseDeductionUpdateOne) SetRecoverFrom(v time.Time) *StaffPurchaseDeductionUpdateOne {
+	_u.mutation.SetRecoverFrom(v)
+	return _u
+}
+
+// SetNillableRecoverFrom sets the "recover_from" field if the given value is not nil.
+func (_u *StaffPurchaseDeductionUpdateOne) SetNillableRecoverFrom(v *time.Time) *StaffPurchaseDeductionUpdateOne {
+	if v != nil {
+		_u.SetRecoverFrom(*v)
+	}
+	return _u
+}
+
+// ClearRecoverFrom clears the value of the "recover_from" field.
+func (_u *StaffPurchaseDeductionUpdateOne) ClearRecoverFrom() *StaffPurchaseDeductionUpdateOne {
+	_u.mutation.ClearRecoverFrom()
 	return _u
 }
 
@@ -692,6 +830,24 @@ func (_u *StaffPurchaseDeductionUpdateOne) sqlSave(ctx context.Context) (_node *
 	}
 	if value, ok := _u.mutation.SourceKey(); ok {
 		_spec.SetField(staffpurchasededuction.FieldSourceKey, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Description(); ok {
+		_spec.SetField(staffpurchasededuction.FieldDescription, field.TypeString, value)
+	}
+	if _u.mutation.DescriptionCleared() {
+		_spec.ClearField(staffpurchasededuction.FieldDescription, field.TypeString)
+	}
+	if value, ok := _u.mutation.PurchasedOn(); ok {
+		_spec.SetField(staffpurchasededuction.FieldPurchasedOn, field.TypeTime, value)
+	}
+	if _u.mutation.PurchasedOnCleared() {
+		_spec.ClearField(staffpurchasededuction.FieldPurchasedOn, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RecoverFrom(); ok {
+		_spec.SetField(staffpurchasededuction.FieldRecoverFrom, field.TypeTime, value)
+	}
+	if _u.mutation.RecoverFromCleared() {
+		_spec.ClearField(staffpurchasededuction.FieldRecoverFrom, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Principal(); ok {
 		_spec.SetField(staffpurchasededuction.FieldPrincipal, field.TypeOther, value)

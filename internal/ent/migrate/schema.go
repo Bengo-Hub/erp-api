@@ -3820,9 +3820,12 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "tenant_id", Type: field.TypeUUID},
 		{Name: "employee_id", Type: field.TypeUUID},
-		{Name: "origin", Type: field.TypeEnum, Enums: []string{"layaway", "credit_sale"}},
+		{Name: "origin", Type: field.TypeEnum, Enums: []string{"layaway", "credit_sale", "manual"}},
 		{Name: "pos_reference", Type: field.TypeString, Nullable: true},
 		{Name: "source_key", Type: field.TypeString},
+		{Name: "description", Type: field.TypeString, Nullable: true},
+		{Name: "purchased_on", Type: field.TypeTime, Nullable: true},
+		{Name: "recover_from", Type: field.TypeTime, Nullable: true},
 		{Name: "principal", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "amount_recovered", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "installment_amount", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
@@ -3847,7 +3850,7 @@ var (
 			{
 				Name:    "staffpurchasededuction_employee_id_is_active",
 				Unique:  false,
-				Columns: []*schema.Column{StaffPurchaseDeductionsColumns[2], StaffPurchaseDeductionsColumns[11]},
+				Columns: []*schema.Column{StaffPurchaseDeductionsColumns[2], StaffPurchaseDeductionsColumns[14]},
 			},
 			{
 				Name:    "staffpurchasededuction_tenant_id_source_key",

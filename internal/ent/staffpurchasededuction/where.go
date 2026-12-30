@@ -76,6 +76,21 @@ func SourceKey(v string) predicate.StaffPurchaseDeduction {
 	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldSourceKey, v))
 }
 
+// Description applies equality check predicate on the "description" field. It's identical to DescriptionEQ.
+func Description(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldDescription, v))
+}
+
+// PurchasedOn applies equality check predicate on the "purchased_on" field. It's identical to PurchasedOnEQ.
+func PurchasedOn(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldPurchasedOn, v))
+}
+
+// RecoverFrom applies equality check predicate on the "recover_from" field. It's identical to RecoverFromEQ.
+func RecoverFrom(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldRecoverFrom, v))
+}
+
 // Principal applies equality check predicate on the "principal" field. It's identical to PrincipalEQ.
 func Principal(v decimal.Decimal) predicate.StaffPurchaseDeduction {
 	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldPrincipal, v))
@@ -354,6 +369,181 @@ func SourceKeyEqualFold(v string) predicate.StaffPurchaseDeduction {
 // SourceKeyContainsFold applies the ContainsFold predicate on the "source_key" field.
 func SourceKeyContainsFold(v string) predicate.StaffPurchaseDeduction {
 	return predicate.StaffPurchaseDeduction(sql.FieldContainsFold(FieldSourceKey, v))
+}
+
+// DescriptionEQ applies the EQ predicate on the "description" field.
+func DescriptionEQ(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldDescription, v))
+}
+
+// DescriptionNEQ applies the NEQ predicate on the "description" field.
+func DescriptionNEQ(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNEQ(FieldDescription, v))
+}
+
+// DescriptionIn applies the In predicate on the "description" field.
+func DescriptionIn(vs ...string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldIn(FieldDescription, vs...))
+}
+
+// DescriptionNotIn applies the NotIn predicate on the "description" field.
+func DescriptionNotIn(vs ...string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNotIn(FieldDescription, vs...))
+}
+
+// DescriptionGT applies the GT predicate on the "description" field.
+func DescriptionGT(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldGT(FieldDescription, v))
+}
+
+// DescriptionGTE applies the GTE predicate on the "description" field.
+func DescriptionGTE(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldGTE(FieldDescription, v))
+}
+
+// DescriptionLT applies the LT predicate on the "description" field.
+func DescriptionLT(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldLT(FieldDescription, v))
+}
+
+// DescriptionLTE applies the LTE predicate on the "description" field.
+func DescriptionLTE(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldLTE(FieldDescription, v))
+}
+
+// DescriptionContains applies the Contains predicate on the "description" field.
+func DescriptionContains(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldContains(FieldDescription, v))
+}
+
+// DescriptionHasPrefix applies the HasPrefix predicate on the "description" field.
+func DescriptionHasPrefix(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldHasPrefix(FieldDescription, v))
+}
+
+// DescriptionHasSuffix applies the HasSuffix predicate on the "description" field.
+func DescriptionHasSuffix(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldHasSuffix(FieldDescription, v))
+}
+
+// DescriptionIsNil applies the IsNil predicate on the "description" field.
+func DescriptionIsNil() predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldIsNull(FieldDescription))
+}
+
+// DescriptionNotNil applies the NotNil predicate on the "description" field.
+func DescriptionNotNil() predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNotNull(FieldDescription))
+}
+
+// DescriptionEqualFold applies the EqualFold predicate on the "description" field.
+func DescriptionEqualFold(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEqualFold(FieldDescription, v))
+}
+
+// DescriptionContainsFold applies the ContainsFold predicate on the "description" field.
+func DescriptionContainsFold(v string) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldContainsFold(FieldDescription, v))
+}
+
+// PurchasedOnEQ applies the EQ predicate on the "purchased_on" field.
+func PurchasedOnEQ(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldPurchasedOn, v))
+}
+
+// PurchasedOnNEQ applies the NEQ predicate on the "purchased_on" field.
+func PurchasedOnNEQ(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNEQ(FieldPurchasedOn, v))
+}
+
+// PurchasedOnIn applies the In predicate on the "purchased_on" field.
+func PurchasedOnIn(vs ...time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldIn(FieldPurchasedOn, vs...))
+}
+
+// PurchasedOnNotIn applies the NotIn predicate on the "purchased_on" field.
+func PurchasedOnNotIn(vs ...time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNotIn(FieldPurchasedOn, vs...))
+}
+
+// PurchasedOnGT applies the GT predicate on the "purchased_on" field.
+func PurchasedOnGT(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldGT(FieldPurchasedOn, v))
+}
+
+// PurchasedOnGTE applies the GTE predicate on the "purchased_on" field.
+func PurchasedOnGTE(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldGTE(FieldPurchasedOn, v))
+}
+
+// PurchasedOnLT applies the LT predicate on the "purchased_on" field.
+func PurchasedOnLT(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldLT(FieldPurchasedOn, v))
+}
+
+// PurchasedOnLTE applies the LTE predicate on the "purchased_on" field.
+func PurchasedOnLTE(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldLTE(FieldPurchasedOn, v))
+}
+
+// PurchasedOnIsNil applies the IsNil predicate on the "purchased_on" field.
+func PurchasedOnIsNil() predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldIsNull(FieldPurchasedOn))
+}
+
+// PurchasedOnNotNil applies the NotNil predicate on the "purchased_on" field.
+func PurchasedOnNotNil() predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNotNull(FieldPurchasedOn))
+}
+
+// RecoverFromEQ applies the EQ predicate on the "recover_from" field.
+func RecoverFromEQ(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldEQ(FieldRecoverFrom, v))
+}
+
+// RecoverFromNEQ applies the NEQ predicate on the "recover_from" field.
+func RecoverFromNEQ(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNEQ(FieldRecoverFrom, v))
+}
+
+// RecoverFromIn applies the In predicate on the "recover_from" field.
+func RecoverFromIn(vs ...time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldIn(FieldRecoverFrom, vs...))
+}
+
+// RecoverFromNotIn applies the NotIn predicate on the "recover_from" field.
+func RecoverFromNotIn(vs ...time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNotIn(FieldRecoverFrom, vs...))
+}
+
+// RecoverFromGT applies the GT predicate on the "recover_from" field.
+func RecoverFromGT(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldGT(FieldRecoverFrom, v))
+}
+
+// RecoverFromGTE applies the GTE predicate on the "recover_from" field.
+func RecoverFromGTE(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldGTE(FieldRecoverFrom, v))
+}
+
+// RecoverFromLT applies the LT predicate on the "recover_from" field.
+func RecoverFromLT(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldLT(FieldRecoverFrom, v))
+}
+
+// RecoverFromLTE applies the LTE predicate on the "recover_from" field.
+func RecoverFromLTE(v time.Time) predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldLTE(FieldRecoverFrom, v))
+}
+
+// RecoverFromIsNil applies the IsNil predicate on the "recover_from" field.
+func RecoverFromIsNil() predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldIsNull(FieldRecoverFrom))
+}
+
+// RecoverFromNotNil applies the NotNil predicate on the "recover_from" field.
+func RecoverFromNotNil() predicate.StaffPurchaseDeduction {
+	return predicate.StaffPurchaseDeduction(sql.FieldNotNull(FieldRecoverFrom))
 }
 
 // PrincipalEQ applies the EQ predicate on the "principal" field.

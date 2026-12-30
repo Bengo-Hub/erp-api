@@ -3036,27 +3036,27 @@ func init() {
 	// staffpurchasededuction.SourceKeyValidator is a validator for the "source_key" field. It is called by the builders before save.
 	staffpurchasededuction.SourceKeyValidator = staffpurchasedeductionDescSourceKey.Validators[0].(func(string) error)
 	// staffpurchasedeductionDescPrincipal is the schema descriptor for principal field.
-	staffpurchasedeductionDescPrincipal := staffpurchasedeductionFields[6].Descriptor()
+	staffpurchasedeductionDescPrincipal := staffpurchasedeductionFields[9].Descriptor()
 	// staffpurchasededuction.DefaultPrincipal holds the default value on creation for the principal field.
 	staffpurchasededuction.DefaultPrincipal = staffpurchasedeductionDescPrincipal.Default.(decimal.Decimal)
 	// staffpurchasedeductionDescAmountRecovered is the schema descriptor for amount_recovered field.
-	staffpurchasedeductionDescAmountRecovered := staffpurchasedeductionFields[7].Descriptor()
+	staffpurchasedeductionDescAmountRecovered := staffpurchasedeductionFields[10].Descriptor()
 	// staffpurchasededuction.DefaultAmountRecovered holds the default value on creation for the amount_recovered field.
 	staffpurchasededuction.DefaultAmountRecovered = staffpurchasedeductionDescAmountRecovered.Default.(decimal.Decimal)
 	// staffpurchasedeductionDescInstallmentAmount is the schema descriptor for installment_amount field.
-	staffpurchasedeductionDescInstallmentAmount := staffpurchasedeductionFields[8].Descriptor()
+	staffpurchasedeductionDescInstallmentAmount := staffpurchasedeductionFields[11].Descriptor()
 	// staffpurchasededuction.DefaultInstallmentAmount holds the default value on creation for the installment_amount field.
 	staffpurchasededuction.DefaultInstallmentAmount = staffpurchasedeductionDescInstallmentAmount.Default.(decimal.Decimal)
 	// staffpurchasedeductionDescIsActive is the schema descriptor for is_active field.
-	staffpurchasedeductionDescIsActive := staffpurchasedeductionFields[11].Descriptor()
+	staffpurchasedeductionDescIsActive := staffpurchasedeductionFields[14].Descriptor()
 	// staffpurchasededuction.DefaultIsActive holds the default value on creation for the is_active field.
 	staffpurchasededuction.DefaultIsActive = staffpurchasedeductionDescIsActive.Default.(bool)
 	// staffpurchasedeductionDescCreatedAt is the schema descriptor for created_at field.
-	staffpurchasedeductionDescCreatedAt := staffpurchasedeductionFields[13].Descriptor()
+	staffpurchasedeductionDescCreatedAt := staffpurchasedeductionFields[16].Descriptor()
 	// staffpurchasededuction.DefaultCreatedAt holds the default value on creation for the created_at field.
 	staffpurchasededuction.DefaultCreatedAt = staffpurchasedeductionDescCreatedAt.Default.(func() time.Time)
 	// staffpurchasedeductionDescUpdatedAt is the schema descriptor for updated_at field.
-	staffpurchasedeductionDescUpdatedAt := staffpurchasedeductionFields[14].Descriptor()
+	staffpurchasedeductionDescUpdatedAt := staffpurchasedeductionFields[17].Descriptor()
 	// staffpurchasededuction.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	staffpurchasededuction.DefaultUpdatedAt = staffpurchasedeductionDescUpdatedAt.Default.(func() time.Time)
 	// staffpurchasededuction.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

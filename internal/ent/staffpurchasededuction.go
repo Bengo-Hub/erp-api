@@ -23,12 +23,18 @@ type StaffPurchaseDeduction struct {
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
 	// FK -> employee.id (resolved from the auth user id)
 	EmployeeID uuid.UUID `json:"employee_id,omitempty"`
-	// What the staff purchase originated from at POS
+	// Where it comes from: a layaway or credit sale at the till, or written down by HR
 	Origin staffpurchasededuction.Origin `json:"origin,omitempty"`
 	// POS layaway_plan.id or pos_order.id (display/trace)
 	PosReference string `json:"pos_reference,omitempty"`
-	// POS-supplied idempotency key, e.g. pos:layaway:<id>; unique per tenant
+	// Idempotency key, e.g. pos:layaway:<id> or manual:<id>; unique per tenant
 	SourceKey string `json:"source_key,omitempty"`
+	// What was bought, shown on the payslip
+	Description string `json:"description,omitempty"`
+	// Day of the purchase
+	PurchasedOn *time.Time `json:"purchased_on,omitempty"`
+	// First payroll month that takes it; empty = the month of the purchase
+	RecoverFrom *time.Time `json:"recover_from,omitempty"`
 	// Principal holds the value of the "principal" field.
 	Principal decimal.Decimal `json:"principal,omitempty"`
 	// AmountRecovered holds the value of the "amount_recovered" field.
@@ -61,9 +67,9 @@ func (*StaffPurchaseDeduction) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case staffpurchasededuction.FieldInstallmentsTotal:
 			values[i] = new(sql.NullInt64)
-		case staffpurchasededuction.FieldOrigin, staffpurchasededuction.FieldPosReference, staffpurchasededuction.FieldSourceKey, staffpurchasededuction.FieldStatus, staffpurchasededuction.FieldLastSettledBatch:
+		case staffpurchasededuction.FieldOrigin, staffpurchasededuction.FieldPosReference, staffpurchasededuction.FieldSourceKey, staffpurchasededuction.FieldDescription, staffpurchasededuction.FieldStatus, staffpurchasededuction.FieldLastSettledBatch:
 			values[i] = new(sql.NullString)
-		case staffpurchasededuction.FieldCreatedAt, staffpurchasededuction.FieldUpdatedAt:
+		case staffpurchasededuction.FieldPurchasedOn, staffpurchasededuction.FieldRecoverFrom, staffpurchasededuction.FieldCreatedAt, staffpurchasededuction.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		case staffpurchasededuction.FieldID, staffpurchasededuction.FieldTenantID, staffpurchasededuction.FieldEmployeeID:
 			values[i] = new(uuid.UUID)
@@ -117,6 +123,26 @@ func (_m *StaffPurchaseDeduction) assignValues(columns []string, values []any) e
 				return fmt.Errorf("unexpected type %T for field source_key", values[i])
 			} else if value.Valid {
 				_m.SourceKey = value.String
+			}
+		case staffpurchasededuction.FieldDescription:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field description", values[i])
+			} else if value.Valid {
+				_m.Description = value.String
+			}
+		case staffpurchasededuction.FieldPurchasedOn:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field purchased_on", values[i])
+			} else if value.Valid {
+				_m.PurchasedOn = new(time.Time)
+				*_m.PurchasedOn = value.Time
+			}
+		case staffpurchasededuction.FieldRecoverFrom:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field recover_from", values[i])
+			} else if value.Valid {
+				_m.RecoverFrom = new(time.Time)
+				*_m.RecoverFrom = value.Time
 			}
 		case staffpurchasededuction.FieldPrincipal:
 			if value, ok := values[i].(*decimal.Decimal); !ok {
@@ -222,6 +248,19 @@ func (_m *StaffPurchaseDeduction) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("source_key=")
 	builder.WriteString(_m.SourceKey)
+	builder.WriteString(", ")
+	builder.WriteString("description=")
+	builder.WriteString(_m.Description)
+	builder.WriteString(", ")
+	if v := _m.PurchasedOn; v != nil {
+		builder.WriteString("purchased_on=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.RecoverFrom; v != nil {
+		builder.WriteString("recover_from=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("principal=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Principal))
