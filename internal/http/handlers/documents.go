@@ -77,6 +77,8 @@ func (h *DocumentsHandler) WithTreasury(t *treasury.Client) *DocumentsHandler {
 }
 
 func (h *DocumentsHandler) RegisterRoutes(r chi.Router) {
+	// Any table of a page as PDF, Excel or CSV (document_sheet.go).
+	r.Post("/documents/sheet", h.PrintSheet)
 	r.Get("/hrm/payroll/{id}/pdf", h.PayslipPDF)
 	r.Post("/hrm/payroll/email-payslips", h.EmailPayslips)
 	// Consultant WHT payment vouchers (paid via treasury AP/payout, not PAYE).
