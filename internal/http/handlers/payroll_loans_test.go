@@ -92,6 +92,85 @@ func TestEmployeeLoanIssueAndRecoveries(t *testing.T) {
 	}
 }
 
+// A loan needs its type and start date. It charges the interest of its type, shows the formula before it
+// is saved, and can be corrected, moved to the right person or removed until payroll recovers from it.
+func TestEmployeeLoanTermsAndCorrections(t *testing.T) {
+	client := handlersTestClient(t)
+	ctx := context.Background()
+	tenant := uuid.New()
+	wrong := client.Employee.Create().SetTenantID(tenant).SetFirstName("Augustine").SaveX(ctx)
+	right := client.Employee.Create().SetTenantID(tenant).SetFirstName("Anthony").SaveX(ctx)
+	srv := ownerRouter(tenant, NewPayrollSettingsHandler(zap.NewNop(), payrollsettings.NewService(client, uuid.Nil), client).RegisterRoutes)
+	defer srv.Close()
+	base := srv.URL + "/hrm/payroll-settings"
+
+	code, lt := doJSON(t, http.MethodPost, base+"/loan-types", map[string]any{
+		"title": "Welfare loan", "interest_rate": "5", "interest_method": "flat", "interest_period": "once", "installments": 2,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create loan type = %d %v", code, lt)
+	}
+	full := map[string]any{"employee_id": wrong.ID, "loan_type_id": lt["id"], "principal_amount": "7000", "start_date": "2026-12-01"}
+	for _, field := range []string{"employee_id", "loan_type_id", "principal_amount", "start_date"} {
+		body := map[string]any{}
+		for k, v := range full {
+			if k != field {
+				body[k] = v
+			}
+		}
+		if code, got := doJSON(t, http.MethodPost, base+"/loans", body); code != http.StatusBadRequest {
+			t.Errorf("a loan without %s = %d %v, want 400", field, code, got)
+		}
+	}
+
+	code, plan := doJSON(t, http.MethodPost, base+"/loans/schedule", full)
+	if code != http.StatusOK || plan["formula"] == "" || plan["formula"] == nil {
+		t.Errorf("schedule = %d %v, want the formula in words", code, plan)
+	}
+	// 7,000 with 5% once is 7,350, in the two installments of the loan type.
+	code, loan := doJSON(t, http.MethodPost, base+"/loans", full)
+	if code != http.StatusCreated || loan["monthly_installment"] != "3675.00" || loan["total_interest"] != "350.00" ||
+		loan["balance"] != "7350.00" || loan["interest_method"] != "flat" || loan["loan_type"] != "Welfare loan" {
+		t.Fatalf("loan with interest = %d %v", code, loan)
+	}
+	one := base + "/loans/" + loan["id"].(string)
+
+	// Everything can be corrected, the employee included. No interest and one month from now on.
+	code, got := doJSON(t, http.MethodPut, one, map[string]any{"employee_id": right.ID, "principal_amount": "7028",
+		"no_of_installments": 1, "interest_method": "none", "start_date": "2027-01-01"})
+	if code != http.StatusOK || got["employee_id"] != right.ID.String() || got["monthly_installment"] != "7028.00" ||
+		got["balance"] != "7028.00" || got["start_date"] != "2027-01-01" {
+		t.Fatalf("correct a loan = %d %v", code, got)
+	}
+	if code, got := doJSON(t, http.MethodPut, one, map[string]any{"is_active": false}); code != http.StatusOK || got["status"] != "stopped" || got["balance"] != "7028.00" {
+		t.Fatalf("stop a loan = %d %v", code, got)
+	}
+
+	// On a payslip that is not paid it is not removed; after payroll recovered from it, its terms stay.
+	loanID := uuid.MustParse(loan["id"].(string))
+	slip := client.Payslip.Create().SetTenantID(tenant).SetEmployeeID(right.ID).SaveX(ctx)
+	line := client.RecoveryLine.Create().SetTenantID(tenant).SetPayslipID(slip.ID).SetEmployeeID(right.ID).
+		SetRecoverableType(recoveryline.RecoverableTypeLoan).SetRecoverableID(loanID).SetAmount(decimal.NewFromInt(100)).SaveX(ctx)
+	if code, got := doJSON(t, http.MethodDelete, one, nil); code != http.StatusConflict {
+		t.Errorf("remove a loan on a payslip = %d %v, want 409", code, got)
+	}
+	line.Update().SetApplied(true).ExecX(ctx)
+	if code, got := doJSON(t, http.MethodPut, one, map[string]any{"principal_amount": "9000"}); code != http.StatusConflict {
+		t.Errorf("change the amount after a recovery = %d %v, want 409", code, got)
+	}
+	if code, got := doJSON(t, http.MethodPut, one, map[string]any{"monthly_installment": "3000", "is_active": true}); code != http.StatusOK || got["monthly_installment"] != "3000.00" {
+		t.Errorf("change the installment after a recovery = %d %v, want it saved", code, got)
+	}
+
+	// A loan issued by mistake is removed.
+	if _, loan = doJSON(t, http.MethodPost, base+"/loans", full); loan["id"] == nil {
+		t.Fatalf("second loan = %v", loan)
+	}
+	if code, _ := doJSON(t, http.MethodDelete, base+"/loans/"+loan["id"].(string), nil); code != http.StatusNoContent {
+		t.Errorf("remove a loan = %d, want 204", code)
+	}
+}
+
 // Advances and losses always show a date and keep the reason they were created with.
 func TestRecoverableReasonAndDate(t *testing.T) {
 	client := handlersTestClient(t)

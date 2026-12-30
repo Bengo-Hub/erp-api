@@ -1,0 +1,210 @@
+package payroll
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+
+	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
+	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
+	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
+	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/platform/events"
+)
+
+// One run pays staff, casual workers and consultants by their own rules. Somebody without a salary is
+// named and left out instead of stopping the run, a director paid by dividends is not on it at all,
+// and a welfare contribution for everyone reaches all but the person left out of it.
+func TestIntegration_CentralRun(t *testing.T) {
+	client := testClient(t)
+	ctx := context.Background()
+	d := decimal.RequireFromString
+	set := payrollsettings.NewService(client, uuid.New())
+	seedPlatformPayroll(t, ctx, client, set)
+	svc := NewService(client, set)
+	tenant := uuid.New()
+	dec := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	hire := func(name, kind, salary string, meta map[string]any, director bool) *ent.Employee {
+		t.Helper()
+		e := client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SetIsDirector(director).SetMetadata(meta).SaveX(ctx)
+		if kind != "" {
+			client.HRDetails.Create().SetTenantID(tenant).SetEmployeeID(e.ID).SetEmploymentType(kind).SaveX(ctx)
+		}
+		if salary != "" {
+			client.SalaryDetails.Create().SetTenantID(tenant).SetEmployeeID(e.ID).SetMonthlySalary(d(salary)).SaveX(ctx)
+		}
+		return e
+	}
+	hire("Walter", "permanent", "30000", nil, false)
+	out := hire("Lucas", "permanent", "30000", nil, false)
+	hire("Ian", "casual", "15000", nil, false)
+	hire("Connie", "consultant", "50000", nil, false)
+	hire("Nosalary", "permanent", "", nil, false)
+	hire("Dividends", "", "", nil, true)
+	hire("Ceo", "", "40000", nil, true)
+	hire("Switchedoff", "", "40000", map[string]any{"paid_through_payroll": "no"}, true)
+
+	comps, err := set.ResolveComponents(ctx, tenant, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var welfare payrollsettings.ResolvedComponent
+	for _, c := range comps {
+		if c.Code == "sacco" {
+			welfare = c
+		}
+	}
+	welfare.Active, welfare.Title, welfare.Amount, welfare.AppliesTo = true, "Welfare Contribution", d("500"), payrollsettings.AppliesToEveryone
+	if _, err := set.SaveComponent(ctx, tenant, welfare); err != nil {
+		t.Fatal(err)
+	}
+	no := false
+	if _, err := set.SaveAssignment(ctx, tenant, out.ID, nil, payrollsettings.AssignmentInput{ComponentID: welfare.Component.ID, IsActive: &no}); err != nil {
+		t.Fatalf("leave a person out: %v", err)
+	}
+
+	rep, err := svc.RunAll(ctx, RunParams{TenantID: tenant, Period: dec, RecoverAdvances: true})
+	if err != nil {
+		t.Fatalf("one person without a salary must not stop the run: %v", err)
+	}
+	lines := map[string]LineResult{}
+	for _, l := range rep.Lines {
+		lines[l.EmployeeName] = l
+	}
+	if len(lines) != 5 {
+		t.Fatalf("on the run = %v, want Walter, Lucas, Ian, Connie and Ceo", lines)
+	}
+	if left := rep.LeftOut(); len(left) != 1 || left[0].EmployeeName != "Nosalary" || left[0].Code != IssueNoSalary {
+		t.Errorf("left out = %+v, want only the employee without a salary", left)
+	}
+	for name, want := range map[string]string{"Walter": "500", "Lucas": "0", "Ian": "500", "Connie": "500", "Ceo": "500"} {
+		if got := lines[name].OtherDeductions; !got.Equal(d(want)) {
+			t.Errorf("%s welfare = %s, want %s", name, got, want)
+		}
+	}
+	if w := lines["Walter"]; w.PayType != PayTypeStaff || !w.Result.NSSFEmployeeTier1.IsPositive() || !w.Result.SHIFOrNHIF.IsPositive() {
+		t.Errorf("staff = %+v, want the statutory deductions", w.Result)
+	}
+	if i := lines["Ian"]; i.PayType != PayTypeCasual || !i.Result.NetPay.Equal(d("14500")) || !i.Result.PAYE.IsZero() || !i.Result.NSSFEmployer.IsZero() {
+		t.Errorf("casual = %+v, want the full pay less the welfare contribution", i.Result)
+	}
+	if c := lines["Connie"]; c.PayType != PayTypeConsultant || !c.WithholdingTax.Equal(d("2500")) || !c.Result.NetPay.Equal(d("47000")) || !c.Result.PAYE.IsZero() {
+		t.Errorf("consultant = %+v tax %s, want 5%% withheld and no PAYE", c.Result, c.WithholdingTax)
+	}
+}
+
+// Only the person the company named approves the payroll. They are told by e-mail, a run that waits
+// already goes to them, and nobody else's approval counts.
+func TestIntegration_PayrollApprover(t *testing.T) {
+	client := testClient(t)
+	ctx := context.Background()
+	tenant, period := uuid.New(), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	notices := events.NewNotifications(events.NewPublisher(client, "erp")).WithDirectory(employees.NewService(client), "https://erp.example.com")
+	engine := approvals.NewService(client, approvals.NewNoticeEmitter(client, notices, nil))
+	svc := NewService(client, nil)
+	svc.SetApprovals(engine)
+
+	login := func(name string) (*ent.Employee, uuid.UUID) {
+		t.Helper()
+		u := client.CustomUser.Create().SetTenantID(tenant).SetExternalID(uuid.NewString()).SetEmail(name + "@example.com").SaveX(ctx)
+		return client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SetUserID(u.ID).SaveX(ctx), u.ID
+	}
+	director, directorLogin := login("director")
+	_, hrLogin := login("hr")
+	worker := client.Employee.Create().SetTenantID(tenant).SetFirstName("Worker").SaveX(ctx)
+	client.Payslip.Create().SetTenantID(tenant).SetEmployeeID(worker.ID).SetPaymentPeriod(period).SetPayrollStatus("complete").
+		SetGrossPay(decimal.NewFromInt(50000)).SetNetPay(decimal.NewFromInt(40000)).SaveX(ctx)
+
+	if err := svc.SetApprover(ctx, tenant, &worker.ID); err == nil {
+		t.Error("somebody without a login cannot open the payroll, so cannot approve it")
+	}
+	ra, err := svc.SubmitRunForApproval(ctx, tenant, period, uuid.Nil, &hrLogin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waits, err := engine.WaitsFor(ctx, tenant, *ra.RequestID, directorLogin); err != nil || waits {
+		t.Fatalf("before anybody is named = %v, %v", waits, err)
+	}
+	if err := svc.SetApprover(ctx, tenant, &director.ID); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := svc.GetApprover(ctx, tenant); err != nil || a.EmployeeID == nil || *a.EmployeeID != director.ID || a.Name != "director" {
+		t.Fatalf("approver = %+v, %v", a, err)
+	}
+	if waits, err := engine.WaitsFor(ctx, tenant, *ra.RequestID, directorLogin); err != nil || !waits {
+		t.Fatalf("the waiting run must go to the new approver: %v, %v", waits, err)
+	}
+
+	told := false
+	for _, ev := range client.OutboxEvent.Query().Where(outboxevent.TenantID(tenant), outboxevent.EventType("notification.requested")).AllX(ctx) {
+		var body map[string]any
+		if err := json.Unmarshal(ev.Payload, &body); err != nil {
+			t.Fatal(err)
+		}
+		if data, ok := body["data"].(map[string]any); ok && body["email"] == nil {
+			body = data // the publisher may wrap the payload
+		}
+		told = told || body["email"] == "director@example.com"
+	}
+	if !told {
+		t.Error("the approver was not told by e-mail")
+	}
+
+	mine, total, err := engine.ListRequests(ctx, tenant, approvals.Viewer{User: directorLogin}, approvals.RequestFilter{Mine: true}, 10, 0)
+	if err != nil || total != 1 || !mine[0].CanDecide || mine[0].WaitingFor != "director" || mine[0].Page != "/payroll/process?month=2026-12" {
+		t.Fatalf("the approver's list = %+v, %d, %v", mine, total, err)
+	}
+	theirs, _, err := engine.ListRequests(ctx, tenant, approvals.Viewer{User: hrLogin, Decides: true}, approvals.RequestFilter{}, 10, 0)
+	if err != nil || len(theirs) != 1 || theirs[0].CanDecide {
+		t.Fatalf("HR's list = %+v, %v: the request is shown but is not theirs to decide", theirs, err)
+	}
+
+	approve := approvals.DecisionInput{RequestID: *ra.RequestID, Approve: true, ActedBy: &hrLogin}
+	if _, err := engine.DecideAndApply(ctx, tenant, approve); err == nil {
+		t.Fatal("HR approved a payroll the director has to approve")
+	}
+	approve.ActedBy = &directorLogin
+	if dec, err := engine.DecideAndApply(ctx, tenant, approve); err != nil || dec.ApplyErr != nil {
+		t.Fatalf("the director's approval = %v", err)
+	}
+	if st, err := svc.GetRunStatus(ctx, tenant, period, uuid.Nil); err != nil || st.Approved != 1 || !st.CanDisburse {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+}
+
+// A purchase HR wrote down is settled by the payroll like the others, but the till never made it, so
+// the till is not told.
+func TestIntegration_ManualPurchaseNotSentToTill(t *testing.T) {
+	f := newDisburseFixture(t)
+	buy := func(origin staffpurchasededuction.Origin, slip *ent.Payslip) *ent.StaffPurchaseDeduction {
+		t.Helper()
+		amount := decimal.NewFromInt(1200)
+		p := f.client.StaffPurchaseDeduction.Create().SetTenantID(f.tenant).SetEmployeeID(slip.EmployeeID).SetOrigin(origin).
+			SetSourceKey(uuid.NewString()).SetPrincipal(amount).SetInstallmentAmount(amount).SaveX(f.context)
+		f.client.RecoveryLine.Create().SetTenantID(f.tenant).SetPayslipID(slip.ID).SetEmployeeID(slip.EmployeeID).
+			SetRecoverableType(recoveryline.RecoverableTypeStaffPurchase).SetRecoverableID(p.ID).SetAmount(amount).SaveX(f.context)
+		return p
+	}
+	manual := buy(staffpurchasededuction.OriginManual, f.slips[0])
+	till := buy(staffpurchasededuction.OriginCreditSale, f.slips[1])
+	f.approveRun(t)
+	if _, err := f.d.Disburse(f.context, f.params); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*ent.StaffPurchaseDeduction{manual, till} {
+		if got := f.client.StaffPurchaseDeduction.GetX(f.context, p.ID); got.Status != staffpurchasededuction.StatusSettled {
+			t.Errorf("%s purchase = %s, want settled", got.Origin, got.Status)
+		}
+	}
+	if n := f.events(t, "staff_purchase.recovered"); n != 1 {
+		t.Errorf("events for the till = %d, want one, for its own sale", n)
+	}
+}

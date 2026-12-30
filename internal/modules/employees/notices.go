@@ -57,8 +57,3 @@ func realEmail(mail string) string {
 	}
 	return mail
 }
-
-// TenantSlug is the company's name in web addresses, "" when unknown.
-func (s *Service) TenantSlug(ctx context.Context, tenantID uuid.UUID) string {
-	return s.tenantSlug(ctx, tenantID)
-}
