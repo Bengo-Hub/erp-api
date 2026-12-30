@@ -145,14 +145,15 @@ func TestIntegration_PayrollApprover(t *testing.T) {
 
 	told := false
 	for _, ev := range client.OutboxEvent.Query().Where(outboxevent.TenantID(tenant), outboxevent.EventType("notification.requested")).AllX(ctx) {
-		var body map[string]any
-		if err := json.Unmarshal(ev.Payload, &body); err != nil {
+		var event struct {
+			Payload struct {
+				Email string `json:"email"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal(ev.Payload, &event); err != nil {
 			t.Fatal(err)
 		}
-		if data, ok := body["data"].(map[string]any); ok && body["email"] == nil {
-			body = data // the publisher may wrap the payload
-		}
-		told = told || body["email"] == "director@example.com"
+		told = told || event.Payload.Email == "director@example.com"
 	}
 	if !told {
 		t.Error("the approver was not told by e-mail")

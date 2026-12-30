@@ -167,6 +167,9 @@ func (s *Service) WaitsFor(ctx context.Context, tenantID, requestID, user uuid.U
 func (s *Service) namedApprover(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) (*ent.Employee, error) {
 	step, err := s.orm.ApprovalStepAction.Query().Where(approvalstepaction.TenantID(tenantID), approvalstepaction.RequestID(req.ID),
 		approvalstepaction.Sequence(req.CurrentSequence)).First(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("approvals: load current step: %w", err)
 	}
