@@ -43,7 +43,7 @@ func TestIntegration_ClockStation(t *testing.T) {
 		return client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SetNillableOutletID(outlet).SaveX(ctx)
 	}
 	cook, roamer, elsewhere := add("Asha", &cafe), add("Baraka", nil), add("Chebet", &other)
-	owner := add("Dola", &cafe).Update().SetMetadata(map[string]any{AttendanceModeField: AttendanceModeNone}).SaveX(ctx)
+	owner := add("Dola", &cafe).Update().SetMetadata(map[string]any{"attendance_mode": AttendanceModeNone}).SaveX(ctx)
 	left := add("Ekai", &cafe).Update().SetTerminated(true).SaveX(ctx)
 
 	if _, _, err := svc.CreateStation(ctx, tenant, "Kitchen tablet", ptr(uuid.New())); !isRefusal(err) {
@@ -186,7 +186,7 @@ func TestIntegration_TillShift(t *testing.T) {
 		return client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SaveX(ctx)
 	}
 	waiter, barista, cook := add("Wafula"), add("Edda"), add("Asha")
-	owner := add("Owner").Update().SetMetadata(map[string]any{AttendanceModeField: AttendanceModeNone}).SaveX(ctx)
+	owner := add("Owner").Update().SetMetadata(map[string]any{"attendance_mode": AttendanceModeNone}).SaveX(ctx)
 	start := time.Now().UTC().Truncate(time.Second).Add(-30 * time.Minute)
 	till := func(e *ent.Employee, ended bool, at time.Time, want string) {
 		t.Helper()
