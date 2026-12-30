@@ -30,7 +30,8 @@ func (RecoveryLine) Fields() []ent.Field {
 			Values("loan", "advance", "loss_damage", "staff_purchase"),
 		field.UUID("recoverable_id", uuid.UUID{}).Comment("FK -> the recoverable row of recoverable_type"),
 
-		moneyField("amount"), // amount recovered this period (frozen at run time)
+		moneyField("amount"),   // amount recovered this period, interest included (frozen at run time)
+		moneyField("interest"), // the part of amount that is loan interest
 
 		field.String("batch_ref").Optional().Comment("Set to the disburse batch_ref when applied"),
 		field.Bool("applied").Default(false).

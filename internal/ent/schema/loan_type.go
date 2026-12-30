@@ -25,6 +25,14 @@ func (LoanType) Fields() []ent.Field {
 		field.Bool("is_active").Default(false),
 		rateField("round_off"),
 
+		// The usual terms of this kind of loan: a new loan starts with them and may differ.
+		rateField("interest_rate"),
+		field.String("interest_method").Default("none").Comment("none | flat | reducing"),
+		field.String("interest_period").Default("year").Comment("What the rate covers: year | month | once"),
+		field.Int("installments").Default(0).Comment("Usual number of monthly installments, 0 = decided per loan"),
+		field.Bool("fringe_benefit").Default(true).
+			Comment("The company's own money, so fringe benefit tax applies when the interest is below the market rate"),
+
 		field.Time("created_at").Default(time.Now).Immutable(),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now),
 	}

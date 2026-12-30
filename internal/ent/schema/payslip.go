@@ -23,6 +23,8 @@ func (Payslip) Fields() []ent.Field {
 		field.UUID("employee_id", uuid.UUID{}).Comment("FK -> employee.id"),
 		field.UUID("created_by", uuid.UUID{}).Optional().Nillable(),
 		field.UUID("approver_id", uuid.UUID{}).Optional().Nillable(),
+		field.String("pay_type").Default("staff").
+			Comment("How the person was paid in this run: staff | casual | consultant"),
 
 		// Core amounts.
 		moneyField("gross_pay"),
