@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	authclient "github.com/Bengo-Hub/shared-auth-client"
@@ -27,8 +28,9 @@ import (
 // nonStaff answers, for a company, whether an SSO role is in its staff role policy's non-staff
 // list (employees.StaffRoles.IsNonStaffRole; nil: every role counts as staff). Such a role
 // (customer, student, ...) never maps to an ERP role, so a customer's login shadow carries no
-// staff role. A platform-management account (token claim account_type "system") is not
-// provisioned at all: it is never staff of any company.
+// staff role. A system account (token claim account_type "system", such as a company's shared
+// administrator login) runs the ERP with the roles it holds, but it is no person: it never gets the
+// staff self-service role, and employees.ProjectAuthMember never makes it an employee.
 func EnsureServiceUser(svc *rbac.Service, syncer *usersync.TenantSyncer, log *zap.Logger, nonStaff func(ctx context.Context, tenantID uuid.UUID) func(role string) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,12 +43,15 @@ func EnsureServiceUser(svc *rbac.Service, syncer *usersync.TenantSyncer, log *za
 					// The login shadow follows auth-api's member services (user_services claim): a member
 					// without erp is not provisioned here. Employee records are not affected (every
 					// staff member stays on the HR roster, user decision 2026-11-03).
-					if svc != nil && claims.AllowsUserService("erp") && !IsSystemAccountToken(r) {
+					if svc != nil && claims.AllowsUserService("erp") {
 						roles := claims.Roles
 						if nonStaff != nil {
 							roles = StaffRolesOnly(nonStaff(ctx, *tenantPtr), roles)
 						}
 						mapped := MapGlobalRolesToERP(roles)
+						if IsSystemAccountToken(r) {
+							mapped = SystemAccountRoles(mapped)
+						}
 						if _, err := svc.EnsureUserFromToken(ctx, *tenantPtr, claims.Subject, claims.Email, mapped...); err != nil && log != nil {
 							log.Debug("rbac JIT provisioning failed (non-fatal)", zap.Error(err))
 						}
@@ -75,6 +80,12 @@ func StaffRolesOnly(isNonStaff func(role string) bool, roles []string) []string 
 		}
 	}
 	return out
+}
+
+// SystemAccountRoles drops the staff self-service role (own payslips, leave and attendance) from a
+// system account's ERP roles, because nobody is behind it.
+func SystemAccountRoles(erpRoles []string) []string {
+	return slices.DeleteFunc(slices.Clone(erpRoles), func(code string) bool { return code == "staff" })
 }
 
 // IsSystemAccountToken reports whether the request's bearer token carries auth-api's

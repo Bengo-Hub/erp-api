@@ -247,8 +247,9 @@ The list is an inherited setting (AppSetting `staff_role_policy`). The source of
 plus `marketflow_reviewer`. A company can override it, and the resolved policy is cached for a minute.
 
 The login shadow sync (`middleware.EnsureServiceUser`) drops non-staff roles before mapping to ERP roles. A
-customer's CustomUser therefore never gets the "staff" role. A token with `account_type` "system" is not
-provisioned.
+customer's CustomUser therefore never gets the "staff" role. A token with `account_type` "system" (a
+company's shared administrator login) gets the ERP roles its SSO roles stand for, without "staff", and never an
+Employee.
 
 | Method and path | Permission | Body |
 |---|---|---|

@@ -2,13 +2,16 @@ package handlers
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	authclient "github.com/Bengo-Hub/shared-auth-client"
 
@@ -141,5 +144,32 @@ func TestRBACGivenRoleNeedsActiveMembership(t *testing.T) {
 	members.active[user.String()] = true
 	if got := e.codes(t, user); !slices.Equal(got, []string{"staff"}) {
 		t.Fatalf("after deactivation: %v", got)
+	}
+}
+
+// TestSystemAccountKeepsItsAdminRole: a company's shared administrator login (account_type "system")
+// opens the ERP with its administrator role, while a system login without an ERP role gets nothing,
+// not even the staff self-service role.
+func TestSystemAccountKeepsItsAdminRole(t *testing.T) {
+	e := newGrantEnv(t)
+	for _, c := range []struct {
+		name, accountType, ssoRole string
+		want                       []string
+	}{
+		{"system administrator", "system", "admin", []string{"erp_admin"}},
+		{"system till login", "system", "manager", []string{}},
+		{"person at the till", "person", "manager", []string{"staff"}},
+	} {
+		user := uuid.New()
+		cl := &authclient.Claims{TenantID: e.tenant.String(), Email: "login@example.com", Roles: []string{c.ssoRole}, ActiveServiceTags: []string{"erp"}}
+		cl.Subject = user.String()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"account_type":"` + c.accountType + `"}`))
+		req.Header.Set("Authorization", "Bearer e30."+payload+".sig")
+		h := middleware.EnsureServiceUser(e.svc, nil, zap.NewNop(), nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		h.ServeHTTP(httptest.NewRecorder(), req.WithContext(authclient.ContextWithClaims(req.Context(), cl)))
+		if got := e.codes(t, user); !slices.Equal(got, c.want) {
+			t.Errorf("%s: roles %v, want %v", c.name, got, c.want)
+		}
 	}
 }
