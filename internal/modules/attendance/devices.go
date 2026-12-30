@@ -16,6 +16,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancepunch"
 	"github.com/Bengo-Hub/erp-api/internal/ent/devicecommand"
 	"github.com/Bengo-Hub/erp-api/internal/ent/worksite"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Device errors, mapped to HTTP statuses by the handler.
@@ -430,11 +431,11 @@ func (s *Service) ListCommands(ctx context.Context, tenantID, deviceID uuid.UUID
 
 // PunchFilter narrows a punch list.
 type PunchFilter struct {
-	From, To   *time.Time
-	DeviceID   *uuid.UUID
-	EmployeeID *uuid.UUID
-	Unmatched  bool
-	Flagged    *bool
+	From, To  *time.Time
+	DeviceID  *uuid.UUID
+	People    people.Filter
+	Unmatched bool
+	Flagged   *bool
 }
 
 // ListPunches returns raw punches over a bounded range, newest first.
@@ -445,11 +446,11 @@ func (s *Service) ListPunches(ctx context.Context, tenantID uuid.UUID, f PunchFi
 	if f.DeviceID != nil {
 		q = q.Where(attendancepunch.DeviceID(*f.DeviceID))
 	}
-	if f.EmployeeID != nil {
-		q = q.Where(attendancepunch.EmployeeID(*f.EmployeeID))
-	}
+	// A punch that nobody was found for belongs to no person, so the people filter is left out.
 	if f.Unmatched {
 		q = q.Where(attendancepunch.EmployeeIDIsNil())
+	} else {
+		q = q.Where(f.People.On(tenantID, attendancepunch.FieldEmployeeID))
 	}
 	if f.Flagged != nil {
 		q = q.Where(attendancepunch.Flagged(*f.Flagged))

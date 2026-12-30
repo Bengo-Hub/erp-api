@@ -275,9 +275,9 @@ func (h *AttendanceHandler) ListPunches(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	f := attendance.PunchFilter{
-		DeviceID:   optionalUUIDParam(r, "device_id"),
-		EmployeeID: optionalUUIDParam(r, "employee_id"),
-		Unmatched:  r.URL.Query().Get("unmatched") == "true",
+		DeviceID:  optionalUUIDParam(r, "device_id"),
+		People:    peopleFilter(r, scope),
+		Unmatched: r.URL.Query().Get("unmatched") == "true",
 	}
 	f.From, f.To = dateRangeParams(r)
 	if v := r.URL.Query().Get("flagged"); v != "" {

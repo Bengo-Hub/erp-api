@@ -11,8 +11,8 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
-	"github.com/Bengo-Hub/erp-api/internal/ent/attendanceregularisation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
+	"github.com/Bengo-Hub/erp-api/internal/ent/attendanceregularisation"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 )
 
@@ -116,21 +116,12 @@ func beforePair(m map[string]any) TimesPair {
 	return p
 }
 
-// CorrectionFilter narrows regularisation and overtime request lists.
-type CorrectionFilter struct {
-	EmployeeID *uuid.UUID
-	Status     string
-	From, To   *time.Time
-}
-
 // ListRegularisations returns one page of regularisations, newest first, over a bounded range.
-func (s *Service) ListRegularisations(ctx context.Context, tenantID uuid.UUID, f CorrectionFilter, limit, offset int) ([]RegularisationView, int, error) {
+func (s *Service) ListRegularisations(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]RegularisationView, int, error) {
 	lo, hi := boundRange(f.From, f.To, time.Now())
 	q := s.orm.AttendanceRegularisation.Query().Where(attendanceregularisation.TenantID(tenantID),
-		attendanceregularisation.DateGTE(lo), attendanceregularisation.DateLT(hi.AddDate(0, 0, 1)))
-	if f.EmployeeID != nil {
-		q = q.Where(attendanceregularisation.EmployeeID(*f.EmployeeID))
-	}
+		attendanceregularisation.DateGTE(lo), attendanceregularisation.DateLT(hi.AddDate(0, 0, 1)),
+		f.People.On(tenantID, attendanceregularisation.FieldEmployeeID))
 	if f.Status != "" {
 		q = q.Where(attendanceregularisation.StatusEQ(attendanceregularisation.Status(f.Status)))
 	}

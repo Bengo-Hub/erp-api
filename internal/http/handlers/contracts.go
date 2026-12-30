@@ -195,12 +195,14 @@ func (h *ContractsHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, seesPrivateRecords(scope))
+	who, ok := peopleOf(w, r, scope, seesPrivateRecords(scope))
 	if !ok {
 		return
 	}
+	f := contracts.Filter{People: who, Status: r.URL.Query().Get("status"), ContractType: r.URL.Query().Get("contract_type")}
+	f.EndFrom, f.EndTo = dateRangeParams(r)
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.List(r.Context(), scope.TenantID, empID, p.Limit, p.Offset)
+	rows, total, err := h.svc.List(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list contracts")
 		return

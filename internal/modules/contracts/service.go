@@ -13,6 +13,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/contract"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Service holds contract CRUD. Every query is tenant-filtered.
@@ -22,11 +23,28 @@ type Service struct {
 
 func NewService(orm *ent.Client) *Service { return &Service{orm: orm} }
 
-// List returns tenant-scoped contracts (optionally filtered by employee), newest first.
-func (s *Service) List(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, limit, offset int) ([]*ent.Contract, int, error) {
-	q := s.orm.Contract.Query().Where(contract.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(contract.EmployeeID(*employeeID))
+// Filter narrows a contract list. EndFrom and EndTo pick contracts that end in the range.
+type Filter struct {
+	People         people.Filter
+	Status         string
+	ContractType   string
+	EndFrom, EndTo *time.Time
+}
+
+// List returns one page of tenant-scoped contracts, newest first, with the total.
+func (s *Service) List(ctx context.Context, tenantID uuid.UUID, f Filter, limit, offset int) ([]*ent.Contract, int, error) {
+	q := s.orm.Contract.Query().Where(contract.TenantID(tenantID), f.People.On(tenantID, contract.FieldEmployeeID))
+	if f.Status != "" {
+		q = q.Where(contract.StatusEqualFold(f.Status))
+	}
+	if f.ContractType != "" {
+		q = q.Where(contract.ContractTypeEqualFold(f.ContractType))
+	}
+	if f.EndFrom != nil {
+		q = q.Where(contract.EndDateGTE(*f.EndFrom))
+	}
+	if f.EndTo != nil {
+		q = q.Where(contract.EndDateLT(f.EndTo.AddDate(0, 0, 1)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {

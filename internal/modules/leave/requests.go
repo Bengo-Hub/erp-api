@@ -3,7 +3,6 @@ package leave
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -15,8 +14,8 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/leavebalance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leavelog"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
-	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // moduleLeaveRequest is the approvals-engine module key for leave requests.
@@ -28,40 +27,10 @@ const DefaultRequestRangeDays = 365
 
 // RequestFilter narrows a leave request list. From/To select requests overlapping the range.
 type RequestFilter struct {
-	EmployeeID *uuid.UUID
+	People     people.Filter
+	CategoryID *uuid.UUID
 	Status     string
 	From, To   *time.Time
-	// Search keeps employees whose first name, last name or staff number holds every word.
-	Search string
-}
-
-// searchWords splits a search, bounded so it cannot grow the query without limit.
-func searchWords(search string) []string {
-	if len(search) > 100 {
-		search = search[:100]
-	}
-	words := strings.Fields(strings.ToValidUTF8(search, ""))
-	if len(words) > 6 {
-		words = words[:6]
-	}
-	return words
-}
-
-// employeeMatches is the search as one "employee_id IN (SELECT ...)" subquery.
-func employeeMatches(tenantID uuid.UUID, words []string) predicate.LeaveRequest {
-	return func(s *entsql.Selector) {
-		t := entsql.Table(employee.Table)
-		sub := entsql.Select(t.C(employee.FieldID)).From(t)
-		employee.TenantID(tenantID)(sub)
-		for _, w := range words {
-			employee.Or(
-				employee.FirstNameContainsFold(w),
-				employee.LastNameContainsFold(w),
-				employee.EmployeeNumberContainsFold(w),
-			)(sub)
-		}
-		s.Where(entsql.In(s.C(leaverequest.FieldEmployeeID), sub))
-	}
 }
 
 // ListRequests returns one page of tenant leave requests, newest first, paged in SQL over a
@@ -80,15 +49,13 @@ func (s *Service) ListRequests(ctx context.Context, tenantID uuid.UUID, f Reques
 		leaverequest.TenantID(tenantID),
 		leaverequest.EndDateGTE(lo),
 		leaverequest.StartDateLT(hi.AddDate(0, 0, 1)),
+		f.People.On(tenantID, leaverequest.FieldEmployeeID),
 	)
-	if f.EmployeeID != nil {
-		q = q.Where(leaverequest.EmployeeID(*f.EmployeeID))
+	if f.CategoryID != nil {
+		q = q.Where(leaverequest.CategoryID(*f.CategoryID))
 	}
 	if f.Status != "" {
 		q = q.Where(leaverequest.StatusEQ(leaverequest.Status(f.Status)))
-	}
-	if words := searchWords(f.Search); len(words) > 0 {
-		q = q.Where(employeeMatches(tenantID, words))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
@@ -107,12 +74,34 @@ func (s *Service) Get(ctx context.Context, tenantID, id uuid.UUID) (*ent.LeaveRe
 		Where(leaverequest.TenantID(tenantID), leaverequest.ID(id)).Only(ctx)
 }
 
-// ListLogs returns one page of the tenant-scoped leave audit trail (optionally for one
-// request), newest first, with the total. Paged in SQL: the trail only grows.
-func (s *Service) ListLogs(ctx context.Context, tenantID uuid.UUID, requestID *uuid.UUID, limit, offset int) ([]*ent.LeaveLog, int, error) {
+// LogFilter narrows the leave audit trail.
+type LogFilter struct {
+	RequestID *uuid.UUID
+	People    people.Filter // whose leave the entry is about
+	From, To  *time.Time
+}
+
+// ListLogs returns one page of the tenant-scoped leave audit trail, newest first, with the total.
+// Paged in SQL: the trail only grows.
+func (s *Service) ListLogs(ctx context.Context, tenantID uuid.UUID, f LogFilter, limit, offset int) ([]*ent.LeaveLog, int, error) {
 	q := s.orm.LeaveLog.Query().Where(leavelog.TenantID(tenantID))
-	if requestID != nil {
-		q = q.Where(leavelog.LeaveRequestID(*requestID))
+	if f.RequestID != nil {
+		q = q.Where(leavelog.LeaveRequestID(*f.RequestID))
+	}
+	if f.People.Any() {
+		q = q.Where(func(sel *entsql.Selector) {
+			t := entsql.Table(leaverequest.Table)
+			requests := entsql.Select(t.C(leaverequest.FieldID)).From(t)
+			leaverequest.TenantID(tenantID)(requests)
+			f.People.On(tenantID, leaverequest.FieldEmployeeID)(requests)
+			sel.Where(entsql.In(sel.C(leavelog.FieldLeaveRequestID), requests))
+		})
+	}
+	if f.From != nil {
+		q = q.Where(leavelog.CreatedAtGTE(*f.From))
+	}
+	if f.To != nil {
+		q = q.Where(leavelog.CreatedAtLT(f.To.AddDate(0, 0, 1)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {

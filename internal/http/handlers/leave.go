@@ -291,17 +291,23 @@ func (h *LeaveHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
 
 // ---- Entitlements / balances / accrual ----
 
+// leaveDaysFilter reads whose entitlements or balances to list, for which leave type and year.
+func leaveDaysFilter(w http.ResponseWriter, r *http.Request, scope RequestScope) (leave.DaysFilter, bool) {
+	who, ok := peopleOf(w, r, scope, hasPermission(scope, permLeaveView))
+	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
+	return leave.DaysFilter{People: who, CategoryID: optionalUUIDParam(r, "category_id"), Year: year}, ok
+}
+
 func (h *LeaveHandler) ListEntitlements(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permLeaveView))
+	f, ok := leaveDaysFilter(w, r, scope)
 	if !ok {
 		return
 	}
-	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
-	rows, err := h.svc.ListEntitlementsEnriched(r.Context(), scope.TenantID, empID, year)
+	rows, err := h.svc.ListEntitlementsEnriched(r.Context(), scope.TenantID, f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list entitlements")
 		return
@@ -357,12 +363,11 @@ func (h *LeaveHandler) ListBalances(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permLeaveView))
+	f, ok := leaveDaysFilter(w, r, scope)
 	if !ok {
 		return
 	}
-	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
-	rows, err := h.svc.ListBalancesEnriched(r.Context(), scope.TenantID, empID, year)
+	rows, err := h.svc.ListBalancesEnriched(r.Context(), scope.TenantID, f)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list balances")
 		return
@@ -570,12 +575,13 @@ func (h *LeaveHandler) ListLogs(w http.ResponseWriter, r *http.Request) {
 	if !ok || !requirePermission(w, scope, permLeaveView) {
 		return
 	}
-	reqID := optionalUUIDParam(r, "leave_request_id")
-	if reqID == nil {
-		reqID = optionalUUIDParam(r, "request_id")
+	f := leave.LogFilter{RequestID: optionalUUIDParam(r, "leave_request_id"), People: peopleFilter(r, scope)}
+	if f.RequestID == nil {
+		f.RequestID = optionalUUIDParam(r, "request_id")
 	}
+	f.From, f.To = dateRangeParams(r)
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.ListLogs(r.Context(), scope.TenantID, reqID, p.Limit, p.Offset)
+	rows, total, err := h.svc.ListLogs(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list leave logs")
 		return
@@ -595,21 +601,12 @@ func (h *LeaveHandler) ListRequests(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permLeaveView))
+	who, ok := peopleOf(w, r, scope, hasPermission(scope, permLeaveView))
 	if !ok {
 		return
 	}
-	f := leave.RequestFilter{
-		EmployeeID: empID,
-		Status:     r.URL.Query().Get("status"),
-		Search:     r.URL.Query().Get("search"),
-	}
-	if d, err := parseDate(r.URL.Query().Get("from")); err == nil {
-		f.From = &d
-	}
-	if d, err := parseDate(r.URL.Query().Get("to")); err == nil {
-		f.To = &d
-	}
+	f := leave.RequestFilter{People: who, CategoryID: optionalUUIDParam(r, "category_id"), Status: r.URL.Query().Get("status")}
+	f.From, f.To = dateRangeParams(r)
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListRequests(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {

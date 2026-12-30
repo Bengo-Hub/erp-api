@@ -242,15 +242,15 @@ func (h *AttendanceHandler) ListOverrides(w http.ResponseWriter, r *http.Request
 	if !ok || !requirePermission(w, scope, permAttendanceView) {
 		return
 	}
-	empID := optionalUUIDParam(r, "employee_id")
-	rows, err := h.svc.ListOverrides(r.Context(), scope.TenantID, empID)
+	f := attendance.ListFilter{People: peopleFilter(r, scope), Status: r.URL.Query().Get("status")}
+	f.From, f.To = dateRangeParams(r)
+	p := pagination.Parse(r)
+	rows, total, err := h.svc.ListOverrides(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list overrides")
 		return
 	}
-	p := pagination.Parse(r)
-	page, total := pageWindow(rows, p)
-	writePaginated(w, h.svc.OverrideViews(r.Context(), scope.TenantID, page), total, p)
+	writePaginated(w, h.svc.OverrideViews(r.Context(), scope.TenantID, rows), total, p)
 }
 
 type overrideBody struct {

@@ -227,26 +227,9 @@ func (h *AttendanceHandler) UpsertSchedule(w http.ResponseWriter, r *http.Reques
 // ---- Records ----
 
 func (h *AttendanceHandler) ListRecords(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
+	scope, f, ok := attendanceList(w, r)
 	if !ok {
 		return
-	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
-	if !ok {
-		return
-	}
-	f := attendance.RecordFilter{
-		EmployeeID:   empID,
-		OutletID:     optionalUUIDParam(r, "outlet_id"),
-		DepartmentID: optionalUUIDParam(r, "department_id"),
-		Search:       r.URL.Query().Get("search"),
-		Status:       r.URL.Query().Get("status"),
-	}
-	if d, err := parseDate(r.URL.Query().Get("from")); err == nil {
-		f.From = &d
-	}
-	if d, err := parseDate(r.URL.Query().Get("to")); err == nil {
-		f.To = &d
 	}
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListRecords(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
@@ -477,22 +460,17 @@ func (h *AttendanceHandler) DeleteRule(w http.ResponseWriter, r *http.Request) {
 // ---- Off days ----
 
 func (h *AttendanceHandler) ListOffDays(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
+	scope, f, ok := attendanceList(w, r)
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
-	if !ok {
-		return
-	}
-	rows, err := h.svc.ListOffDays(r.Context(), scope.TenantID, empID)
+	p := pagination.Parse(r)
+	rows, total, err := h.svc.ListOffDays(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list off-days")
 		return
 	}
-	p := pagination.Parse(r)
-	page, total := pageWindow(rows, p)
-	writePaginated(w, h.svc.OffDayViews(r.Context(), scope.TenantID, page), total, p)
+	writePaginated(w, h.svc.OffDayViews(r.Context(), scope.TenantID, rows), total, p)
 }
 
 type offDayBody struct {

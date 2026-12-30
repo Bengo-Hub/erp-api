@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/userroleassignment"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // blankOrNull matches a string column that is NULL or empty (junk placeholder rows
@@ -91,18 +92,16 @@ var (
 // ListParams filters an employee listing.
 type ListParams struct {
 	TenantID       uuid.UUID
-	OutletID       uuid.UUID // uuid.Nil = all outlets
+	People         people.Filter
 	IncludeDeleted bool
 	Limit          int
 	Offset         int
 }
 
-// List returns tenant-scoped employees (optionally outlet-scoped), excluding soft-deleted.
+// List returns one page of tenant-scoped employees by name, with the total. Soft-deleted ones are
+// left out.
 func (s *Service) List(ctx context.Context, p ListParams) ([]*ent.Employee, int, error) {
-	q := s.orm.Employee.Query().Where(employee.TenantID(p.TenantID))
-	if p.OutletID != uuid.Nil {
-		q = q.Where(employee.OutletID(p.OutletID))
-	}
+	q := s.orm.Employee.Query().Where(employee.TenantID(p.TenantID), p.People.On(p.TenantID, employee.FieldID))
 	if !p.IncludeDeleted {
 		q = q.Where(employee.Deleted(false))
 	}
@@ -110,10 +109,10 @@ func (s *Service) List(ctx context.Context, p ListParams) ([]*ent.Employee, int,
 	if err != nil {
 		return nil, 0, fmt.Errorf("employees: count: %w", err)
 	}
-	if p.Limit <= 0 || p.Limit > 200 {
+	if p.Limit <= 0 || p.Limit > 500 {
 		p.Limit = 50
 	}
-	rows, err := q.Order(ent.Asc(employee.FieldCreatedAt)).
+	rows, err := q.Order(ent.Asc(employee.FieldFirstName, employee.FieldLastName, employee.FieldID)).
 		Limit(p.Limit).Offset(p.Offset).All(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("employees: list: %w", err)

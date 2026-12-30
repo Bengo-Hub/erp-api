@@ -690,7 +690,7 @@ func (h *EmployeesHandler) List(w http.ResponseWriter, r *http.Request) {
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.List(r.Context(), employees.ListParams{
 		TenantID: scope.TenantID,
-		OutletID: scope.OutletID,
+		People:   peopleFilter(r, scope),
 		Limit:    p.Limit,
 		Offset:   p.Offset,
 	})

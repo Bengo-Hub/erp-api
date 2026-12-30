@@ -10,9 +10,11 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/shiftassignment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/shiftrosterslot"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Directors and shareholders are not on the attendance lists, unless the platform or the company
@@ -259,24 +261,54 @@ func TestIntegration_RecordSearch(t *testing.T) {
 		return e.ID
 	}
 	asha := add("Asha", "Mwangi", "CAFE/2026/001")
-	add("Wafula", "Mwangi", "CAFE/2026/002")
+	wafula := add("Wafula", "Mwangi", "CAFE/2026/002")
+	// Both belong to the town outlet; one of them worked at the beach that day.
+	town, beach := uuid.New(), uuid.New()
+	client.Employee.Update().Where(employee.TenantID(tenant)).SetOutletID(town).ExecX(ctx)
+	client.AttendanceRecord.Update().Where(attendancerecord.EmployeeID(wafula)).SetOutletID(beach).ExecX(ctx)
 	client.HRDetails.Create().SetTenantID(tenant).SetEmployeeID(asha).SetDepartmentID(kitchen.ID).ExecX(ctx)
 	for _, c := range []struct {
 		name string
-		f    RecordFilter
+		f    people.Filter
 		want int
 	}{
-		{"all", RecordFilter{}, 2},
-		{"last name", RecordFilter{Search: "mwangi"}, 2},
-		{"both names in any order", RecordFilter{Search: "Mwangi ash"}, 1},
-		{"number", RecordFilter{Search: "2026/002"}, 1},
-		{"nobody", RecordFilter{Search: "Otieno"}, 0},
-		{"department", RecordFilter{DepartmentID: &kitchen.ID}, 1},
-		{"department and name", RecordFilter{DepartmentID: &kitchen.ID, Search: "Wafula"}, 0},
+		{"all", people.Filter{}, 2},
+		{"last name", people.Filter{Search: "mwangi"}, 2},
+		{"both names in any order", people.Filter{Search: "Mwangi ash"}, 1},
+		{"number", people.Filter{Search: "2026/002"}, 1},
+		{"nobody", people.Filter{Search: "Otieno"}, 0},
+		{"department", people.Filter{DepartmentID: &kitchen.ID}, 1},
+		{"department and name", people.Filter{DepartmentID: &kitchen.ID, Search: "Wafula"}, 0},
+		{"one person", people.Only(&asha), 1},
+		{"one person who does not match", people.Filter{EmployeeID: &asha, Search: "Wafula"}, 0},
+		{"still employed", people.Filter{Status: people.StatusActive}, 2},
+		{"left", people.Filter{Status: people.StatusLeft}, 0},
+		{"record made at the outlet", people.Filter{OutletID: &beach}, 1},
+		{"record without an outlet, person of the outlet", people.Filter{OutletID: &town}, 1},
 	} {
-		c.f.From, c.f.To = &day, &day
-		if _, total, err := svc.ListRecords(ctx, tenant, c.f, 20, 0); err != nil || total != c.want {
+		f := ListFilter{People: c.f, From: &day, To: &day}
+		if _, total, err := svc.ListRecords(ctx, tenant, f, 20, 0); err != nil || total != c.want {
 			t.Errorf("%s: %d %v, want %d", c.name, total, err, c.want)
+		}
+	}
+	// The other lists take the same filter; dates pick days off and timesheets that touch the range.
+	client.OffDay.Create().SetTenantID(tenant).SetEmployeeID(asha).SetDate(day).ExecX(ctx)
+	client.Timesheet.Create().SetTenantID(tenant).SetEmployeeID(asha).SetPeriodStart(day).SetPeriodEnd(day.AddDate(0, 0, 6)).ExecX(ctx)
+	next := day.AddDate(0, 0, 1)
+	for what, c := range map[string]struct {
+		f                   ListFilter
+		offDays, timesheets int
+	}{
+		"her":       {ListFilter{People: people.Filter{Search: "asha"}}, 1, 1},
+		"not her":   {ListFilter{People: people.Filter{Search: "wafula"}}, 0, 0},
+		"day after": {ListFilter{From: &next}, 0, 1},
+		"approved":  {ListFilter{Status: "approved", From: &next}, 0, 0},
+	} {
+		if _, n, err := svc.ListOffDays(ctx, tenant, c.f, 20, 0); err != nil || n != c.offDays {
+			t.Errorf("%s: %d days off %v, want %d", what, n, err, c.offDays)
+		}
+		if _, n, err := svc.ListTimesheets(ctx, tenant, c.f, 20, 0); err != nil || n != c.timesheets {
+			t.Errorf("%s: %d timesheets %v, want %d", what, n, err, c.timesheets)
 		}
 	}
 }

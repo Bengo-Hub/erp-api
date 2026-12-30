@@ -24,33 +24,19 @@ func (h *AttendanceHandler) registerTimesheetRoutes(ar chi.Router) {
 	h.registerSelfTimesheetRoutes(ar)
 }
 
+// ListTimesheets lists timesheets; ?status=submitted feeds the approvals queue.
 func (h *AttendanceHandler) ListTimesheets(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
+	scope, f, ok := attendanceList(w, r)
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
-	if !ok {
-		return
-	}
-	rows, err := h.svc.ListTimesheets(r.Context(), scope.TenantID, empID)
+	p := pagination.Parse(r)
+	rows, total, err := h.svc.ListTimesheets(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list timesheets")
 		return
 	}
-	// ?status=submitted feeds the approvals queue.
-	if status := r.URL.Query().Get("status"); status != "" {
-		kept := rows[:0]
-		for _, t := range rows {
-			if string(t.Status) == status {
-				kept = append(kept, t)
-			}
-		}
-		rows = kept
-	}
-	p := pagination.Parse(r)
-	page, total := pageWindow(rows, p)
-	writePaginated(w, h.svc.TimesheetViews(r.Context(), scope.TenantID, page), total, p)
+	writePaginated(w, h.svc.TimesheetViews(r.Context(), scope.TenantID, rows), total, p)
 }
 
 type timesheetBody struct {

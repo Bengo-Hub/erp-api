@@ -4,19 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
-	entsql "entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
-	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
-	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshift"
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshiftschedule"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Record list bounds: without dates a list covers the last DefaultRecordRangeDays days, and no
@@ -29,32 +26,12 @@ const (
 // ErrEmployeeNotFound is returned when the employee is not in the tenant.
 var ErrEmployeeNotFound = errors.New("attendance: employee not found")
 
-// RecordFilter narrows an attendance record list.
-type RecordFilter struct {
-	EmployeeID   *uuid.UUID
-	OutletID     *uuid.UUID
-	DepartmentID *uuid.UUID
-	Search       string // part of the person's name or staff number
-	Status       string
-	From, To     *time.Time
-}
-
-// ofPeople limits records to the people matching a name or staff number and a department.
-func (f RecordFilter) ofPeople(tenantID uuid.UUID) predicate.AttendanceRecord {
-	return func(sel *entsql.Selector) {
-		e := entsql.Table(employee.Table)
-		people := entsql.Select(e.C(employee.FieldID)).From(e).Where(entsql.EQ(e.C(employee.FieldTenantID), tenantID))
-		for _, word := range strings.Fields(f.Search) {
-			people.Where(entsql.Or(entsql.ContainsFold(e.C(employee.FieldFirstName), word),
-				entsql.ContainsFold(e.C(employee.FieldLastName), word), entsql.ContainsFold(e.C(employee.FieldEmployeeNumber), word)))
-		}
-		if f.DepartmentID != nil {
-			h := entsql.Table(hrdetails.Table)
-			people.Where(entsql.In(e.C(employee.FieldID), entsql.Select(h.C(hrdetails.FieldEmployeeID)).From(h).
-				Where(entsql.And(entsql.EQ(h.C(hrdetails.FieldTenantID), tenantID), entsql.EQ(h.C(hrdetails.FieldDepartmentID), *f.DepartmentID)))))
-		}
-		sel.Where(entsql.In(sel.C(attendancerecord.FieldEmployeeID), people))
-	}
+// ListFilter narrows the attendance lists: records, corrections, overtime requests, timesheets,
+// days off and shift overrides.
+type ListFilter struct {
+	People   people.Filter
+	Status   string
+	From, To *time.Time
 }
 
 // boundRange fills in and clamps a date range: To defaults to today, From to To minus the
@@ -75,22 +52,24 @@ func boundRange(from, to *time.Time, now time.Time) (time.Time, time.Time) {
 }
 
 // ListRecords returns one page of tenant attendance records, newest first, paged in SQL over a
-// bounded date range, with the total for the range.
-func (s *Service) ListRecords(ctx context.Context, tenantID uuid.UUID, f RecordFilter, limit, offset int) ([]*ent.AttendanceRecord, int, error) {
+// bounded date range, with the total for the range. An outlet picks the records made there, and
+// those without an outlet of the people who belong to it.
+func (s *Service) ListRecords(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.AttendanceRecord, int, error) {
 	lo, hi := boundRange(f.From, f.To, time.Now())
 	q := s.orm.AttendanceRecord.Query().Where(
 		attendancerecord.TenantID(tenantID),
 		attendancerecord.DateGTE(lo), attendancerecord.DateLT(hi.AddDate(0, 0, 1)),
 	)
-	if f.EmployeeID != nil {
-		q = q.Where(attendancerecord.EmployeeID(*f.EmployeeID))
+	who := f.People
+	if outlet := who.OutletID; outlet != nil {
+		who.OutletID = nil
+		q = q.Where(attendancerecord.Or(
+			attendancerecord.OutletID(*outlet),
+			attendancerecord.And(attendancerecord.OutletIDIsNil(),
+				people.Filter{OutletID: outlet}.On(tenantID, attendancerecord.FieldEmployeeID)),
+		))
 	}
-	if f.OutletID != nil {
-		q = q.Where(attendancerecord.OutletID(*f.OutletID))
-	}
-	if strings.TrimSpace(f.Search) != "" || f.DepartmentID != nil {
-		q = q.Where(f.ofPeople(tenantID))
-	}
+	q = q.Where(who.On(tenantID, attendancerecord.FieldEmployeeID))
 	if f.Status != "" {
 		q = q.Where(attendancerecord.StatusEQ(attendancerecord.Status(f.Status)))
 	}

@@ -216,7 +216,7 @@ func (h *PayrollHandler) ListPieceOutputs(w http.ResponseWriter, r *http.Request
 	}
 	now := time.Now().UTC()
 	f := payroll.PieceOutputFilter{
-		EmployeeID: optionalUUIDParam(r, "employee_id"), PieceRateID: optionalUUIDParam(r, "piece_rate_id"),
+		People: peopleFilter(r, scope), PieceRateID: optionalUUIDParam(r, "piece_rate_id"),
 		Status: r.URL.Query().Get("status"), From: time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC), To: now,
 	}
 	if d, err := parseDate(r.URL.Query().Get("from")); err == nil {

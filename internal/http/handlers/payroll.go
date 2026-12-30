@@ -233,11 +233,12 @@ func (h *PayrollHandler) ListPayslips(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	everyone := hasPermission(scope, permPayrollView)
-	empID, ok := recordsOf(w, r, scope, everyone)
+	who, ok := peopleOf(w, r, scope, everyone)
 	if !ok {
 		return
 	}
-	f := payroll.PayslipFilter{EmployeeID: empID, Released: !everyone || r.URL.Query().Get("mine") == "true"}
+	f := payroll.PayslipFilter{People: who, Status: r.URL.Query().Get("approval_status"),
+		Released: !everyone || r.URL.Query().Get("mine") == "true"}
 	if p, has := parsePeriod(r.URL.Query().Get("payment_period")); has {
 		f.Period = &p
 	}
@@ -830,18 +831,25 @@ func advanceView(a *ent.Advance, name string) map[string]any {
 	return v
 }
 
-func (h *PayrollHandler) ListAdvances(w http.ResponseWriter, r *http.Request) {
+// payrollList reads who a payroll list shows (see peopleOf), its status and its dates.
+func payrollList(w http.ResponseWriter, r *http.Request) (RequestScope, payroll.ListFilter, bool) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok {
-		return
+		return scope, payroll.ListFilter{}, false
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
+	who, ok := peopleOf(w, r, scope, hasPermission(scope, permPayrollView))
+	f := payroll.ListFilter{People: who, Status: r.URL.Query().Get("status")}
+	f.From, f.To = dateRangeParams(r)
+	return scope, f, ok
+}
+
+func (h *PayrollHandler) ListAdvances(w http.ResponseWriter, r *http.Request) {
+	scope, f, ok := payrollList(w, r)
 	if !ok {
 		return
 	}
-	status := r.URL.Query().Get("status")
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.ListAdvances(r.Context(), scope.TenantID, empID, status, p.Limit, p.Offset)
+	rows, total, err := h.svc.ListAdvances(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list advances")
 		return
@@ -968,17 +976,12 @@ func lossDamageView(l *ent.LossAndDamage, name string) map[string]any {
 }
 
 func (h *PayrollHandler) ListLossDamages(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
+	scope, f, ok := payrollList(w, r)
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
-	if !ok {
-		return
-	}
-	status := r.URL.Query().Get("status")
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.ListLossDamages(r.Context(), scope.TenantID, empID, status, p.Limit, p.Offset)
+	rows, total, err := h.svc.ListLossDamages(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list loss-damages")
 		return
@@ -1188,16 +1191,12 @@ func claimStatus(c *ent.ExpenseClaim) string {
 }
 
 func (h *PayrollHandler) ListClaims(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok {
-		return
-	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
+	scope, f, ok := payrollList(w, r)
 	if !ok {
 		return
 	}
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.ListClaims(r.Context(), scope.TenantID, empID, p.Limit, p.Offset)
+	rows, total, err := h.svc.ListClaims(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list claims")
 		return

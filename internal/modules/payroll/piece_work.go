@@ -16,6 +16,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/pieceoutput"
 	"github.com/Bengo-Hub/erp-api/internal/ent/piecerate"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
@@ -232,7 +233,7 @@ func (s *Service) CreatePieceOutput(ctx context.Context, tenantID uuid.UUID, in 
 
 // PieceOutputFilter narrows a piece output list.
 type PieceOutputFilter struct {
-	EmployeeID  *uuid.UUID
+	People      people.Filter
 	PieceRateID *uuid.UUID
 	Status      string
 	From, To    time.Time
@@ -241,10 +242,8 @@ type PieceOutputFilter struct {
 // ListPieceOutputs returns one page of output, newest first, with names.
 func (s *Service) ListPieceOutputs(ctx context.Context, tenantID uuid.UUID, f PieceOutputFilter, limit, offset int) ([]PieceOutputView, int, error) {
 	q := s.orm.PieceOutput.Query().Where(pieceoutput.TenantID(tenantID),
-		pieceoutput.DateGTE(dayOf(f.From)), pieceoutput.DateLT(dayOf(f.To).AddDate(0, 0, 1)))
-	if f.EmployeeID != nil {
-		q = q.Where(pieceoutput.EmployeeID(*f.EmployeeID))
-	}
+		pieceoutput.DateGTE(dayOf(f.From)), pieceoutput.DateLT(dayOf(f.To).AddDate(0, 0, 1)),
+		f.People.On(tenantID, pieceoutput.FieldEmployeeID))
 	if f.PieceRateID != nil {
 		q = q.Where(pieceoutput.PieceRateID(*f.PieceRateID))
 	}

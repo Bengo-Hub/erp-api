@@ -200,13 +200,24 @@ func (s *Service) DeleteRule(ctx context.Context, tenantID, id uuid.UUID) error 
 
 // ---- Off days ----
 
-// ListOffDays returns tenant-scoped off-days (optionally for one employee).
-func (s *Service) ListOffDays(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID) ([]*ent.OffDay, error) {
-	q := s.orm.OffDay.Query().Where(offday.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(offday.EmployeeID(*employeeID))
+// ListOffDays returns one page of days off, newest first, with the total.
+func (s *Service) ListOffDays(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.OffDay, int, error) {
+	q := s.orm.OffDay.Query().Where(offday.TenantID(tenantID), f.People.On(tenantID, offday.FieldEmployeeID))
+	if f.From != nil {
+		q = q.Where(offday.DateGTE(*f.From))
 	}
-	return q.Order(ent.Desc(offday.FieldDate)).All(ctx)
+	if f.To != nil {
+		q = q.Where(offday.DateLT(f.To.AddDate(0, 0, 1)))
+	}
+	total, err := q.Clone().Count(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("attendance: count days off: %w", err)
+	}
+	rows, err := q.Order(ent.Desc(offday.FieldDate), ent.Asc(offday.FieldID)).Limit(limit).Offset(offset).All(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("attendance: list days off: %w", err)
+	}
+	return rows, total, nil
 }
 
 // CreateOffDay inserts a tenant-scoped off-day for an employee.

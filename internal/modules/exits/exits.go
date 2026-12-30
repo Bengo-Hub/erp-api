@@ -8,15 +8,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
-	entsql "entgo.io/ent/dialect/sql"
-
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/exitclearance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/schema"
@@ -26,6 +22,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/leave"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
@@ -124,16 +121,16 @@ func (s *Service) today(ctx context.Context, tenantID uuid.UUID) time.Time {
 
 // Filter narrows a list of exits.
 type Filter struct {
-	Status     string
-	Kind       string
-	EmployeeID *uuid.UUID
-	OutletID   uuid.UUID // uuid.Nil: every branch
-	Search     string
+	Status string
+	Kind   string
+	People people.Filter
+	// From and To pick the exits whose last working day is in the range.
+	From, To *time.Time
 }
 
 // List returns one page of exits, the latest last working day first.
 func (s *Service) List(ctx context.Context, tenantID uuid.UUID, f Filter, limit, offset int) ([]View, int, error) {
-	q := s.orm.EmployeeExit.Query().Where(employeeexit.TenantID(tenantID))
+	q := s.orm.EmployeeExit.Query().Where(employeeexit.TenantID(tenantID), f.People.On(tenantID, employeeexit.FieldEmployeeID))
 	if f.Status != "" {
 		st := employeeexit.Status(f.Status)
 		if err := employeeexit.StatusValidator(st); err != nil {
@@ -144,23 +141,11 @@ func (s *Service) List(ctx context.Context, tenantID uuid.UUID, f Filter, limit,
 	if f.Kind != "" {
 		q = q.Where(employeeexit.Kind(f.Kind))
 	}
-	if f.EmployeeID != nil {
-		q = q.Where(employeeexit.EmployeeID(*f.EmployeeID))
+	if f.From != nil {
+		q = q.Where(employeeexit.LastWorkingDayGTE(*f.From))
 	}
-	words := strings.Fields(f.Search)
-	if len(words) > 0 || f.OutletID != uuid.Nil {
-		q = q.Where(func(sel *entsql.Selector) {
-			t := entsql.Table(employee.Table)
-			sub := entsql.Select(t.C(employee.FieldID)).From(t).Where(entsql.EQ(t.C(employee.FieldTenantID), tenantID))
-			if f.OutletID != uuid.Nil {
-				sub.Where(entsql.EQ(t.C(employee.FieldOutletID), f.OutletID))
-			}
-			for _, w := range words {
-				sub.Where(entsql.Or(entsql.ContainsFold(t.C(employee.FieldFirstName), w),
-					entsql.ContainsFold(t.C(employee.FieldLastName), w), entsql.ContainsFold(t.C(employee.FieldEmployeeNumber), w)))
-			}
-			sel.Where(entsql.In(sel.C(employeeexit.FieldEmployeeID), sub))
-		})
+	if f.To != nil {
+		q = q.Where(employeeexit.LastWorkingDayLT(f.To.AddDate(0, 0, 1)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {

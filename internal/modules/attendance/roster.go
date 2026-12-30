@@ -286,13 +286,29 @@ func (s *Service) ResolvePlanner(ctx context.Context, tenantID uuid.UUID, from, 
 	return out, nil
 }
 
-// ListOverrides returns tenant-scoped overrides (optionally for one employee).
-func (s *Service) ListOverrides(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID) ([]*ent.StaffShiftOverride, error) {
-	q := s.orm.StaffShiftOverride.Query().Where(staffshiftoverride.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(staffshiftoverride.EmployeeID(*employeeID))
+// ListOverrides returns one page of shift overrides, newest first, with the total.
+func (s *Service) ListOverrides(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.StaffShiftOverride, int, error) {
+	q := s.orm.StaffShiftOverride.Query().Where(staffshiftoverride.TenantID(tenantID),
+		f.People.On(tenantID, staffshiftoverride.FieldEmployeeID))
+	if f.Status != "" {
+		q = q.Where(staffshiftoverride.StatusEQ(staffshiftoverride.Status(f.Status)))
 	}
-	return q.Order(ent.Desc(staffshiftoverride.FieldDate)).All(ctx)
+	if f.From != nil {
+		q = q.Where(staffshiftoverride.DateGTE(*f.From))
+	}
+	if f.To != nil {
+		q = q.Where(staffshiftoverride.DateLT(f.To.AddDate(0, 0, 1)))
+	}
+	total, err := q.Clone().Count(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("attendance: count shift overrides: %w", err)
+	}
+	rows, err := q.Order(ent.Desc(staffshiftoverride.FieldDate), ent.Asc(staffshiftoverride.FieldID)).
+		Limit(limit).Offset(offset).All(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("attendance: list shift overrides: %w", err)
+	}
+	return rows, total, nil
 }
 
 // UpdateOverride edits a tenant-scoped override with the create validation. A row the weekly

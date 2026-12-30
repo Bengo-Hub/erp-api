@@ -22,6 +22,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/publicholiday"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/holidays"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Service holds leave CRUD + balance/accrual logic. Every query is tenant-scoped.
@@ -156,16 +157,25 @@ func (s *Service) missingCategory(ctx context.Context, tenantID, id uuid.UUID) e
 
 // ---- Entitlements ----
 
-// ListEntitlements returns entitlements filtered by tenant (+ optional employee/year).
-func (s *Service) ListEntitlements(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, year int) ([]*ent.LeaveEntitlement, error) {
-	q := s.orm.LeaveEntitlement.Query().Where(leaveentitlement.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(leaveentitlement.EmployeeID(*employeeID))
+// DaysFilter narrows the entitlement and balance lists. Zero values leave nothing out.
+type DaysFilter struct {
+	People     people.Filter
+	CategoryID *uuid.UUID
+	Year       int
+}
+
+// ListEntitlements returns the entitlements the filter picks, newest year first and each person's
+// rows together.
+func (s *Service) ListEntitlements(ctx context.Context, tenantID uuid.UUID, f DaysFilter) ([]*ent.LeaveEntitlement, error) {
+	q := s.orm.LeaveEntitlement.Query().Where(leaveentitlement.TenantID(tenantID),
+		f.People.On(tenantID, leaveentitlement.FieldEmployeeID))
+	if f.CategoryID != nil {
+		q = q.Where(leaveentitlement.CategoryID(*f.CategoryID))
 	}
-	if year > 0 {
-		q = q.Where(leaveentitlement.Year(year))
+	if f.Year > 0 {
+		q = q.Where(leaveentitlement.Year(f.Year))
 	}
-	return q.Order(ent.Desc(leaveentitlement.FieldYear)).All(ctx)
+	return q.Order(ent.Desc(leaveentitlement.FieldYear), ent.Asc(leaveentitlement.FieldEmployeeID, leaveentitlement.FieldCategoryID)).All(ctx)
 }
 
 // UpsertEntitlement sets an employee's entitled days for a category/year and keeps the
@@ -218,16 +228,18 @@ func (s *Service) UpsertEntitlement(ctx context.Context, tenantID, employeeID, c
 
 // ---- Balances ----
 
-// ListBalances returns balances filtered by tenant (+ optional employee/year).
-func (s *Service) ListBalances(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, year int) ([]*ent.LeaveBalance, error) {
-	q := s.orm.LeaveBalance.Query().Where(leavebalance.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(leavebalance.EmployeeID(*employeeID))
+// ListBalances returns the balances the filter picks, newest year first and each person's rows
+// together.
+func (s *Service) ListBalances(ctx context.Context, tenantID uuid.UUID, f DaysFilter) ([]*ent.LeaveBalance, error) {
+	q := s.orm.LeaveBalance.Query().Where(leavebalance.TenantID(tenantID),
+		f.People.On(tenantID, leavebalance.FieldEmployeeID))
+	if f.CategoryID != nil {
+		q = q.Where(leavebalance.CategoryID(*f.CategoryID))
 	}
-	if year > 0 {
-		q = q.Where(leavebalance.Year(year))
+	if f.Year > 0 {
+		q = q.Where(leavebalance.Year(f.Year))
 	}
-	return q.Order(ent.Desc(leavebalance.FieldYear)).All(ctx)
+	return q.Order(ent.Desc(leavebalance.FieldYear), ent.Asc(leavebalance.FieldEmployeeID, leavebalance.FieldCategoryID)).All(ctx)
 }
 
 // BalanceView enriches a LeaveBalance with display names + the UI's field aliases
@@ -243,8 +255,8 @@ type BalanceView struct {
 }
 
 // ListBalancesEnriched returns balances joined to employee + leave-category names.
-func (s *Service) ListBalancesEnriched(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, year int) ([]BalanceView, error) {
-	rows, err := s.ListBalances(ctx, tenantID, employeeID, year)
+func (s *Service) ListBalancesEnriched(ctx context.Context, tenantID uuid.UUID, f DaysFilter) ([]BalanceView, error) {
+	rows, err := s.ListBalances(ctx, tenantID, f)
 	if err != nil {
 		return nil, err
 	}

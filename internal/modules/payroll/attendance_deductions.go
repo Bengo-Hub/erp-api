@@ -20,6 +20,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Attendance deductions turn a month's lateness and unexcused absence into reviewable pay
@@ -439,22 +440,20 @@ func keys(m map[uuid.UUID]bool) []uuid.UUID {
 
 // AttendanceDeductionFilter narrows the review list.
 type AttendanceDeductionFilter struct {
-	Month      time.Time
-	Status     string
-	EmployeeID *uuid.UUID
-	Limit      int
-	Offset     int
+	Month  time.Time
+	Status string
+	People people.Filter
+	Limit  int
+	Offset int
 }
 
 // ListAttendanceDeductions pages a month's deductions, largest first, with employee names.
 func (s *Service) ListAttendanceDeductions(ctx context.Context, tenantID uuid.UUID, f AttendanceDeductionFilter) ([]AttendanceDeductionModel, int, decimal.Decimal, error) {
 	month := time.Date(f.Month.Year(), f.Month.Month(), 1, 0, 0, 0, 0, time.UTC)
-	q := s.orm.AttendanceDeduction.Query().Where(attendancededuction.TenantID(tenantID), attendancededuction.Period(month))
+	q := s.orm.AttendanceDeduction.Query().Where(attendancededuction.TenantID(tenantID), attendancededuction.Period(month),
+		f.People.On(tenantID, attendancededuction.FieldEmployeeID))
 	if f.Status != "" {
 		q = q.Where(attendancededuction.StatusEQ(attendancededuction.Status(f.Status)))
-	}
-	if f.EmployeeID != nil {
-		q = q.Where(attendancededuction.EmployeeID(*f.EmployeeID))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {

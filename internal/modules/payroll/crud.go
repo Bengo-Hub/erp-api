@@ -17,6 +17,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/lossanddamage"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // This file adds the read/CRUD surface the erp-ui payroll screens need on top of
@@ -27,8 +28,9 @@ import (
 
 // PayslipFilter narrows a payslip list; the zero value is every payslip of the tenant.
 type PayslipFilter struct {
-	Period     *time.Time
-	EmployeeID *uuid.UUID
+	Period *time.Time
+	People people.Filter
+	Status string // approval status: draft, submitted, approved and so on
 	// Released leaves out what the employee may not see yet.
 	Released bool
 }
@@ -44,12 +46,13 @@ func IsReleased(p *ent.Payslip) bool { return p.Published || p.ApprovalStatus ==
 
 // payslips is the query a filter stands for, newest period first.
 func (s *Service) payslips(tenantID uuid.UUID, f PayslipFilter) *ent.PayslipQuery {
-	q := s.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.DeleteStatus(false))
+	q := s.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.DeleteStatus(false),
+		f.People.On(tenantID, payslip.FieldEmployeeID))
 	if f.Period != nil {
 		q = q.Where(payslip.PaymentPeriod(*f.Period))
 	}
-	if f.EmployeeID != nil {
-		q = q.Where(payslip.EmployeeID(*f.EmployeeID))
+	if f.Status != "" {
+		q = q.Where(payslip.ApprovalStatus(f.Status))
 	}
 	if f.Released {
 		q = q.Where(Released())
@@ -163,12 +166,23 @@ func (s *Service) employeeBelongs(ctx context.Context, tenantID, employeeID uuid
 	return nil
 }
 
-func (s *Service) ListAdvances(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, status string, limit, offset int) ([]*ent.Advance, int, error) {
-	q := s.orm.Advance.Query().Where(advance.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(advance.EmployeeID(*employeeID))
+// ListFilter narrows the lists of advances, losses and damages, and expense claims. The dates are the
+// days they were recorded.
+type ListFilter struct {
+	People   people.Filter
+	Status   string // not used by claims
+	From, To *time.Time
+}
+
+func (s *Service) ListAdvances(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.Advance, int, error) {
+	q := s.orm.Advance.Query().Where(advance.TenantID(tenantID), f.People.On(tenantID, advance.FieldEmployeeID))
+	if f.From != nil {
+		q = q.Where(advance.CreatedAtGTE(*f.From))
 	}
-	switch status {
+	if f.To != nil {
+		q = q.Where(advance.CreatedAtLT(f.To.AddDate(0, 0, 1)))
+	}
+	switch f.Status {
 	case "scheduled":
 		q = q.Where(advance.Approved(true), advance.IsActive(true))
 	case "approved":
@@ -278,12 +292,15 @@ func (s *Service) DeleteAdvance(ctx context.Context, tenantID, id uuid.UUID) err
 
 // ---- Loss & damages ----
 
-func (s *Service) ListLossDamages(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, status string, limit, offset int) ([]*ent.LossAndDamage, int, error) {
-	q := s.orm.LossAndDamage.Query().Where(lossanddamage.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(lossanddamage.EmployeeID(*employeeID))
+func (s *Service) ListLossDamages(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.LossAndDamage, int, error) {
+	q := s.orm.LossAndDamage.Query().Where(lossanddamage.TenantID(tenantID), f.People.On(tenantID, lossanddamage.FieldEmployeeID))
+	if f.From != nil {
+		q = q.Where(lossanddamage.CreatedAtGTE(*f.From))
 	}
-	switch status {
+	if f.To != nil {
+		q = q.Where(lossanddamage.CreatedAtLT(f.To.AddDate(0, 0, 1)))
+	}
+	switch f.Status {
 	case "scheduled":
 		q = q.Where(lossanddamage.Approved(true), lossanddamage.IsActive(true))
 	case "approved":
@@ -414,10 +431,14 @@ func (in ClaimInput) claimMetadata(existing map[string]any) map[string]any {
 	return out
 }
 
-func (s *Service) ListClaims(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, limit, offset int) ([]*ent.ExpenseClaim, int, error) {
-	q := s.orm.ExpenseClaim.Query().Where(expenseclaim.TenantID(tenantID), expenseclaim.DeleteStatus(false))
-	if employeeID != nil {
-		q = q.Where(expenseclaim.EmployeeID(*employeeID))
+func (s *Service) ListClaims(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.ExpenseClaim, int, error) {
+	q := s.orm.ExpenseClaim.Query().Where(expenseclaim.TenantID(tenantID), expenseclaim.DeleteStatus(false),
+		f.People.On(tenantID, expenseclaim.FieldEmployeeID))
+	if f.From != nil {
+		q = q.Where(expenseclaim.CreatedAtGTE(*f.From))
+	}
+	if f.To != nil {
+		q = q.Where(expenseclaim.CreatedAtLT(f.To.AddDate(0, 0, 1)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {

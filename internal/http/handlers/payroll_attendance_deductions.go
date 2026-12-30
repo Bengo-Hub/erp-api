@@ -30,8 +30,8 @@ func monthParam(v string) (time.Time, bool) {
 }
 
 // ListAttendanceDeductions pages a month's lateness and absence deductions, largest first
-// (?month=YYYY-MM&status=pending|approved|waived|applied&employee_id=). The response adds
-// amount_total, the sum over every matching row.
+// (?month=YYYY-MM&status=pending|approved|waived|applied and the people filters). The response
+// adds amount_total, the sum over every matching row.
 func (h *PayrollHandler) ListAttendanceDeductions(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permPayrollView) {
@@ -43,20 +43,12 @@ func (h *PayrollHandler) ListAttendanceDeductions(w http.ResponseWriter, r *http
 		writeError(w, http.StatusBadRequest, "bad_request", "month must be YYYY-MM")
 		return
 	}
-	f := payroll.AttendanceDeductionFilter{Month: month, Status: q.Get("status")}
+	f := payroll.AttendanceDeductionFilter{Month: month, Status: q.Get("status"), People: peopleFilter(r, scope)}
 	switch f.Status {
 	case "", "pending", "approved", "waived", "applied":
 	default:
 		writeError(w, http.StatusBadRequest, "bad_request", "status must be pending, approved, waived or applied")
 		return
-	}
-	if v := q.Get("employee_id"); v != "" {
-		id, err := uuid.Parse(v)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", "invalid employee_id")
-			return
-		}
-		f.EmployeeID = &id
 	}
 	p := pagination.Parse(r)
 	f.Limit, f.Offset = p.Limit, p.Offset

@@ -627,19 +627,13 @@ func loanView(l *ent.EmployeeLoan) map[string]any {
 }
 
 func (h *PayrollSettingsHandler) ListLoans(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
+	scope, f, ok := payrollList(w, r)
 	if !ok {
 		return
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permPayrollView))
-	if !ok {
-		return
-	}
-	q := h.orm.EmployeeLoan.Query().Where(employeeloan.TenantID(scope.TenantID))
-	if empID != nil {
-		q = q.Where(employeeloan.EmployeeID(*empID))
-	}
-	rows, err := q.Order(ent.Desc(employeeloan.FieldCreatedAt)).All(r.Context())
+	rows, err := h.orm.EmployeeLoan.Query().
+		Where(employeeloan.TenantID(scope.TenantID), f.People.On(scope.TenantID, employeeloan.FieldEmployeeID)).
+		Order(ent.Desc(employeeloan.FieldCreatedAt)).All(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list loans")
 		return

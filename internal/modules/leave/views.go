@@ -59,8 +59,8 @@ type EntitlementView struct {
 }
 
 // ListEntitlementsEnriched returns entitlements with employee and leave type names.
-func (s *Service) ListEntitlementsEnriched(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID, year int) ([]EntitlementView, error) {
-	rows, err := s.ListEntitlements(ctx, tenantID, employeeID, year)
+func (s *Service) ListEntitlementsEnriched(ctx context.Context, tenantID uuid.UUID, f DaysFilter) ([]EntitlementView, error) {
+	rows, err := s.ListEntitlements(ctx, tenantID, f)
 	if err != nil {
 		return nil, err
 	}

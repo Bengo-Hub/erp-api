@@ -14,13 +14,28 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheetentry"
 )
 
-// ListTimesheets returns timesheets filtered by tenant (+ optional employee).
-func (s *Service) ListTimesheets(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID) ([]*ent.Timesheet, error) {
-	q := s.orm.Timesheet.Query().Where(timesheet.TenantID(tenantID))
-	if employeeID != nil {
-		q = q.Where(timesheet.EmployeeID(*employeeID))
+// ListTimesheets returns one page of timesheets, newest period first, with the total. Dates pick the
+// timesheets whose period touches the range.
+func (s *Service) ListTimesheets(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.Timesheet, int, error) {
+	q := s.orm.Timesheet.Query().Where(timesheet.TenantID(tenantID), f.People.On(tenantID, timesheet.FieldEmployeeID))
+	if f.Status != "" {
+		q = q.Where(timesheet.StatusEQ(timesheet.Status(f.Status)))
 	}
-	return q.Order(ent.Desc(timesheet.FieldPeriodStart)).All(ctx)
+	if f.From != nil {
+		q = q.Where(timesheet.PeriodEndGTE(*f.From))
+	}
+	if f.To != nil {
+		q = q.Where(timesheet.PeriodStartLT(f.To.AddDate(0, 0, 1)))
+	}
+	total, err := q.Clone().Count(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("attendance: count timesheets: %w", err)
+	}
+	rows, err := q.Order(ent.Desc(timesheet.FieldPeriodStart), ent.Desc(timesheet.FieldCreatedAt)).Limit(limit).Offset(offset).All(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("attendance: list timesheets: %w", err)
+	}
+	return rows, total, nil
 }
 
 // CreateTimesheet opens a draft timesheet for an employee/period.

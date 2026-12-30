@@ -85,13 +85,11 @@ func (s *Service) CreateOvertimeRequest(ctx context.Context, tenantID uuid.UUID,
 }
 
 // ListOvertimeRequests returns one page of overtime requests, newest first, over a bounded range.
-func (s *Service) ListOvertimeRequests(ctx context.Context, tenantID uuid.UUID, f CorrectionFilter, limit, offset int) ([]OvertimeView, int, error) {
+func (s *Service) ListOvertimeRequests(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]OvertimeView, int, error) {
 	lo, hi := boundRange(f.From, f.To, time.Now())
 	q := s.orm.OvertimeRequest.Query().Where(overtimerequest.TenantID(tenantID),
-		overtimerequest.DateGTE(lo), overtimerequest.DateLT(hi.AddDate(0, 0, 1)))
-	if f.EmployeeID != nil {
-		q = q.Where(overtimerequest.EmployeeID(*f.EmployeeID))
-	}
+		overtimerequest.DateGTE(lo), overtimerequest.DateLT(hi.AddDate(0, 0, 1)),
+		f.People.On(tenantID, overtimerequest.FieldEmployeeID))
 	if f.Status != "" {
 		q = q.Where(overtimerequest.StatusEQ(overtimerequest.Status(f.Status)))
 	}

@@ -45,14 +45,16 @@ func filerEmployee(w http.ResponseWriter, r *http.Request, bodyEmployee string) 
 	return scope, empID, true, ok
 }
 
-// listScope returns the employee filter for a list of requests (see recordsOf).
-func listScope(w http.ResponseWriter, r *http.Request) (RequestScope, *uuid.UUID, bool) {
+// attendanceList reads who a list shows (see peopleOf), its status and its dates.
+func attendanceList(w http.ResponseWriter, r *http.Request) (RequestScope, attendance.ListFilter, bool) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok {
-		return scope, nil, false
+		return scope, attendance.ListFilter{}, false
 	}
-	empID, ok := recordsOf(w, r, scope, hasPermission(scope, permAttendanceView))
-	return scope, empID, ok
+	who, ok := peopleOf(w, r, scope, hasPermission(scope, permAttendanceView))
+	f := attendance.ListFilter{People: who, Status: r.URL.Query().Get("status")}
+	f.From, f.To = dateRangeParams(r)
+	return scope, f, ok
 }
 
 func (h *AttendanceHandler) correctionError(w http.ResponseWriter, err error) {
@@ -105,12 +107,10 @@ func (h *AttendanceHandler) CreateRegularisation(w http.ResponseWriter, r *http.
 }
 
 func (h *AttendanceHandler) ListRegularisations(w http.ResponseWriter, r *http.Request) {
-	scope, empID, ok := listScope(w, r)
+	scope, f, ok := attendanceList(w, r)
 	if !ok {
 		return
 	}
-	f := attendance.CorrectionFilter{EmployeeID: empID, Status: r.URL.Query().Get("status")}
-	f.From, f.To = dateRangeParams(r)
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListRegularisations(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
@@ -156,12 +156,10 @@ func (h *AttendanceHandler) CreateOvertimeRequest(w http.ResponseWriter, r *http
 }
 
 func (h *AttendanceHandler) ListOvertimeRequests(w http.ResponseWriter, r *http.Request) {
-	scope, empID, ok := listScope(w, r)
+	scope, f, ok := attendanceList(w, r)
 	if !ok {
 		return
 	}
-	f := attendance.CorrectionFilter{EmployeeID: empID, Status: r.URL.Query().Get("status")}
-	f.From, f.To = dateRangeParams(r)
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListOvertimeRequests(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {

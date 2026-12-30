@@ -104,16 +104,18 @@ func actingUser(scope RequestScope) *uuid.UUID {
 	return &id
 }
 
-// List returns exits, filtered by ?status=, ?kind=, ?employee_id= and ?search=.
+// List returns exits, filtered by ?status=, ?kind=, the last working day (?from=, ?to=) and the
+// people filters.
 func (h *ExitsHandler) List(w http.ResponseWriter, r *http.Request) {
 	scope, ok := h.viewer(w, r)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
+	f := exits.Filter{Status: q.Get("status"), Kind: q.Get("kind"), People: peopleFilter(r, scope)}
+	f.From, f.To = dateRangeParams(r)
 	p := pagination.Parse(r)
-	rows, total, err := h.svc.List(r.Context(), scope.TenantID, exits.Filter{Status: q.Get("status"), Kind: q.Get("kind"),
-		EmployeeID: optionalUUIDParam(r, "employee_id"), OutletID: scope.OutletID, Search: q.Get("search")}, p.Limit, p.Offset)
+	rows, total, err := h.svc.List(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeServiceError(w, h.log, err, "list exits")
 		return
