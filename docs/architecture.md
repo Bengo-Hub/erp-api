@@ -350,6 +350,23 @@ logged and never stops the purge.
 NATS subscription. A pod that misses the event refreshes within the client's 5 minute TTL. Fixed
 copies never change.
 
+## 5c. Staff lists: one filter and one print-out (2026-12-30)
+
+**Filter.** Every HR list reads the same query parameters for the people it shows: `search` (name, staff
+number, email or phone), `employee_id`, `outlet_id`, `department_id`, `job_title_id`, `employment_type` and
+`employment_status` (`active` or `terminated`). `peopleOf` in `internal/http/handlers/own_records.go` reads
+them and `internal/modules/people.Filter` turns them into one SQL condition on the employee column of the list,
+so paging and counts stay right. Lists of dated records also take `from`, `to` and `status`. The outlet chosen
+in the top bar (`X-Outlet-ID`) goes before `outlet_id`, and somebody who may only see their own records always
+gets all of them, whatever the filter says. A new list uses `peopleOf`; it does not read these parameters
+itself. Casual payments, training, recruitment, grievances and appraisals do not use it yet.
+
+**Print-out.** `POST /api/v1/documents/sheet?format=pdf|xlsx|csv` prints the tables that the caller sends, on
+the company's letterhead: `{title, subtitle, meta: [[label, value]], notes, tables: [{title, columns:
+[{header, width, center, number}], rows, total}]}`. It reads no records, so it needs a signed-in person and no
+other permission: a page can only print what it was allowed to load. Limits: 30 tables, 60 columns, 5,000 rows
+and 4 MB. The page turns sideways by itself when the columns need the room.
+
 ---
 
 ## 6. Configuration
