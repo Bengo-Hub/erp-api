@@ -9,12 +9,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// StaffPurchaseDeduction is a POS-origin staff purchase (goods taken on credit or layaway at the
-// point of sale, funded from the employee's salary) recovered via payroll deductions. It is a
-// dedicated recoverable — kept distinct from HR salary Advances/Loans — carrying the POS source
-// references + an idempotency key so the pos-api ↔ erp-api sync never double-creates it. The
-// payroll engine recovers it in the after-PAYE phase like other recoverables (min installment/
-// outstanding); erp publishes erp.staff_purchase.recovered so POS pays down the linked balance.
+// StaffPurchaseDeduction is something an employee took on credit and pays from the salary: goods or a
+// meal sold at the till (on credit or layaway), or a purchase HR wrote down by hand. It is kept apart
+// from salary advances and loans, and carries the till's reference with a key that stops the sync
+// from creating it twice. Payroll recovers it after PAYE like other recoverables (the installment, or
+// what is left when that is less), and erp.staff_purchase.recovered tells the till to pay down its
+// balance.
 type StaffPurchaseDeduction struct {
 	ent.Schema
 }
@@ -25,12 +25,16 @@ func (StaffPurchaseDeduction) Fields() []ent.Field {
 		field.UUID("tenant_id", uuid.UUID{}).Comment("Owning tenant"),
 		field.UUID("employee_id", uuid.UUID{}).Comment("FK -> employee.id (resolved from the auth user id)"),
 
-		field.Enum("origin").Values("layaway", "credit_sale").
-			Comment("What the staff purchase originated from at POS"),
+		field.Enum("origin").Values("layaway", "credit_sale", "manual").
+			Comment("Where it comes from: a layaway or credit sale at the till, or written down by HR"),
 		field.String("pos_reference").Optional().
 			Comment("POS layaway_plan.id or pos_order.id (display/trace)"),
 		field.String("source_key").NotEmpty().
-			Comment("POS-supplied idempotency key, e.g. pos:layaway:<id>; unique per tenant"),
+			Comment("Idempotency key, e.g. pos:layaway:<id> or manual:<id>; unique per tenant"),
+		field.String("description").Optional().Comment("What was bought, shown on the payslip"),
+		field.Time("purchased_on").Optional().Nillable().Comment("Day of the purchase"),
+		field.Time("recover_from").Optional().Nillable().
+			Comment("First payroll month that takes it; empty = the month of the purchase"),
 
 		moneyField("principal"),          // amount owed (pushed from POS)
 		moneyField("amount_recovered"),   // running total recovered via payroll (starts 0)

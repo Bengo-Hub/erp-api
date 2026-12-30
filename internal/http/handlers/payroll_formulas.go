@@ -260,10 +260,10 @@ func (h *PayrollSettingsHandler) upsertFormula(w http.ResponseWriter, r *http.Re
 		return
 	}
 	// A platform owner edits a platform formula in place (it reaches every tenant without its own
-	// version); everyone else writes the tenant's own rows, and a platform row must be
-	// customised first.
+	// version), except while working in a client's company; everyone else writes the tenant's own
+	// rows, and a platform row must be customised first.
 	tenant := h.settingsTenant(r, scope)
-	if id != nil && tenant == scope.TenantID && scope.Claims != nil && scope.Claims.IsPlatformOwner {
+	if id != nil && tenant == scope.TenantID && editsForEveryone(scope) {
 		if cur, err := h.svc.GetFormulaDetail(r.Context(), tenant, *id); err == nil && h.svc.IsPlatformTenant(cur.Formula.TenantID) {
 			tenant = cur.Formula.TenantID
 		}

@@ -25,6 +25,8 @@ const (
 	FieldCreatedBy = "created_by"
 	// FieldApproverID holds the string denoting the approver_id field in the database.
 	FieldApproverID = "approver_id"
+	// FieldPayType holds the string denoting the pay_type field in the database.
+	FieldPayType = "pay_type"
 	// FieldGrossPay holds the string denoting the gross_pay field in the database.
 	FieldGrossPay = "gross_pay"
 	// FieldTotalEarnings holds the string denoting the total_earnings field in the database.
@@ -103,6 +105,7 @@ var Columns = []string{
 	FieldEmployeeID,
 	FieldCreatedBy,
 	FieldApproverID,
+	FieldPayType,
 	FieldGrossPay,
 	FieldTotalEarnings,
 	FieldNetPay,
@@ -149,6 +152,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultPayType holds the default value on creation for the "pay_type" field.
+	DefaultPayType string
 	// DefaultGrossPay holds the default value on creation for the "gross_pay" field.
 	DefaultGrossPay decimal.Decimal
 	// DefaultTotalEarnings holds the default value on creation for the "total_earnings" field.
@@ -240,6 +245,11 @@ func ByCreatedBy(opts ...sql.OrderTermOption) OrderOption {
 // ByApproverID orders the results by the approver_id field.
 func ByApproverID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldApproverID, opts...).ToFunc()
+}
+
+// ByPayType orders the results by the pay_type field.
+func ByPayType(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPayType, opts...).ToFunc()
 }
 
 // ByGrossPay orders the results by the gross_pay field.

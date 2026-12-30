@@ -6,3 +6,6 @@ ALTER TABLE "employee_loans" ADD COLUMN "interest_period" character varying NOT 
 ALTER TABLE "recovery_lines" ADD COLUMN "interest" numeric(18,4) NOT NULL DEFAULT 0;
 -- Modify "payslips" table: staff, casual or consultant pay.
 ALTER TABLE "payslips" ADD COLUMN "pay_type" character varying NOT NULL DEFAULT 'staff';
+-- Modify "staff_purchase_deductions" table: what was bought, when, and the month payroll starts with it.
+ALTER TABLE "staff_purchase_deductions" ADD COLUMN "description" character varying NULL, ADD COLUMN "purchased_on" timestamptz NULL, ADD COLUMN "recover_from" timestamptz NULL;
+UPDATE "staff_purchase_deductions" SET "purchased_on" = "created_at" WHERE "purchased_on" IS NULL;

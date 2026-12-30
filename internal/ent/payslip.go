@@ -29,6 +29,8 @@ type Payslip struct {
 	CreatedBy *uuid.UUID `json:"created_by,omitempty"`
 	// ApproverID holds the value of the "approver_id" field.
 	ApproverID *uuid.UUID `json:"approver_id,omitempty"`
+	// How the person was paid in this run: staff | casual | consultant
+	PayType string `json:"pay_type,omitempty"`
 	// GrossPay holds the value of the "gross_pay" field.
 	GrossPay decimal.Decimal `json:"gross_pay,omitempty"`
 	// TotalEarnings holds the value of the "total_earnings" field.
@@ -109,7 +111,7 @@ func (*Payslip) scanValues(columns []string) ([]any, error) {
 			values[i] = new(decimal.Decimal)
 		case payslip.FieldPublished, payslip.FieldDeleteStatus:
 			values[i] = new(sql.NullBool)
-		case payslip.FieldPayrollStatus, payslip.FieldApprovalStatus, payslip.FieldBatchRef, payslip.FieldKraPayeReference:
+		case payslip.FieldPayType, payslip.FieldPayrollStatus, payslip.FieldApprovalStatus, payslip.FieldBatchRef, payslip.FieldKraPayeReference:
 			values[i] = new(sql.NullString)
 		case payslip.FieldPaymentPeriod, payslip.FieldPeriodStart, payslip.FieldPeriodEnd, payslip.FieldKraFiledAt, payslip.FieldCreatedAt, payslip.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -168,6 +170,12 @@ func (_m *Payslip) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ApproverID = new(uuid.UUID)
 				*_m.ApproverID = *value.S.(*uuid.UUID)
+			}
+		case payslip.FieldPayType:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field pay_type", values[i])
+			} else if value.Valid {
+				_m.PayType = value.String
 			}
 		case payslip.FieldGrossPay:
 			if value, ok := values[i].(*decimal.Decimal); !ok {
@@ -429,6 +437,9 @@ func (_m *Payslip) String() string {
 		builder.WriteString("approver_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("pay_type=")
+	builder.WriteString(_m.PayType)
 	builder.WriteString(", ")
 	builder.WriteString("gross_pay=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GrossPay))

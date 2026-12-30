@@ -318,10 +318,10 @@ func (h *PayrollHandler) PayrollEmployees(w http.ResponseWriter, r *http.Request
 		return
 	}
 	rp := payroll.RunParams{
-		TenantID: scope.TenantID,
-		OutletID: scope.OutletID,
-		Period:   firstOfThisMonth(),
-		Persist:  false,
+		TenantID:        scope.TenantID,
+		OutletID:        scope.OutletID,
+		Period:          firstOfThisMonth(),
+		RecoverAdvances: true,
 	}
 	if v := r.URL.Query().Get("department_id"); v != "" {
 		if id, err := uuid.Parse(v); err == nil {
@@ -338,24 +338,41 @@ func (h *PayrollHandler) PayrollEmployees(w http.ResponseWriter, r *http.Request
 			rp.ProjectID = id
 		}
 	}
-	res, err := h.svc.Run(r.Context(), rp)
+	employmentType, err := payroll.CheckEmploymentType(r.URL.Query().Get("employment_type"))
 	if err != nil {
-		// Config/data not ready is not fatal for a listing — return empty.
-		h.log.Warn("payroll employees preview", zap.Error(err))
-		writePagedSlice(w, []map[string]any{}, pagination.Parse(r))
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	out := make([]map[string]any, 0, len(res))
-	for _, line := range res {
-		name, number := h.svc.EmployeeLabel(r.Context(), scope.TenantID, line.EmployeeID)
+	rp.EmploymentType = employmentType
+	if p, has := parsePeriod(r.URL.Query().Get("payment_period")); has {
+		rp.Period = p
+	}
+	rep, err := h.svc.RunAll(r.Context(), rp)
+	if err != nil {
+		h.log.Warn("payroll employees", zap.Error(err))
+		writeError(w, http.StatusBadRequest, "preview_failed", err.Error())
+		return
+	}
+	out := make([]map[string]any, 0, len(rep.Lines))
+	for _, line := range rep.Lines {
 		out = append(out, map[string]any{
 			"id":              line.EmployeeID,
 			"employee":        line.EmployeeID,
 			"employee_id":     line.EmployeeID,
-			"employee_name":   name,
-			"employee_number": number,
+			"employee_name":   line.EmployeeName,
+			"employee_number": line.EmployeeNumber,
+			"pay_type":        line.PayType,
+			"employment_type": line.EmploymentType,
 			"basic_salary":    line.Result.GrossPay.StringFixed(2),
+			"gross_pay":       line.Result.GrossPay.StringFixed(2),
 			"net_pay":         line.Result.NetPay.StringFixed(2),
+		})
+	}
+	// Who belongs on the payroll but cannot be paid yet, with the reason.
+	for _, i := range rep.LeftOut() {
+		out = append(out, map[string]any{
+			"id": i.EmployeeID, "employee": i.EmployeeID, "employee_id": i.EmployeeID, "employee_name": i.EmployeeName,
+			"employee_number": i.EmployeeNumber, "left_out": i.Message,
 		})
 	}
 	writePagedSlice(w, out, pagination.Parse(r))
@@ -378,6 +395,8 @@ type processBody struct {
 	RegionID       string   `json:"region_id"`
 	ProjectID      string   `json:"project_id"`
 	EmployeeIDs    []string `json:"employee_ids"`
+	// RecoverAdvances takes the due salary advances off the pay. It is on unless the run says no.
+	RecoverAdvances *bool `json:"recover_advances"`
 }
 
 // asParams records the run's filters on the job for display.
@@ -414,18 +433,24 @@ func (b processBody) employeeUUIDs() []uuid.UUID {
 	return ids
 }
 
-func (h *PayrollHandler) runParams(scope RequestScope, b processBody, persist bool) (payroll.RunParams, bool) {
+func (h *PayrollHandler) runParams(scope RequestScope, b processBody, persist bool) (payroll.RunParams, error) {
 	period, ok := b.period()
 	if !ok {
-		return payroll.RunParams{}, false
+		return payroll.RunParams{}, errors.New("payment_period or from_date is required")
+	}
+	employmentType, err := payroll.CheckEmploymentType(b.EmploymentType)
+	if err != nil {
+		return payroll.RunParams{}, err
 	}
 	rp := payroll.RunParams{
-		TenantID:    scope.TenantID,
-		OutletID:    scope.OutletID,
-		Period:      period,
-		EmployeeIDs: b.employeeUUIDs(),
-		CreatedBy:   scope.UserID,
-		Persist:     persist,
+		TenantID:        scope.TenantID,
+		OutletID:        scope.OutletID,
+		Period:          period,
+		EmployeeIDs:     b.employeeUUIDs(),
+		EmploymentType:  employmentType,
+		RecoverAdvances: b.RecoverAdvances == nil || *b.RecoverAdvances,
+		CreatedBy:       scope.UserID,
+		Persist:         persist,
 	}
 	if b.OutletID != "" {
 		if oid, err := uuid.Parse(b.OutletID); err == nil {
@@ -441,7 +466,7 @@ func (h *PayrollHandler) runParams(scope RequestScope, b processBody, persist bo
 	if pid, err := uuid.Parse(b.ProjectID); err == nil {
 		rp.ProjectID = pid
 	}
-	return rp, true
+	return rp, nil
 }
 
 func (h *PayrollHandler) Preview(w http.ResponseWriter, r *http.Request) {
@@ -454,25 +479,31 @@ func (h *PayrollHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	rp, ok := h.runParams(scope, body, false)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "bad_request", "payment_period or from_date is required")
+	rp, err := h.runParams(scope, body, false)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	res, err := h.svc.Run(r.Context(), rp)
+	rep, err := h.svc.RunAll(r.Context(), rp)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "preview_failed", err.Error())
 		return
 	}
-	rows := make([]map[string]any, 0, len(res))
-	for _, line := range res {
-		name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, line.EmployeeID)
+	rows := make([]map[string]any, 0, len(rep.Lines))
+	for _, line := range rep.Lines {
 		res := line.Result
 		nssf := res.NSSFEmployeeTier1.Add(res.NSSFEmployeeTier2)
 		rows = append(rows, map[string]any{
 			"employee":         line.EmployeeID,
 			"employee_id":      line.EmployeeID,
-			"employee_name":    name,
+			"employee_name":    line.EmployeeName,
+			"employee_number":  line.EmployeeNumber,
+			"pay_type":         line.PayType,
+			"employment_type":  line.EmploymentType,
+			"withholding_tax":  line.WithholdingTax.StringFixed(2),
+			"loans":            line.Loans.StringFixed(2),
+			"advances":         line.Advances.StringFixed(2),
+			"staff_purchases":  line.StaffPurchases.StringFixed(2),
 			"gross_pay":        res.GrossPay.StringFixed(2),
 			"paye":             res.PAYE.StringFixed(2),
 			"nssf":             nssf.StringFixed(2),
@@ -481,7 +512,7 @@ func (h *PayrollHandler) Preview(w http.ResponseWriter, r *http.Request) {
 			"total_deductions": res.GrossPay.Sub(res.NetPay).StringFixed(2),
 			"net_pay":          res.NetPay.StringFixed(2),
 			// Assigned opt-in deductions taken, and what could not be taken because net pay ran out.
-			"other_deductions":    res.OtherDeductions.StringFixed(2),
+			"other_deductions":    line.OtherDeductions.StringFixed(2),
 			"deduction_shortfall": res.DeductionShortfall.StringFixed(2),
 			// Recoveries the Employment Act s.19 limits deferred to later months, the limit itself,
 			// and whether the statutory and by-law deductions alone already pass it.
@@ -490,7 +521,8 @@ func (h *PayrollHandler) Preview(w http.ResponseWriter, r *http.Request) {
 			"cap_exceeded":      res.CapExceeded,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": rows, "data": rows})
+	// issues is what to look at before processing: people left out first, then what is missing.
+	writeJSON(w, http.StatusOK, map[string]any{"results": rows, "data": rows, "issues": rep.Issues, "left_out": len(rep.LeftOut())})
 }
 
 func (h *PayrollHandler) Process(w http.ResponseWriter, r *http.Request) {
@@ -503,9 +535,9 @@ func (h *PayrollHandler) Process(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	rp, ok := h.runParams(scope, body, true)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "bad_request", "payment_period or from_date is required")
+	rp, err := h.runParams(scope, body, true)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
 	if h.jobs != nil {
@@ -528,7 +560,7 @@ func (h *PayrollHandler) Process(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	res, err := h.svc.Run(r.Context(), rp)
+	rep, err := h.svc.RunAll(r.Context(), rp)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "process_failed", err.Error())
 		return
@@ -537,7 +569,8 @@ func (h *PayrollHandler) Process(w http.ResponseWriter, r *http.Request) {
 		"task_id": rp.Period.Format("2006-01"),
 		"status":  "completed",
 		"message": "payroll processed",
-		"count":   len(res),
+		"count":   len(rep.Lines),
+		"issues":  rep.Issues,
 	})
 }
 

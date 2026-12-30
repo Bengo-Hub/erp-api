@@ -149,6 +149,62 @@ func (_c *EmployeeLoanCreate) SetNillableInterestFormula(v *string) *EmployeeLoa
 	return _c
 }
 
+// SetInterestPeriod sets the "interest_period" field.
+func (_c *EmployeeLoanCreate) SetInterestPeriod(v string) *EmployeeLoanCreate {
+	_c.mutation.SetInterestPeriod(v)
+	return _c
+}
+
+// SetNillableInterestPeriod sets the "interest_period" field if the given value is not nil.
+func (_c *EmployeeLoanCreate) SetNillableInterestPeriod(v *string) *EmployeeLoanCreate {
+	if v != nil {
+		_c.SetInterestPeriod(*v)
+	}
+	return _c
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (_c *EmployeeLoanCreate) SetTotalInterest(v decimal.Decimal) *EmployeeLoanCreate {
+	_c.mutation.SetTotalInterest(v)
+	return _c
+}
+
+// SetNillableTotalInterest sets the "total_interest" field if the given value is not nil.
+func (_c *EmployeeLoanCreate) SetNillableTotalInterest(v *decimal.Decimal) *EmployeeLoanCreate {
+	if v != nil {
+		_c.SetTotalInterest(*v)
+	}
+	return _c
+}
+
+// SetInstallments sets the "installments" field.
+func (_c *EmployeeLoanCreate) SetInstallments(v int) *EmployeeLoanCreate {
+	_c.mutation.SetInstallments(v)
+	return _c
+}
+
+// SetNillableInstallments sets the "installments" field if the given value is not nil.
+func (_c *EmployeeLoanCreate) SetNillableInstallments(v *int) *EmployeeLoanCreate {
+	if v != nil {
+		_c.SetInstallments(*v)
+	}
+	return _c
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (_c *EmployeeLoanCreate) SetFringeBenefit(v bool) *EmployeeLoanCreate {
+	_c.mutation.SetFringeBenefit(v)
+	return _c
+}
+
+// SetNillableFringeBenefit sets the "fringe_benefit" field if the given value is not nil.
+func (_c *EmployeeLoanCreate) SetNillableFringeBenefit(v *bool) *EmployeeLoanCreate {
+	if v != nil {
+		_c.SetFringeBenefit(*v)
+	}
+	return _c
+}
+
 // SetIsActive sets the "is_active" field.
 func (_c *EmployeeLoanCreate) SetIsActive(v bool) *EmployeeLoanCreate {
 	_c.mutation.SetIsActive(v)
@@ -292,6 +348,22 @@ func (_c *EmployeeLoanCreate) defaults() {
 		v := employeeloan.DefaultInterestRate
 		_c.mutation.SetInterestRate(v)
 	}
+	if _, ok := _c.mutation.InterestPeriod(); !ok {
+		v := employeeloan.DefaultInterestPeriod
+		_c.mutation.SetInterestPeriod(v)
+	}
+	if _, ok := _c.mutation.TotalInterest(); !ok {
+		v := employeeloan.DefaultTotalInterest
+		_c.mutation.SetTotalInterest(v)
+	}
+	if _, ok := _c.mutation.Installments(); !ok {
+		v := employeeloan.DefaultInstallments
+		_c.mutation.SetInstallments(v)
+	}
+	if _, ok := _c.mutation.FringeBenefit(); !ok {
+		v := employeeloan.DefaultFringeBenefit
+		_c.mutation.SetFringeBenefit(v)
+	}
 	if _, ok := _c.mutation.IsActive(); !ok {
 		v := employeeloan.DefaultIsActive
 		_c.mutation.SetIsActive(v)
@@ -335,6 +407,18 @@ func (_c *EmployeeLoanCreate) check() error {
 	}
 	if _, ok := _c.mutation.InterestRate(); !ok {
 		return &ValidationError{Name: "interest_rate", err: errors.New(`ent: missing required field "EmployeeLoan.interest_rate"`)}
+	}
+	if _, ok := _c.mutation.InterestPeriod(); !ok {
+		return &ValidationError{Name: "interest_period", err: errors.New(`ent: missing required field "EmployeeLoan.interest_period"`)}
+	}
+	if _, ok := _c.mutation.TotalInterest(); !ok {
+		return &ValidationError{Name: "total_interest", err: errors.New(`ent: missing required field "EmployeeLoan.total_interest"`)}
+	}
+	if _, ok := _c.mutation.Installments(); !ok {
+		return &ValidationError{Name: "installments", err: errors.New(`ent: missing required field "EmployeeLoan.installments"`)}
+	}
+	if _, ok := _c.mutation.FringeBenefit(); !ok {
+		return &ValidationError{Name: "fringe_benefit", err: errors.New(`ent: missing required field "EmployeeLoan.fringe_benefit"`)}
 	}
 	if _, ok := _c.mutation.IsActive(); !ok {
 		return &ValidationError{Name: "is_active", err: errors.New(`ent: missing required field "EmployeeLoan.is_active"`)}
@@ -420,6 +504,22 @@ func (_c *EmployeeLoanCreate) createSpec() (*EmployeeLoan, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.InterestFormula(); ok {
 		_spec.SetField(employeeloan.FieldInterestFormula, field.TypeString, value)
 		_node.InterestFormula = &value
+	}
+	if value, ok := _c.mutation.InterestPeriod(); ok {
+		_spec.SetField(employeeloan.FieldInterestPeriod, field.TypeString, value)
+		_node.InterestPeriod = value
+	}
+	if value, ok := _c.mutation.TotalInterest(); ok {
+		_spec.SetField(employeeloan.FieldTotalInterest, field.TypeOther, value)
+		_node.TotalInterest = value
+	}
+	if value, ok := _c.mutation.Installments(); ok {
+		_spec.SetField(employeeloan.FieldInstallments, field.TypeInt, value)
+		_node.Installments = value
+	}
+	if value, ok := _c.mutation.FringeBenefit(); ok {
+		_spec.SetField(employeeloan.FieldFringeBenefit, field.TypeBool, value)
+		_node.FringeBenefit = value
 	}
 	if value, ok := _c.mutation.IsActive(); ok {
 		_spec.SetField(employeeloan.FieldIsActive, field.TypeBool, value)
@@ -628,6 +728,60 @@ func (u *EmployeeLoanUpsert) UpdateInterestFormula() *EmployeeLoanUpsert {
 // ClearInterestFormula clears the value of the "interest_formula" field.
 func (u *EmployeeLoanUpsert) ClearInterestFormula() *EmployeeLoanUpsert {
 	u.SetNull(employeeloan.FieldInterestFormula)
+	return u
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (u *EmployeeLoanUpsert) SetInterestPeriod(v string) *EmployeeLoanUpsert {
+	u.Set(employeeloan.FieldInterestPeriod, v)
+	return u
+}
+
+// UpdateInterestPeriod sets the "interest_period" field to the value that was provided on create.
+func (u *EmployeeLoanUpsert) UpdateInterestPeriod() *EmployeeLoanUpsert {
+	u.SetExcluded(employeeloan.FieldInterestPeriod)
+	return u
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (u *EmployeeLoanUpsert) SetTotalInterest(v decimal.Decimal) *EmployeeLoanUpsert {
+	u.Set(employeeloan.FieldTotalInterest, v)
+	return u
+}
+
+// UpdateTotalInterest sets the "total_interest" field to the value that was provided on create.
+func (u *EmployeeLoanUpsert) UpdateTotalInterest() *EmployeeLoanUpsert {
+	u.SetExcluded(employeeloan.FieldTotalInterest)
+	return u
+}
+
+// SetInstallments sets the "installments" field.
+func (u *EmployeeLoanUpsert) SetInstallments(v int) *EmployeeLoanUpsert {
+	u.Set(employeeloan.FieldInstallments, v)
+	return u
+}
+
+// UpdateInstallments sets the "installments" field to the value that was provided on create.
+func (u *EmployeeLoanUpsert) UpdateInstallments() *EmployeeLoanUpsert {
+	u.SetExcluded(employeeloan.FieldInstallments)
+	return u
+}
+
+// AddInstallments adds v to the "installments" field.
+func (u *EmployeeLoanUpsert) AddInstallments(v int) *EmployeeLoanUpsert {
+	u.Add(employeeloan.FieldInstallments, v)
+	return u
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (u *EmployeeLoanUpsert) SetFringeBenefit(v bool) *EmployeeLoanUpsert {
+	u.Set(employeeloan.FieldFringeBenefit, v)
+	return u
+}
+
+// UpdateFringeBenefit sets the "fringe_benefit" field to the value that was provided on create.
+func (u *EmployeeLoanUpsert) UpdateFringeBenefit() *EmployeeLoanUpsert {
+	u.SetExcluded(employeeloan.FieldFringeBenefit)
 	return u
 }
 
@@ -900,6 +1054,69 @@ func (u *EmployeeLoanUpsertOne) UpdateInterestFormula() *EmployeeLoanUpsertOne {
 func (u *EmployeeLoanUpsertOne) ClearInterestFormula() *EmployeeLoanUpsertOne {
 	return u.Update(func(s *EmployeeLoanUpsert) {
 		s.ClearInterestFormula()
+	})
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (u *EmployeeLoanUpsertOne) SetInterestPeriod(v string) *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetInterestPeriod(v)
+	})
+}
+
+// UpdateInterestPeriod sets the "interest_period" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertOne) UpdateInterestPeriod() *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateInterestPeriod()
+	})
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (u *EmployeeLoanUpsertOne) SetTotalInterest(v decimal.Decimal) *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetTotalInterest(v)
+	})
+}
+
+// UpdateTotalInterest sets the "total_interest" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertOne) UpdateTotalInterest() *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateTotalInterest()
+	})
+}
+
+// SetInstallments sets the "installments" field.
+func (u *EmployeeLoanUpsertOne) SetInstallments(v int) *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetInstallments(v)
+	})
+}
+
+// AddInstallments adds v to the "installments" field.
+func (u *EmployeeLoanUpsertOne) AddInstallments(v int) *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.AddInstallments(v)
+	})
+}
+
+// UpdateInstallments sets the "installments" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertOne) UpdateInstallments() *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateInstallments()
+	})
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (u *EmployeeLoanUpsertOne) SetFringeBenefit(v bool) *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetFringeBenefit(v)
+	})
+}
+
+// UpdateFringeBenefit sets the "fringe_benefit" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertOne) UpdateFringeBenefit() *EmployeeLoanUpsertOne {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateFringeBenefit()
 	})
 }
 
@@ -1349,6 +1566,69 @@ func (u *EmployeeLoanUpsertBulk) UpdateInterestFormula() *EmployeeLoanUpsertBulk
 func (u *EmployeeLoanUpsertBulk) ClearInterestFormula() *EmployeeLoanUpsertBulk {
 	return u.Update(func(s *EmployeeLoanUpsert) {
 		s.ClearInterestFormula()
+	})
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (u *EmployeeLoanUpsertBulk) SetInterestPeriod(v string) *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetInterestPeriod(v)
+	})
+}
+
+// UpdateInterestPeriod sets the "interest_period" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertBulk) UpdateInterestPeriod() *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateInterestPeriod()
+	})
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (u *EmployeeLoanUpsertBulk) SetTotalInterest(v decimal.Decimal) *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetTotalInterest(v)
+	})
+}
+
+// UpdateTotalInterest sets the "total_interest" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertBulk) UpdateTotalInterest() *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateTotalInterest()
+	})
+}
+
+// SetInstallments sets the "installments" field.
+func (u *EmployeeLoanUpsertBulk) SetInstallments(v int) *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetInstallments(v)
+	})
+}
+
+// AddInstallments adds v to the "installments" field.
+func (u *EmployeeLoanUpsertBulk) AddInstallments(v int) *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.AddInstallments(v)
+	})
+}
+
+// UpdateInstallments sets the "installments" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertBulk) UpdateInstallments() *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateInstallments()
+	})
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (u *EmployeeLoanUpsertBulk) SetFringeBenefit(v bool) *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.SetFringeBenefit(v)
+	})
+}
+
+// UpdateFringeBenefit sets the "fringe_benefit" field to the value that was provided on create.
+func (u *EmployeeLoanUpsertBulk) UpdateFringeBenefit() *EmployeeLoanUpsertBulk {
+	return u.Update(func(s *EmployeeLoanUpsert) {
+		s.UpdateFringeBenefit()
 	})
 }
 

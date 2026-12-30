@@ -86,6 +86,31 @@ func RoundOff(v decimal.Decimal) predicate.LoanType {
 	return predicate.LoanType(sql.FieldEQ(FieldRoundOff, v))
 }
 
+// InterestRate applies equality check predicate on the "interest_rate" field. It's identical to InterestRateEQ.
+func InterestRate(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInterestRate, v))
+}
+
+// InterestMethod applies equality check predicate on the "interest_method" field. It's identical to InterestMethodEQ.
+func InterestMethod(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInterestMethod, v))
+}
+
+// InterestPeriod applies equality check predicate on the "interest_period" field. It's identical to InterestPeriodEQ.
+func InterestPeriod(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInterestPeriod, v))
+}
+
+// Installments applies equality check predicate on the "installments" field. It's identical to InstallmentsEQ.
+func Installments(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInstallments, v))
+}
+
+// FringeBenefit applies equality check predicate on the "fringe_benefit" field. It's identical to FringeBenefitEQ.
+func FringeBenefit(v bool) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldFringeBenefit, v))
+}
+
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.LoanType {
 	return predicate.LoanType(sql.FieldEQ(FieldCreatedAt, v))
@@ -399,6 +424,226 @@ func RoundOffLT(v decimal.Decimal) predicate.LoanType {
 // RoundOffLTE applies the LTE predicate on the "round_off" field.
 func RoundOffLTE(v decimal.Decimal) predicate.LoanType {
 	return predicate.LoanType(sql.FieldLTE(FieldRoundOff, v))
+}
+
+// InterestRateEQ applies the EQ predicate on the "interest_rate" field.
+func InterestRateEQ(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInterestRate, v))
+}
+
+// InterestRateNEQ applies the NEQ predicate on the "interest_rate" field.
+func InterestRateNEQ(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNEQ(FieldInterestRate, v))
+}
+
+// InterestRateIn applies the In predicate on the "interest_rate" field.
+func InterestRateIn(vs ...decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldIn(FieldInterestRate, vs...))
+}
+
+// InterestRateNotIn applies the NotIn predicate on the "interest_rate" field.
+func InterestRateNotIn(vs ...decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNotIn(FieldInterestRate, vs...))
+}
+
+// InterestRateGT applies the GT predicate on the "interest_rate" field.
+func InterestRateGT(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGT(FieldInterestRate, v))
+}
+
+// InterestRateGTE applies the GTE predicate on the "interest_rate" field.
+func InterestRateGTE(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGTE(FieldInterestRate, v))
+}
+
+// InterestRateLT applies the LT predicate on the "interest_rate" field.
+func InterestRateLT(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLT(FieldInterestRate, v))
+}
+
+// InterestRateLTE applies the LTE predicate on the "interest_rate" field.
+func InterestRateLTE(v decimal.Decimal) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLTE(FieldInterestRate, v))
+}
+
+// InterestMethodEQ applies the EQ predicate on the "interest_method" field.
+func InterestMethodEQ(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInterestMethod, v))
+}
+
+// InterestMethodNEQ applies the NEQ predicate on the "interest_method" field.
+func InterestMethodNEQ(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNEQ(FieldInterestMethod, v))
+}
+
+// InterestMethodIn applies the In predicate on the "interest_method" field.
+func InterestMethodIn(vs ...string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldIn(FieldInterestMethod, vs...))
+}
+
+// InterestMethodNotIn applies the NotIn predicate on the "interest_method" field.
+func InterestMethodNotIn(vs ...string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNotIn(FieldInterestMethod, vs...))
+}
+
+// InterestMethodGT applies the GT predicate on the "interest_method" field.
+func InterestMethodGT(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGT(FieldInterestMethod, v))
+}
+
+// InterestMethodGTE applies the GTE predicate on the "interest_method" field.
+func InterestMethodGTE(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGTE(FieldInterestMethod, v))
+}
+
+// InterestMethodLT applies the LT predicate on the "interest_method" field.
+func InterestMethodLT(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLT(FieldInterestMethod, v))
+}
+
+// InterestMethodLTE applies the LTE predicate on the "interest_method" field.
+func InterestMethodLTE(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLTE(FieldInterestMethod, v))
+}
+
+// InterestMethodContains applies the Contains predicate on the "interest_method" field.
+func InterestMethodContains(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldContains(FieldInterestMethod, v))
+}
+
+// InterestMethodHasPrefix applies the HasPrefix predicate on the "interest_method" field.
+func InterestMethodHasPrefix(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldHasPrefix(FieldInterestMethod, v))
+}
+
+// InterestMethodHasSuffix applies the HasSuffix predicate on the "interest_method" field.
+func InterestMethodHasSuffix(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldHasSuffix(FieldInterestMethod, v))
+}
+
+// InterestMethodEqualFold applies the EqualFold predicate on the "interest_method" field.
+func InterestMethodEqualFold(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEqualFold(FieldInterestMethod, v))
+}
+
+// InterestMethodContainsFold applies the ContainsFold predicate on the "interest_method" field.
+func InterestMethodContainsFold(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldContainsFold(FieldInterestMethod, v))
+}
+
+// InterestPeriodEQ applies the EQ predicate on the "interest_period" field.
+func InterestPeriodEQ(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInterestPeriod, v))
+}
+
+// InterestPeriodNEQ applies the NEQ predicate on the "interest_period" field.
+func InterestPeriodNEQ(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNEQ(FieldInterestPeriod, v))
+}
+
+// InterestPeriodIn applies the In predicate on the "interest_period" field.
+func InterestPeriodIn(vs ...string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldIn(FieldInterestPeriod, vs...))
+}
+
+// InterestPeriodNotIn applies the NotIn predicate on the "interest_period" field.
+func InterestPeriodNotIn(vs ...string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNotIn(FieldInterestPeriod, vs...))
+}
+
+// InterestPeriodGT applies the GT predicate on the "interest_period" field.
+func InterestPeriodGT(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGT(FieldInterestPeriod, v))
+}
+
+// InterestPeriodGTE applies the GTE predicate on the "interest_period" field.
+func InterestPeriodGTE(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGTE(FieldInterestPeriod, v))
+}
+
+// InterestPeriodLT applies the LT predicate on the "interest_period" field.
+func InterestPeriodLT(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLT(FieldInterestPeriod, v))
+}
+
+// InterestPeriodLTE applies the LTE predicate on the "interest_period" field.
+func InterestPeriodLTE(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLTE(FieldInterestPeriod, v))
+}
+
+// InterestPeriodContains applies the Contains predicate on the "interest_period" field.
+func InterestPeriodContains(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldContains(FieldInterestPeriod, v))
+}
+
+// InterestPeriodHasPrefix applies the HasPrefix predicate on the "interest_period" field.
+func InterestPeriodHasPrefix(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldHasPrefix(FieldInterestPeriod, v))
+}
+
+// InterestPeriodHasSuffix applies the HasSuffix predicate on the "interest_period" field.
+func InterestPeriodHasSuffix(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldHasSuffix(FieldInterestPeriod, v))
+}
+
+// InterestPeriodEqualFold applies the EqualFold predicate on the "interest_period" field.
+func InterestPeriodEqualFold(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEqualFold(FieldInterestPeriod, v))
+}
+
+// InterestPeriodContainsFold applies the ContainsFold predicate on the "interest_period" field.
+func InterestPeriodContainsFold(v string) predicate.LoanType {
+	return predicate.LoanType(sql.FieldContainsFold(FieldInterestPeriod, v))
+}
+
+// InstallmentsEQ applies the EQ predicate on the "installments" field.
+func InstallmentsEQ(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldInstallments, v))
+}
+
+// InstallmentsNEQ applies the NEQ predicate on the "installments" field.
+func InstallmentsNEQ(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNEQ(FieldInstallments, v))
+}
+
+// InstallmentsIn applies the In predicate on the "installments" field.
+func InstallmentsIn(vs ...int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldIn(FieldInstallments, vs...))
+}
+
+// InstallmentsNotIn applies the NotIn predicate on the "installments" field.
+func InstallmentsNotIn(vs ...int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNotIn(FieldInstallments, vs...))
+}
+
+// InstallmentsGT applies the GT predicate on the "installments" field.
+func InstallmentsGT(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGT(FieldInstallments, v))
+}
+
+// InstallmentsGTE applies the GTE predicate on the "installments" field.
+func InstallmentsGTE(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldGTE(FieldInstallments, v))
+}
+
+// InstallmentsLT applies the LT predicate on the "installments" field.
+func InstallmentsLT(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLT(FieldInstallments, v))
+}
+
+// InstallmentsLTE applies the LTE predicate on the "installments" field.
+func InstallmentsLTE(v int) predicate.LoanType {
+	return predicate.LoanType(sql.FieldLTE(FieldInstallments, v))
+}
+
+// FringeBenefitEQ applies the EQ predicate on the "fringe_benefit" field.
+func FringeBenefitEQ(v bool) predicate.LoanType {
+	return predicate.LoanType(sql.FieldEQ(FieldFringeBenefit, v))
+}
+
+// FringeBenefitNEQ applies the NEQ predicate on the "fringe_benefit" field.
+func FringeBenefitNEQ(v bool) predicate.LoanType {
+	return predicate.LoanType(sql.FieldNEQ(FieldFringeBenefit, v))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.

@@ -83,18 +83,24 @@ func (b assignmentBody) toInput() (payrollsettings.AssignmentInput, error) {
 func assignmentView(a payrollsettings.Assignment) map[string]any {
 	r := a.Row
 	v := map[string]any{
-		"id":          r.ID,
 		"employee_id": r.EmployeeID,
 		"is_active":   r.IsActive,
 		"amount":      a.Terms.Amount.StringFixed(2),
 		"percentage":  a.Terms.Percentage.StringFixed(2),
 		"percent_of":  a.Terms.Base,
 		"reference":   a.Terms.Reference,
-		"calculation": "amount",
-		"created_at":  r.CreatedAt.Format(time.RFC3339),
+		"calculation": calcAmount,
+		// company_wide: the person has it because it applies to everyone, so there is no row to edit
+		// (no id). exception: a row of the person's own in place of the company's rule.
+		"company_wide": a.CompanyWide,
+		"exception":    a.Exception,
+	}
+	if r.ID != uuid.Nil {
+		v["id"] = r.ID
+		v["created_at"] = r.CreatedAt.Format(time.RFC3339)
 	}
 	if a.Terms.Percentage.IsPositive() {
-		v["calculation"] = "percentage"
+		v["calculation"] = calcPercentage
 	}
 	if r.ComponentID != nil {
 		v["component_id"] = *r.ComponentID
@@ -110,8 +116,9 @@ func assignmentView(a payrollsettings.Assignment) map[string]any {
 		v["code"] = rc.Code
 		v["title"] = rc.Title
 		v["category"] = c.Category
-		v["is_taxable"] = c.TaxableStatus != "nontaxable"
+		v["is_taxable"] = rc.TaxableStatus != "nontaxable"
 		v["non_cash"] = c.NonCash
+		v["statutory"] = rc.Statutory
 		v["deduction_phase"] = c.DeductionPhase
 		v["reference_label"] = payrollsettings.ReferenceLabel(rc.Code)
 		// component_active is false when the organisation has switched the component off since:
@@ -134,7 +141,8 @@ func employeeParam(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	return id, true
 }
 
-// ListEmployeeComponents lists the earnings, deductions and benefits assigned to an employee.
+// ListEmployeeComponents lists the earnings, deductions and benefits of an employee: the ones that
+// apply to everyone in the month (?month=YYYY-MM, this month by default), then the person's own rows.
 func (h *PayrollSettingsHandler) ListEmployeeComponents(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permPayrollView) {
@@ -144,7 +152,14 @@ func (h *PayrollSettingsHandler) ListEmployeeComponents(w http.ResponseWriter, r
 	if !ok {
 		return
 	}
-	rows, err := h.svc.ListAssignments(r.Context(), scope.TenantID, empID)
+	month := firstOfThisMonth()
+	if m, err := parseMonth(r.URL.Query().Get("month"), "month"); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	} else if m != nil {
+		month = *m
+	}
+	rows, err := h.svc.ListAssignments(r.Context(), scope.TenantID, empID, month)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list the employee's components")
 		return

@@ -3,6 +3,7 @@ package payroll
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -11,11 +12,13 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebenefit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
+	"github.com/Bengo-Hub/erp-api/internal/ent/loantype"
 	"github.com/Bengo-Hub/erp-api/internal/ent/lossanddamage"
 	"github.com/Bengo-Hub/erp-api/internal/ent/repayoption"
 	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
@@ -51,12 +54,26 @@ type runInputs struct {
 	// employment is how much of the month each person was employed and whose final pay is due
 	// (a missing entry is a full month).
 	employment map[uuid.UUID]employment
+	// loanTypes names each loan type, for the payslip line of a loan.
+	loanTypes map[uuid.UUID]string
+	// statutory is what HR set for one person on the statutory items: employee, engine component, on
+	// or off. An item that is not listed follows the person's pay type (run_people.go).
+	statutory map[uuid.UUID]map[string]bool
+	// wht is the withholding tax on consultancy fees (nil until a consultant is on the run).
+	wht *WHTRates
+	// period is the run's month, and byBank the people paid by bank transfer (run_report.go).
+	period time.Time
+	byBank map[uuid.UUID]bool
 }
 
-// loadRunInputs reads salaries, active recoverables, non-cash benefits, their repay options and
-// component titles for the run's employees.
-func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []*ent.Employee) (*runInputs, error) {
+// loadRunInputs reads salaries, active recoverables, the items given to each employee and to
+// everyone, repay options and component titles for the run's employees and month.
+func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []*ent.Employee, period time.Time) (*runInputs, error) {
 	in := &runInputs{
+		period:         period,
+		byBank:         map[uuid.UUID]bool{},
+		loanTypes:      map[uuid.UUID]string{},
+		statutory:      map[uuid.UUID]map[string]bool{},
 		salaries:       map[uuid.UUID][]*ent.SalaryDetails{},
 		loans:          map[uuid.UUID][]*ent.EmployeeLoan{},
 		advances:       map[uuid.UUID][]*ent.Advance{},
@@ -70,6 +87,7 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 	}
 	repayIDs := map[uuid.UUID]bool{}
 	componentIDs := map[uuid.UUID]bool{}
+	loanTypeIDs := map[uuid.UUID]bool{}
 	for start := 0; start < len(emps); start += runChunk {
 		end := min(start+runChunk, len(emps))
 		ids := make([]uuid.UUID, 0, end-start)
@@ -89,13 +107,17 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 			in.salaries[sd.EmployeeID] = append(in.salaries[sd.EmployeeID], sd)
 		}
 
-		loans, err := s.orm.EmployeeLoan.Query().
-			Where(employeeloan.TenantID(tenantID), employeeloan.EmployeeIDIn(ids...), employeeloan.IsActive(true)).All(ctx)
+		owed, err := s.orm.EmployeeLoan.Query().
+			Where(employeeloan.TenantID(tenantID), employeeloan.EmployeeIDIn(ids...), employeeloan.IsActive(true)).
+			Order(ent.Asc(employeeloan.FieldCreatedAt)).All(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("loans: %w", err)
 		}
-		for _, l := range loans {
+		for _, l := range owed {
 			in.loans[l.EmployeeID] = append(in.loans[l.EmployeeID], l)
+			if l.LoanTypeID != nil {
+				loanTypeIDs[*l.LoanTypeID] = true
+			}
 		}
 
 		advs, err := s.orm.Advance.Query().
@@ -132,12 +154,13 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 			in.staffPurchases[sp.EmployeeID] = append(in.staffPurchases[sp.EmployeeID], sp)
 		}
 
-		// Every active assignment: non-cash benefits, and earnings and deductions given to the
-		// employee from the components the tenant switched on. Which is which comes from the
-		// component's category below.
+		// Every assignment: non-cash benefits, and earnings and deductions given to the employee
+		// from the components the tenant switched on. Which is which comes from the component's
+		// category below. A row that is switched off matters too: it leaves the person out of an
+		// item everybody gets, or switches a statutory item off for them (settleItems).
 		bens, err := s.orm.EmployeeBenefit.Query().
-			Where(employeebenefit.TenantID(tenantID), employeebenefit.EmployeeIDIn(ids...),
-				employeebenefit.IsActive(true)).All(ctx)
+			Where(employeebenefit.TenantID(tenantID), employeebenefit.EmployeeIDIn(ids...)).
+			Order(ent.Asc(employeebenefit.FieldCreatedAt)).All(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("benefits: %w", err)
 		}
@@ -175,9 +198,28 @@ func (s *Service) loadRunInputs(ctx context.Context, tenantID uuid.UUID, emps []
 		for id, c := range rows {
 			in.titles[id] = c.Title
 			in.components[id] = c
-			if !c.Active {
+			if !c.Active || !c.InForce(period) {
 				in.inactive[id] = true
 			}
+		}
+	}
+	everyone, err := resolver.CompanyWide(ctx, tenantID, period)
+	if err != nil {
+		return nil, fmt.Errorf("company-wide components: %w", err)
+	}
+	for _, c := range everyone {
+		in.titles[c.Component.ID], in.components[c.Component.ID] = c.Title, c
+	}
+	for _, e := range emps {
+		in.settleItems(e, everyone, period)
+	}
+	for _, chunk := range chunkIDs(loanTypeIDs) {
+		types, err := s.orm.LoanType.Query().Where(loantype.IDIn(chunk...)).All(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("loan types: %w", err)
+		}
+		for _, t := range types {
+			in.loanTypes[t.ID] = t.Title
 		}
 	}
 	if err := s.loadGratuityHistory(ctx, tenantID, in); err != nil {
@@ -221,8 +263,12 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 	var items EmployeeItemized
 
 	sal := employees.SalaryInForce(pre.salaries[emp.ID], employees.MonthEnd(p.Period))
+	if sal == nil && (emp.IsDirector || emp.IsShareholder) {
+		// A director HR put on the payroll may be paid by fees alone (assigned earnings).
+		sal = &ent.SalaryDetails{IncomeTax: "primary"}
+	}
 	if sal == nil {
-		return in, items, fmt.Errorf("no active salary details")
+		return in, items, errNoSalary
 	}
 	// Someone who joined or left during the month is paid for the days employed (exit_pay.go).
 	job := pre.employment[emp.ID]
@@ -252,19 +298,22 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 		issuedBy = employees.MonthEnd(p.Period)
 	}
 
-	// Loans: recover min(installment, outstanding) for active, period-effective loans.
+	// Loans: the month's installment, or what is left when that is less, for active loans in their
+	// months. The payment covers the month's interest first, then the loan amount.
 	for _, l := range pre.loans[emp.ID] {
 		if !items.LastPayslip && !dateActive(l.StartDate, l.EndDate, p.Period) {
 			continue
 		}
-		outstanding := l.PrincipalAmount.Sub(l.AmountRepaid)
-		install := due(l.MonthlyInstallment, outstanding)
-		in.Loans = append(in.Loans, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
-		// Fringe benefit tax looks at every outstanding staff loan and its interest rate.
-		in.StaffLoans = append(in.StaffLoans, payrollengine.LoanBenefit{Outstanding: outstanding, AnnualRate: l.InterestRate})
-		if rec := recovered(install, outstanding); rec.IsPositive() {
-			items.Loans = append(items.Loans, LabeledAmount{Label: "Loan", Amount: rec})
-			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "loan", ID: l.ID, Amount: rec})
+		balance := loans.Of(l)
+		install, interest := balance.Due(items.LastPayslip)
+		in.Loans = append(in.Loans, payrollengine.Recoverable{Installment: install, Outstanding: balance.Owed()})
+		// Fringe benefit tax compares the interest really charged with the market rate.
+		if l.FringeBenefit {
+			in.StaffLoans = append(in.StaffLoans, payrollengine.LoanBenefit{Outstanding: balance.PrincipalLeft(), AnnualRate: balance.AnnualRate()})
+		}
+		if rec := recovered(install, balance.Owed()); rec.IsPositive() {
+			items.Loans = append(items.Loans, LabeledAmount{Label: pre.loanLabel(l), Amount: rec})
+			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "loan", ID: l.ID, Amount: rec, Interest: interest})
 		}
 	}
 
@@ -328,6 +377,9 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 			continue // the tenant has this component switched off
 		}
 		amount := b.Amount
+		if b.ComponentID != nil {
+			amount = payrollsettings.Terms(b, pre.components[*b.ComponentID]).For(basic, basic)
+		}
 		if recurring(b, p.Period) {
 			amount = job.share(amount)
 		}

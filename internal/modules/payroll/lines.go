@@ -28,9 +28,10 @@ type LabeledAmount struct {
 // (type + id) and how much was recovered this period. Persisted as a RecoveryLine so disburse
 // can write the amount back to the recoverable exactly once.
 type RecoveryAlloc struct {
-	Type   string // loan | advance | loss_damage | staff_purchase
-	ID     uuid.UUID
-	Amount decimal.Decimal
+	Type     string // loan | advance | loss_damage | staff_purchase
+	ID       uuid.UUID
+	Amount   decimal.Decimal
+	Interest decimal.Decimal // the part of Amount that is loan interest
 }
 
 // EmployeeItemized is the labelled per-employee config the engine consumes as aggregates but
@@ -69,6 +70,8 @@ type EmployeeItemized struct {
 	// is non-taxable), and OtherDeductions the opt-in deductions (assigned_components.go).
 	Allowances      []LabeledAmount
 	OtherDeductions []DeductionLine
+	// EmployerParts is what the employer adds to the assigned deductions.
+	EmployerParts []LabeledAmount
 	// Deferred is the part of each recovery the deduction limits left for later months
 	// (deduction_limits.go).
 	Deferred []DeferredLine
@@ -293,6 +296,13 @@ func composeLines(basic decimal.Decimal, res payrollengine.PayslipResult, items 
 	if res.FBTEmployer.IsPositive() {
 		add(secEmployer, "fbt", "Fringe Benefit Tax", decimal.Zero, decimal.Zero, res.FBTEmployer, false, false, "", nil)
 	}
+	for _, e := range items.EmployerParts {
+		code := e.Code
+		if code == "" {
+			code = "deduction"
+		}
+		add(secEmployer, code+"_employer", e.Label, decimal.Zero, decimal.Zero, e.Amount, false, false, "", e.ComponentID)
+	}
 
 	return lines
 }
@@ -324,7 +334,8 @@ func (s *Service) writeRecoveryLines(ctx context.Context, tenantID, payslipID, e
 			SetEmployeeID(employeeID).
 			SetRecoverableType(recoveryline.RecoverableType(r.Type)).
 			SetRecoverableID(r.ID).
-			SetAmount(r.Amount))
+			SetAmount(r.Amount).
+			SetInterest(r.Interest))
 	}
 	if len(builders) == 0 {
 		return nil

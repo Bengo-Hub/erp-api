@@ -48,6 +48,9 @@ type EmployeeView struct {
 	AttendanceMode string `json:"attendance_mode,omitempty"`
 	// WorksAsStaff is set on a director or shareholder who also follows the staff rules.
 	WorksAsStaff bool `json:"works_as_staff,omitempty"`
+	// PaidThroughPayroll is HR's word on whether a director or shareholder is on the payroll run:
+	// yes or no, left out when their salary and the staff mark decide.
+	PaidThroughPayroll string `json:"paid_through_payroll,omitempty"`
 	// Salary is the stored salary form. Set on a single employee read only, for callers who may
 	// manage employees or see payroll.
 	Salary *SalaryView `json:"salary,omitempty"`
@@ -68,6 +71,7 @@ func (s *Service) Enrich(ctx context.Context, tenantID uuid.UUID, emps []*ent.Em
 		out[i].MiddleName, _ = e.Metadata[metaMiddleName].(string)
 		out[i].AttendanceMode, _ = e.Metadata[metaAttendanceMode].(string)
 		out[i].WorksAsStaff = e.Metadata[metaWorksAsStaff] == "true"
+		out[i].PaidThroughPayroll, _ = e.Metadata[metaPaidThroughPayroll].(string)
 	}
 	if len(emps) == 0 {
 		return out, nil

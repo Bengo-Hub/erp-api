@@ -31,6 +31,8 @@ type RecoveryLine struct {
 	RecoverableID uuid.UUID `json:"recoverable_id,omitempty"`
 	// Amount holds the value of the "amount" field.
 	Amount decimal.Decimal `json:"amount,omitempty"`
+	// Interest holds the value of the "interest" field.
+	Interest decimal.Decimal `json:"interest,omitempty"`
 	// Set to the disburse batch_ref when applied
 	BatchRef string `json:"batch_ref,omitempty"`
 	// True once the amount has been written back to the recoverable (guards double-count)
@@ -45,7 +47,7 @@ func (*RecoveryLine) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case recoveryline.FieldAmount:
+		case recoveryline.FieldAmount, recoveryline.FieldInterest:
 			values[i] = new(decimal.Decimal)
 		case recoveryline.FieldApplied:
 			values[i] = new(sql.NullBool)
@@ -111,6 +113,12 @@ func (_m *RecoveryLine) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field amount", values[i])
 			} else if value != nil {
 				_m.Amount = *value
+			}
+		case recoveryline.FieldInterest:
+			if value, ok := values[i].(*decimal.Decimal); !ok {
+				return fmt.Errorf("unexpected type %T for field interest", values[i])
+			} else if value != nil {
+				_m.Interest = *value
 			}
 		case recoveryline.FieldBatchRef:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -183,6 +191,9 @@ func (_m *RecoveryLine) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("amount=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Amount))
+	builder.WriteString(", ")
+	builder.WriteString("interest=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Interest))
 	builder.WriteString(", ")
 	builder.WriteString("batch_ref=")
 	builder.WriteString(_m.BatchRef)

@@ -1319,16 +1319,32 @@ func init() {
 	employeeloanDescInterestRate := employeeloanFields[9].Descriptor()
 	// employeeloan.DefaultInterestRate holds the default value on creation for the interest_rate field.
 	employeeloan.DefaultInterestRate = employeeloanDescInterestRate.Default.(decimal.Decimal)
+	// employeeloanDescInterestPeriod is the schema descriptor for interest_period field.
+	employeeloanDescInterestPeriod := employeeloanFields[11].Descriptor()
+	// employeeloan.DefaultInterestPeriod holds the default value on creation for the interest_period field.
+	employeeloan.DefaultInterestPeriod = employeeloanDescInterestPeriod.Default.(string)
+	// employeeloanDescTotalInterest is the schema descriptor for total_interest field.
+	employeeloanDescTotalInterest := employeeloanFields[12].Descriptor()
+	// employeeloan.DefaultTotalInterest holds the default value on creation for the total_interest field.
+	employeeloan.DefaultTotalInterest = employeeloanDescTotalInterest.Default.(decimal.Decimal)
+	// employeeloanDescInstallments is the schema descriptor for installments field.
+	employeeloanDescInstallments := employeeloanFields[13].Descriptor()
+	// employeeloan.DefaultInstallments holds the default value on creation for the installments field.
+	employeeloan.DefaultInstallments = employeeloanDescInstallments.Default.(int)
+	// employeeloanDescFringeBenefit is the schema descriptor for fringe_benefit field.
+	employeeloanDescFringeBenefit := employeeloanFields[14].Descriptor()
+	// employeeloan.DefaultFringeBenefit holds the default value on creation for the fringe_benefit field.
+	employeeloan.DefaultFringeBenefit = employeeloanDescFringeBenefit.Default.(bool)
 	// employeeloanDescIsActive is the schema descriptor for is_active field.
-	employeeloanDescIsActive := employeeloanFields[11].Descriptor()
+	employeeloanDescIsActive := employeeloanFields[15].Descriptor()
 	// employeeloan.DefaultIsActive holds the default value on creation for the is_active field.
 	employeeloan.DefaultIsActive = employeeloanDescIsActive.Default.(bool)
 	// employeeloanDescCreatedAt is the schema descriptor for created_at field.
-	employeeloanDescCreatedAt := employeeloanFields[14].Descriptor()
+	employeeloanDescCreatedAt := employeeloanFields[18].Descriptor()
 	// employeeloan.DefaultCreatedAt holds the default value on creation for the created_at field.
 	employeeloan.DefaultCreatedAt = employeeloanDescCreatedAt.Default.(func() time.Time)
 	// employeeloanDescUpdatedAt is the schema descriptor for updated_at field.
-	employeeloanDescUpdatedAt := employeeloanFields[15].Descriptor()
+	employeeloanDescUpdatedAt := employeeloanFields[19].Descriptor()
 	// employeeloan.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	employeeloan.DefaultUpdatedAt = employeeloanDescUpdatedAt.Default.(func() time.Time)
 	// employeeloan.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -1961,12 +1977,32 @@ func init() {
 	loantypeDescRoundOff := loantypeFields[6].Descriptor()
 	// loantype.DefaultRoundOff holds the default value on creation for the round_off field.
 	loantype.DefaultRoundOff = loantypeDescRoundOff.Default.(decimal.Decimal)
+	// loantypeDescInterestRate is the schema descriptor for interest_rate field.
+	loantypeDescInterestRate := loantypeFields[7].Descriptor()
+	// loantype.DefaultInterestRate holds the default value on creation for the interest_rate field.
+	loantype.DefaultInterestRate = loantypeDescInterestRate.Default.(decimal.Decimal)
+	// loantypeDescInterestMethod is the schema descriptor for interest_method field.
+	loantypeDescInterestMethod := loantypeFields[8].Descriptor()
+	// loantype.DefaultInterestMethod holds the default value on creation for the interest_method field.
+	loantype.DefaultInterestMethod = loantypeDescInterestMethod.Default.(string)
+	// loantypeDescInterestPeriod is the schema descriptor for interest_period field.
+	loantypeDescInterestPeriod := loantypeFields[9].Descriptor()
+	// loantype.DefaultInterestPeriod holds the default value on creation for the interest_period field.
+	loantype.DefaultInterestPeriod = loantypeDescInterestPeriod.Default.(string)
+	// loantypeDescInstallments is the schema descriptor for installments field.
+	loantypeDescInstallments := loantypeFields[10].Descriptor()
+	// loantype.DefaultInstallments holds the default value on creation for the installments field.
+	loantype.DefaultInstallments = loantypeDescInstallments.Default.(int)
+	// loantypeDescFringeBenefit is the schema descriptor for fringe_benefit field.
+	loantypeDescFringeBenefit := loantypeFields[11].Descriptor()
+	// loantype.DefaultFringeBenefit holds the default value on creation for the fringe_benefit field.
+	loantype.DefaultFringeBenefit = loantypeDescFringeBenefit.Default.(bool)
 	// loantypeDescCreatedAt is the schema descriptor for created_at field.
-	loantypeDescCreatedAt := loantypeFields[7].Descriptor()
+	loantypeDescCreatedAt := loantypeFields[12].Descriptor()
 	// loantype.DefaultCreatedAt holds the default value on creation for the created_at field.
 	loantype.DefaultCreatedAt = loantypeDescCreatedAt.Default.(func() time.Time)
 	// loantypeDescUpdatedAt is the schema descriptor for updated_at field.
-	loantypeDescUpdatedAt := loantypeFields[8].Descriptor()
+	loantypeDescUpdatedAt := loantypeFields[13].Descriptor()
 	// loantype.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	loantype.DefaultUpdatedAt = loantypeDescUpdatedAt.Default.(func() time.Time)
 	// loantype.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -2423,112 +2459,116 @@ func init() {
 	payrollsplitratio.DefaultID = payrollsplitratioDescID.Default.(func() uuid.UUID)
 	payslipFields := schema.Payslip{}.Fields()
 	_ = payslipFields
+	// payslipDescPayType is the schema descriptor for pay_type field.
+	payslipDescPayType := payslipFields[6].Descriptor()
+	// payslip.DefaultPayType holds the default value on creation for the pay_type field.
+	payslip.DefaultPayType = payslipDescPayType.Default.(string)
 	// payslipDescGrossPay is the schema descriptor for gross_pay field.
-	payslipDescGrossPay := payslipFields[6].Descriptor()
+	payslipDescGrossPay := payslipFields[7].Descriptor()
 	// payslip.DefaultGrossPay holds the default value on creation for the gross_pay field.
 	payslip.DefaultGrossPay = payslipDescGrossPay.Default.(decimal.Decimal)
 	// payslipDescTotalEarnings is the schema descriptor for total_earnings field.
-	payslipDescTotalEarnings := payslipFields[7].Descriptor()
+	payslipDescTotalEarnings := payslipFields[8].Descriptor()
 	// payslip.DefaultTotalEarnings holds the default value on creation for the total_earnings field.
 	payslip.DefaultTotalEarnings = payslipDescTotalEarnings.Default.(decimal.Decimal)
 	// payslipDescNetPay is the schema descriptor for net_pay field.
-	payslipDescNetPay := payslipFields[8].Descriptor()
+	payslipDescNetPay := payslipFields[9].Descriptor()
 	// payslip.DefaultNetPay holds the default value on creation for the net_pay field.
 	payslip.DefaultNetPay = payslipDescNetPay.Default.(decimal.Decimal)
 	// payslipDescTaxablePay is the schema descriptor for taxable_pay field.
-	payslipDescTaxablePay := payslipFields[9].Descriptor()
+	payslipDescTaxablePay := payslipFields[10].Descriptor()
 	// payslip.DefaultTaxablePay holds the default value on creation for the taxable_pay field.
 	payslip.DefaultTaxablePay = payslipDescTaxablePay.Default.(decimal.Decimal)
 	// payslipDescPaye is the schema descriptor for paye field.
-	payslipDescPaye := payslipFields[10].Descriptor()
+	payslipDescPaye := payslipFields[11].Descriptor()
 	// payslip.DefaultPaye holds the default value on creation for the paye field.
 	payslip.DefaultPaye = payslipDescPaye.Default.(decimal.Decimal)
 	// payslipDescTaxRelief is the schema descriptor for tax_relief field.
-	payslipDescTaxRelief := payslipFields[11].Descriptor()
+	payslipDescTaxRelief := payslipFields[12].Descriptor()
 	// payslip.DefaultTaxRelief holds the default value on creation for the tax_relief field.
 	payslip.DefaultTaxRelief = payslipDescTaxRelief.Default.(decimal.Decimal)
 	// payslipDescReliefs is the schema descriptor for reliefs field.
-	payslipDescReliefs := payslipFields[12].Descriptor()
+	payslipDescReliefs := payslipFields[13].Descriptor()
 	// payslip.DefaultReliefs holds the default value on creation for the reliefs field.
 	payslip.DefaultReliefs = payslipDescReliefs.Default.(decimal.Decimal)
 	// payslipDescGrossPayAfterTax is the schema descriptor for gross_pay_after_tax field.
-	payslipDescGrossPayAfterTax := payslipFields[13].Descriptor()
+	payslipDescGrossPayAfterTax := payslipFields[14].Descriptor()
 	// payslip.DefaultGrossPayAfterTax holds the default value on creation for the gross_pay_after_tax field.
 	payslip.DefaultGrossPayAfterTax = payslipDescGrossPayAfterTax.Default.(decimal.Decimal)
 	// payslipDescInsuranceRelief is the schema descriptor for insurance_relief field.
-	payslipDescInsuranceRelief := payslipFields[14].Descriptor()
+	payslipDescInsuranceRelief := payslipFields[15].Descriptor()
 	// payslip.DefaultInsuranceRelief holds the default value on creation for the insurance_relief field.
 	payslip.DefaultInsuranceRelief = payslipDescInsuranceRelief.Default.(decimal.Decimal)
 	// payslipDescPensionDeduction is the schema descriptor for pension_deduction field.
-	payslipDescPensionDeduction := payslipFields[15].Descriptor()
+	payslipDescPensionDeduction := payslipFields[16].Descriptor()
 	// payslip.DefaultPensionDeduction holds the default value on creation for the pension_deduction field.
 	payslip.DefaultPensionDeduction = payslipDescPensionDeduction.Default.(decimal.Decimal)
 	// payslipDescMortgageDeduction is the schema descriptor for mortgage_deduction field.
-	payslipDescMortgageDeduction := payslipFields[16].Descriptor()
+	payslipDescMortgageDeduction := payslipFields[17].Descriptor()
 	// payslip.DefaultMortgageDeduction holds the default value on creation for the mortgage_deduction field.
 	payslip.DefaultMortgageDeduction = payslipDescMortgageDeduction.Default.(decimal.Decimal)
 	// payslipDescDisabilityExemption is the schema descriptor for disability_exemption field.
-	payslipDescDisabilityExemption := payslipFields[17].Descriptor()
+	payslipDescDisabilityExemption := payslipFields[18].Descriptor()
 	// payslip.DefaultDisabilityExemption holds the default value on creation for the disability_exemption field.
 	payslip.DefaultDisabilityExemption = payslipDescDisabilityExemption.Default.(decimal.Decimal)
 	// payslipDescShifOrNhifContribution is the schema descriptor for shif_or_nhif_contribution field.
-	payslipDescShifOrNhifContribution := payslipFields[18].Descriptor()
+	payslipDescShifOrNhifContribution := payslipFields[19].Descriptor()
 	// payslip.DefaultShifOrNhifContribution holds the default value on creation for the shif_or_nhif_contribution field.
 	payslip.DefaultShifOrNhifContribution = payslipDescShifOrNhifContribution.Default.(decimal.Decimal)
 	// payslipDescHousingLevy is the schema descriptor for housing_levy field.
-	payslipDescHousingLevy := payslipFields[19].Descriptor()
+	payslipDescHousingLevy := payslipFields[20].Descriptor()
 	// payslip.DefaultHousingLevy holds the default value on creation for the housing_levy field.
 	payslip.DefaultHousingLevy = payslipDescHousingLevy.Default.(decimal.Decimal)
 	// payslipDescNssfEmployeeTier1 is the schema descriptor for nssf_employee_tier_1 field.
-	payslipDescNssfEmployeeTier1 := payslipFields[20].Descriptor()
+	payslipDescNssfEmployeeTier1 := payslipFields[21].Descriptor()
 	// payslip.DefaultNssfEmployeeTier1 holds the default value on creation for the nssf_employee_tier_1 field.
 	payslip.DefaultNssfEmployeeTier1 = payslipDescNssfEmployeeTier1.Default.(decimal.Decimal)
 	// payslipDescNssfEmployeeTier2 is the schema descriptor for nssf_employee_tier_2 field.
-	payslipDescNssfEmployeeTier2 := payslipFields[21].Descriptor()
+	payslipDescNssfEmployeeTier2 := payslipFields[22].Descriptor()
 	// payslip.DefaultNssfEmployeeTier2 holds the default value on creation for the nssf_employee_tier_2 field.
 	payslip.DefaultNssfEmployeeTier2 = payslipDescNssfEmployeeTier2.Default.(decimal.Decimal)
 	// payslipDescNssfEmployerContribution is the schema descriptor for nssf_employer_contribution field.
-	payslipDescNssfEmployerContribution := payslipFields[22].Descriptor()
+	payslipDescNssfEmployerContribution := payslipFields[23].Descriptor()
 	// payslip.DefaultNssfEmployerContribution holds the default value on creation for the nssf_employer_contribution field.
 	payslip.DefaultNssfEmployerContribution = payslipDescNssfEmployerContribution.Default.(decimal.Decimal)
 	// payslipDescDeductionsBeforeTax is the schema descriptor for deductions_before_tax field.
-	payslipDescDeductionsBeforeTax := payslipFields[23].Descriptor()
+	payslipDescDeductionsBeforeTax := payslipFields[24].Descriptor()
 	// payslip.DefaultDeductionsBeforeTax holds the default value on creation for the deductions_before_tax field.
 	payslip.DefaultDeductionsBeforeTax = payslipDescDeductionsBeforeTax.Default.(decimal.Decimal)
 	// payslipDescDeductionsAfterTax is the schema descriptor for deductions_after_tax field.
-	payslipDescDeductionsAfterTax := payslipFields[24].Descriptor()
+	payslipDescDeductionsAfterTax := payslipFields[25].Descriptor()
 	// payslip.DefaultDeductionsAfterTax holds the default value on creation for the deductions_after_tax field.
 	payslip.DefaultDeductionsAfterTax = payslipDescDeductionsAfterTax.Default.(decimal.Decimal)
 	// payslipDescDeductionsAfterPaye is the schema descriptor for deductions_after_paye field.
-	payslipDescDeductionsAfterPaye := payslipFields[25].Descriptor()
+	payslipDescDeductionsAfterPaye := payslipFields[26].Descriptor()
 	// payslip.DefaultDeductionsAfterPaye holds the default value on creation for the deductions_after_paye field.
 	payslip.DefaultDeductionsAfterPaye = payslipDescDeductionsAfterPaye.Default.(decimal.Decimal)
 	// payslipDescDeductionsFinal is the schema descriptor for deductions_final field.
-	payslipDescDeductionsFinal := payslipFields[26].Descriptor()
+	payslipDescDeductionsFinal := payslipFields[27].Descriptor()
 	// payslip.DefaultDeductionsFinal holds the default value on creation for the deductions_final field.
 	payslip.DefaultDeductionsFinal = payslipDescDeductionsFinal.Default.(decimal.Decimal)
 	// payslipDescPayrollStatus is the schema descriptor for payroll_status field.
-	payslipDescPayrollStatus := payslipFields[30].Descriptor()
+	payslipDescPayrollStatus := payslipFields[31].Descriptor()
 	// payslip.DefaultPayrollStatus holds the default value on creation for the payroll_status field.
 	payslip.DefaultPayrollStatus = payslipDescPayrollStatus.Default.(string)
 	// payslipDescApprovalStatus is the schema descriptor for approval_status field.
-	payslipDescApprovalStatus := payslipFields[31].Descriptor()
+	payslipDescApprovalStatus := payslipFields[32].Descriptor()
 	// payslip.DefaultApprovalStatus holds the default value on creation for the approval_status field.
 	payslip.DefaultApprovalStatus = payslipDescApprovalStatus.Default.(string)
 	// payslipDescPublished is the schema descriptor for published field.
-	payslipDescPublished := payslipFields[32].Descriptor()
+	payslipDescPublished := payslipFields[33].Descriptor()
 	// payslip.DefaultPublished holds the default value on creation for the published field.
 	payslip.DefaultPublished = payslipDescPublished.Default.(bool)
 	// payslipDescDeleteStatus is the schema descriptor for delete_status field.
-	payslipDescDeleteStatus := payslipFields[36].Descriptor()
+	payslipDescDeleteStatus := payslipFields[37].Descriptor()
 	// payslip.DefaultDeleteStatus holds the default value on creation for the delete_status field.
 	payslip.DefaultDeleteStatus = payslipDescDeleteStatus.Default.(bool)
 	// payslipDescCreatedAt is the schema descriptor for created_at field.
-	payslipDescCreatedAt := payslipFields[37].Descriptor()
+	payslipDescCreatedAt := payslipFields[38].Descriptor()
 	// payslip.DefaultCreatedAt holds the default value on creation for the created_at field.
 	payslip.DefaultCreatedAt = payslipDescCreatedAt.Default.(func() time.Time)
 	// payslipDescUpdatedAt is the schema descriptor for updated_at field.
-	payslipDescUpdatedAt := payslipFields[38].Descriptor()
+	payslipDescUpdatedAt := payslipFields[39].Descriptor()
 	// payslip.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	payslip.DefaultUpdatedAt = payslipDescUpdatedAt.Default.(func() time.Time)
 	// payslip.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -2733,12 +2773,16 @@ func init() {
 	recoverylineDescAmount := recoverylineFields[6].Descriptor()
 	// recoveryline.DefaultAmount holds the default value on creation for the amount field.
 	recoveryline.DefaultAmount = recoverylineDescAmount.Default.(decimal.Decimal)
+	// recoverylineDescInterest is the schema descriptor for interest field.
+	recoverylineDescInterest := recoverylineFields[7].Descriptor()
+	// recoveryline.DefaultInterest holds the default value on creation for the interest field.
+	recoveryline.DefaultInterest = recoverylineDescInterest.Default.(decimal.Decimal)
 	// recoverylineDescApplied is the schema descriptor for applied field.
-	recoverylineDescApplied := recoverylineFields[8].Descriptor()
+	recoverylineDescApplied := recoverylineFields[9].Descriptor()
 	// recoveryline.DefaultApplied holds the default value on creation for the applied field.
 	recoveryline.DefaultApplied = recoverylineDescApplied.Default.(bool)
 	// recoverylineDescCreatedAt is the schema descriptor for created_at field.
-	recoverylineDescCreatedAt := recoverylineFields[9].Descriptor()
+	recoverylineDescCreatedAt := recoverylineFields[10].Descriptor()
 	// recoveryline.DefaultCreatedAt holds the default value on creation for the created_at field.
 	recoveryline.DefaultCreatedAt = recoverylineDescCreatedAt.Default.(func() time.Time)
 	// recoverylineDescID is the schema descriptor for id field.

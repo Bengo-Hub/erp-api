@@ -80,8 +80,8 @@ func TestIntegration_AssignedComponentsInRun(t *testing.T) {
 		!strings.Contains(err.Error(), "HELB account number") {
 		t.Errorf("HELB without its account number = %v, want refused", err)
 	}
-	if _, err := set.SaveAssignment(ctx, tenant, a.ID, nil, payrollsettings.AssignmentInput{ComponentID: byCode["paye"].Component.ID, Amount: dec("1")}); !errors.Is(err, payrollsettings.ErrNotAssignable) {
-		t.Errorf("assigning PAYE = %v, want ErrNotAssignable", err)
+	if _, err := set.SaveAssignment(ctx, tenant, a.ID, nil, payrollsettings.AssignmentInput{ComponentID: byCode["overtime"].Component.ID, Amount: dec("1")}); !errors.Is(err, payrollsettings.ErrNotAssignable) {
+		t.Errorf("assigning overtime, which the attendance module works out = %v, want ErrNotAssignable", err)
 	}
 	if _, err := set.SaveAssignment(ctx, tenant, a.ID, nil, payrollsettings.AssignmentInput{ComponentID: byCode["bonus"].Component.ID, Amount: dec("1")}); !errors.Is(err, payrollsettings.ErrNotAssignable) {
 		t.Errorf("assigning a component the tenant has not switched on = %v, want ErrNotAssignable", err)

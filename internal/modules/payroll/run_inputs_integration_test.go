@@ -66,7 +66,7 @@ func TestIntegration_RunInputsBatch(t *testing.T) {
 		SetPrincipalAmount(d("1")).SetMonthlyInstallment(d("1")).SaveX(ctx)
 
 	svc := NewService(client, nil)
-	pre, err := svc.loadRunInputs(ctx, tenant, []*ent.Employee{a, b, noSalary})
+	pre, err := svc.loadRunInputs(ctx, tenant, []*ent.Employee{a, b, noSalary}, sep)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,7 +56,8 @@ func capRecoveries(in payrollengine.EmployeeInput, res payrollengine.PayslipResu
 			}
 			lines[n].Amount = got
 			if n < len(allocs) {
-				items.Recoveries[allocs[n]].Amount = got
+				rec := &items.Recoveries[allocs[n]]
+				rec.Amount, rec.Interest = got, decimal.Min(got, rec.Interest) // interest is paid first
 			}
 			if short := want.Sub(got); short.IsPositive() {
 				items.Deferred = append(items.Deferred, DeferredLine{Code: g.code, Label: lines[n].Label, Amount: short})

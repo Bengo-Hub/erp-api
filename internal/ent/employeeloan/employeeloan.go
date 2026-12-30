@@ -35,6 +35,14 @@ const (
 	FieldInterestRate = "interest_rate"
 	// FieldInterestFormula holds the string denoting the interest_formula field in the database.
 	FieldInterestFormula = "interest_formula"
+	// FieldInterestPeriod holds the string denoting the interest_period field in the database.
+	FieldInterestPeriod = "interest_period"
+	// FieldTotalInterest holds the string denoting the total_interest field in the database.
+	FieldTotalInterest = "total_interest"
+	// FieldInstallments holds the string denoting the installments field in the database.
+	FieldInstallments = "installments"
+	// FieldFringeBenefit holds the string denoting the fringe_benefit field in the database.
+	FieldFringeBenefit = "fringe_benefit"
 	// FieldIsActive holds the string denoting the is_active field in the database.
 	FieldIsActive = "is_active"
 	// FieldStartDate holds the string denoting the start_date field in the database.
@@ -62,6 +70,10 @@ var Columns = []string{
 	FieldMonthlyInstallment,
 	FieldInterestRate,
 	FieldInterestFormula,
+	FieldInterestPeriod,
+	FieldTotalInterest,
+	FieldInstallments,
+	FieldFringeBenefit,
 	FieldIsActive,
 	FieldStartDate,
 	FieldEndDate,
@@ -92,6 +104,14 @@ var (
 	DefaultMonthlyInstallment decimal.Decimal
 	// DefaultInterestRate holds the default value on creation for the "interest_rate" field.
 	DefaultInterestRate decimal.Decimal
+	// DefaultInterestPeriod holds the default value on creation for the "interest_period" field.
+	DefaultInterestPeriod string
+	// DefaultTotalInterest holds the default value on creation for the "total_interest" field.
+	DefaultTotalInterest decimal.Decimal
+	// DefaultInstallments holds the default value on creation for the "installments" field.
+	DefaultInstallments int
+	// DefaultFringeBenefit holds the default value on creation for the "fringe_benefit" field.
+	DefaultFringeBenefit bool
 	// DefaultIsActive holds the default value on creation for the "is_active" field.
 	DefaultIsActive bool
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
@@ -160,6 +180,26 @@ func ByInterestRate(opts ...sql.OrderTermOption) OrderOption {
 // ByInterestFormula orders the results by the interest_formula field.
 func ByInterestFormula(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldInterestFormula, opts...).ToFunc()
+}
+
+// ByInterestPeriod orders the results by the interest_period field.
+func ByInterestPeriod(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInterestPeriod, opts...).ToFunc()
+}
+
+// ByTotalInterest orders the results by the total_interest field.
+func ByTotalInterest(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTotalInterest, opts...).ToFunc()
+}
+
+// ByInstallments orders the results by the installments field.
+func ByInstallments(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInstallments, opts...).ToFunc()
+}
+
+// ByFringeBenefit orders the results by the fringe_benefit field.
+func ByFringeBenefit(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFringeBenefit, opts...).ToFunc()
 }
 
 // ByIsActive orders the results by the is_active field.

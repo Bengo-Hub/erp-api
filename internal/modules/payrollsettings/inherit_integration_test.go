@@ -227,11 +227,13 @@ func TestIntegration_ReliefsAndComponents(t *testing.T) {
 		t.Fatalf("defaults: paye %v sacco %v", byC["paye"].Active, byC["sacco"].Active)
 	}
 	sacco := byC["sacco"].Component.ID
-	if r, err := svc.SetComponentActive(ctx, tenantA, sacco, true); err != nil || !r.Active {
-		t.Fatalf("opt in to SACCO: %+v %v", r, err)
+	own, err := svc.SetComponentActive(ctx, tenantA, sacco, true)
+	if err != nil || !own.Active {
+		t.Fatalf("opt in to SACCO: %+v %v", own, err)
 	}
 	amt := decimal.NewFromInt(1500)
-	if r, err := svc.CustomiseComponent(ctx, tenantA, sacco, ComponentChoice{Amount: &amt}); err != nil || !r.Customised || !r.Amount.Equal(amt) || !r.Active {
+	own.Amount = amt
+	if r, err := svc.SaveComponent(ctx, tenantA, *own); err != nil || !r.Customised || !r.Amount.Equal(amt) || !r.Active {
 		t.Fatalf("customise SACCO: %+v %v", r, err)
 	}
 	if n := client.PayrollComponent.Query().CountX(ctx); n != len(PlatformCatalogue()) {

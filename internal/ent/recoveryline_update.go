@@ -113,6 +113,20 @@ func (_u *RecoveryLineUpdate) SetNillableAmount(v *decimal.Decimal) *RecoveryLin
 	return _u
 }
 
+// SetInterest sets the "interest" field.
+func (_u *RecoveryLineUpdate) SetInterest(v decimal.Decimal) *RecoveryLineUpdate {
+	_u.mutation.SetInterest(v)
+	return _u
+}
+
+// SetNillableInterest sets the "interest" field if the given value is not nil.
+func (_u *RecoveryLineUpdate) SetNillableInterest(v *decimal.Decimal) *RecoveryLineUpdate {
+	if v != nil {
+		_u.SetInterest(*v)
+	}
+	return _u
+}
+
 // SetBatchRef sets the "batch_ref" field.
 func (_u *RecoveryLineUpdate) SetBatchRef(v string) *RecoveryLineUpdate {
 	_u.mutation.SetBatchRef(v)
@@ -218,6 +232,9 @@ func (_u *RecoveryLineUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if value, ok := _u.mutation.Amount(); ok {
 		_spec.SetField(recoveryline.FieldAmount, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.Interest(); ok {
+		_spec.SetField(recoveryline.FieldInterest, field.TypeOther, value)
 	}
 	if value, ok := _u.mutation.BatchRef(); ok {
 		_spec.SetField(recoveryline.FieldBatchRef, field.TypeString, value)
@@ -328,6 +345,20 @@ func (_u *RecoveryLineUpdateOne) SetAmount(v decimal.Decimal) *RecoveryLineUpdat
 func (_u *RecoveryLineUpdateOne) SetNillableAmount(v *decimal.Decimal) *RecoveryLineUpdateOne {
 	if v != nil {
 		_u.SetAmount(*v)
+	}
+	return _u
+}
+
+// SetInterest sets the "interest" field.
+func (_u *RecoveryLineUpdateOne) SetInterest(v decimal.Decimal) *RecoveryLineUpdateOne {
+	_u.mutation.SetInterest(v)
+	return _u
+}
+
+// SetNillableInterest sets the "interest" field if the given value is not nil.
+func (_u *RecoveryLineUpdateOne) SetNillableInterest(v *decimal.Decimal) *RecoveryLineUpdateOne {
+	if v != nil {
+		_u.SetInterest(*v)
 	}
 	return _u
 }
@@ -467,6 +498,9 @@ func (_u *RecoveryLineUpdateOne) sqlSave(ctx context.Context) (_node *RecoveryLi
 	}
 	if value, ok := _u.mutation.Amount(); ok {
 		_spec.SetField(recoveryline.FieldAmount, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.Interest(); ok {
+		_spec.SetField(recoveryline.FieldInterest, field.TypeOther, value)
 	}
 	if value, ok := _u.mutation.BatchRef(); ok {
 		_spec.SetField(recoveryline.FieldBatchRef, field.TypeString, value)

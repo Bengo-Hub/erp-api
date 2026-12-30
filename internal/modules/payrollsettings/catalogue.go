@@ -93,6 +93,8 @@ func PlatformCatalogue() []CatalogueItem {
 		e("piece_work", "Piece Work", ManagedPieceRates, "taxable", "perpiece", "Approved piece output at the piece rates."),
 		e("bonus", "Bonus", "", "taxable", "monthly", "Performance or annual bonus."),
 		e("commission", "Commission", "", "taxable", "commission", "Sales commission."),
+		e("directors_fee", "Director's Fees", "", "taxable", "monthly", "Fees for serving on the Board, taxed like employment income."),
+		e("sitting_allowance", "Board Sitting Allowance", "", "taxable", "monthly", "Paid to a director for each Board or committee meeting attended, taxed like employment income."),
 		e("leave_pay", "Leave Pay", "", "taxable", "monthly", "Leave allowance or pay for leave days."),
 		e("arrears", "Salary Arrears", "", "taxable", "monthly", "Pay owed from earlier periods."),
 		e("per_diem", "Per Diem", "", "nontaxable", "perday", "Daily subsistence while travelling on duty; the excess over the KRA limit is taxable."),

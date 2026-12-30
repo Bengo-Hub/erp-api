@@ -69,6 +69,20 @@ func (_c *RecoveryLineCreate) SetNillableAmount(v *decimal.Decimal) *RecoveryLin
 	return _c
 }
 
+// SetInterest sets the "interest" field.
+func (_c *RecoveryLineCreate) SetInterest(v decimal.Decimal) *RecoveryLineCreate {
+	_c.mutation.SetInterest(v)
+	return _c
+}
+
+// SetNillableInterest sets the "interest" field if the given value is not nil.
+func (_c *RecoveryLineCreate) SetNillableInterest(v *decimal.Decimal) *RecoveryLineCreate {
+	if v != nil {
+		_c.SetInterest(*v)
+	}
+	return _c
+}
+
 // SetBatchRef sets the "batch_ref" field.
 func (_c *RecoveryLineCreate) SetBatchRef(v string) *RecoveryLineCreate {
 	_c.mutation.SetBatchRef(v)
@@ -164,6 +178,10 @@ func (_c *RecoveryLineCreate) defaults() {
 		v := recoveryline.DefaultAmount
 		_c.mutation.SetAmount(v)
 	}
+	if _, ok := _c.mutation.Interest(); !ok {
+		v := recoveryline.DefaultInterest
+		_c.mutation.SetInterest(v)
+	}
 	if _, ok := _c.mutation.Applied(); !ok {
 		v := recoveryline.DefaultApplied
 		_c.mutation.SetApplied(v)
@@ -202,6 +220,9 @@ func (_c *RecoveryLineCreate) check() error {
 	}
 	if _, ok := _c.mutation.Amount(); !ok {
 		return &ValidationError{Name: "amount", err: errors.New(`ent: missing required field "RecoveryLine.amount"`)}
+	}
+	if _, ok := _c.mutation.Interest(); !ok {
+		return &ValidationError{Name: "interest", err: errors.New(`ent: missing required field "RecoveryLine.interest"`)}
 	}
 	if _, ok := _c.mutation.Applied(); !ok {
 		return &ValidationError{Name: "applied", err: errors.New(`ent: missing required field "RecoveryLine.applied"`)}
@@ -268,6 +289,10 @@ func (_c *RecoveryLineCreate) createSpec() (*RecoveryLine, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.Amount(); ok {
 		_spec.SetField(recoveryline.FieldAmount, field.TypeOther, value)
 		_node.Amount = value
+	}
+	if value, ok := _c.mutation.Interest(); ok {
+		_spec.SetField(recoveryline.FieldInterest, field.TypeOther, value)
+		_node.Interest = value
 	}
 	if value, ok := _c.mutation.BatchRef(); ok {
 		_spec.SetField(recoveryline.FieldBatchRef, field.TypeString, value)
@@ -402,6 +427,18 @@ func (u *RecoveryLineUpsert) SetAmount(v decimal.Decimal) *RecoveryLineUpsert {
 // UpdateAmount sets the "amount" field to the value that was provided on create.
 func (u *RecoveryLineUpsert) UpdateAmount() *RecoveryLineUpsert {
 	u.SetExcluded(recoveryline.FieldAmount)
+	return u
+}
+
+// SetInterest sets the "interest" field.
+func (u *RecoveryLineUpsert) SetInterest(v decimal.Decimal) *RecoveryLineUpsert {
+	u.Set(recoveryline.FieldInterest, v)
+	return u
+}
+
+// UpdateInterest sets the "interest" field to the value that was provided on create.
+func (u *RecoveryLineUpsert) UpdateInterest() *RecoveryLineUpsert {
+	u.SetExcluded(recoveryline.FieldInterest)
 	return u
 }
 
@@ -567,6 +604,20 @@ func (u *RecoveryLineUpsertOne) SetAmount(v decimal.Decimal) *RecoveryLineUpsert
 func (u *RecoveryLineUpsertOne) UpdateAmount() *RecoveryLineUpsertOne {
 	return u.Update(func(s *RecoveryLineUpsert) {
 		s.UpdateAmount()
+	})
+}
+
+// SetInterest sets the "interest" field.
+func (u *RecoveryLineUpsertOne) SetInterest(v decimal.Decimal) *RecoveryLineUpsertOne {
+	return u.Update(func(s *RecoveryLineUpsert) {
+		s.SetInterest(v)
+	})
+}
+
+// UpdateInterest sets the "interest" field to the value that was provided on create.
+func (u *RecoveryLineUpsertOne) UpdateInterest() *RecoveryLineUpsertOne {
+	return u.Update(func(s *RecoveryLineUpsert) {
+		s.UpdateInterest()
 	})
 }
 
@@ -904,6 +955,20 @@ func (u *RecoveryLineUpsertBulk) SetAmount(v decimal.Decimal) *RecoveryLineUpser
 func (u *RecoveryLineUpsertBulk) UpdateAmount() *RecoveryLineUpsertBulk {
 	return u.Update(func(s *RecoveryLineUpsert) {
 		s.UpdateAmount()
+	})
+}
+
+// SetInterest sets the "interest" field.
+func (u *RecoveryLineUpsertBulk) SetInterest(v decimal.Decimal) *RecoveryLineUpsertBulk {
+	return u.Update(func(s *RecoveryLineUpsert) {
+		s.SetInterest(v)
+	})
+}
+
+// UpdateInterest sets the "interest" field to the value that was provided on create.
+func (u *RecoveryLineUpsertBulk) UpdateInterest() *RecoveryLineUpsertBulk {
+	return u.Update(func(s *RecoveryLineUpsert) {
+		s.UpdateInterest()
 	})
 }
 

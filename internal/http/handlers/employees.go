@@ -285,6 +285,9 @@ type updateEmployeeBody struct {
 	AttendanceMode *string `json:"attendance_mode"`
 	// WorksAsStaff puts a director or shareholder under the staff rules (attendance, leave).
 	WorksAsStaff *bool `json:"works_as_staff"`
+	// PaidThroughPayroll puts a director or shareholder on the payroll run ("yes") or keeps them off
+	// it ("no"); "" lets their salary and the staff mark decide.
+	PaidThroughPayroll *string `json:"paid_through_payroll"`
 }
 
 // Update edits a tenant-scoped employee (PUT/PATCH /hrm/employees/{id}).
@@ -349,24 +352,25 @@ func (h *EmployeesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	row, err := h.svc.Update(r.Context(), scope.TenantID, id, employees.UpdateInput{
-		DateOfBirth:       dob,
-		MiddleName:        body.MiddleName,
-		AttendanceMode:    body.AttendanceMode,
-		WorksAsStaff:      body.WorksAsStaff,
-		WorkShiftID:       workShiftID,
-		FirstName:         body.FirstName,
-		LastName:          body.LastName,
-		Email:             body.Email,
-		Gender:            body.Gender,
-		NationalID:        body.NationalID,
-		PinNo:             body.PinNo,
-		ShifOrNhifNumber:  body.ShifOrNhifNumber,
-		NssfNo:            body.NssfNo,
-		ResidentialStatus: body.ResidentialStatus,
-		EmployeeNumber:    body.EmployeeNumber,
-		Terminated:        body.Terminated,
-		IsDirector:        body.IsDirector,
-		IsShareholder:     body.IsShareholder,
+		DateOfBirth:        dob,
+		MiddleName:         body.MiddleName,
+		AttendanceMode:     body.AttendanceMode,
+		WorksAsStaff:       body.WorksAsStaff,
+		PaidThroughPayroll: body.PaidThroughPayroll,
+		WorkShiftID:        workShiftID,
+		FirstName:          body.FirstName,
+		LastName:           body.LastName,
+		Email:              body.Email,
+		Gender:             body.Gender,
+		NationalID:         body.NationalID,
+		PinNo:              body.PinNo,
+		ShifOrNhifNumber:   body.ShifOrNhifNumber,
+		NssfNo:             body.NssfNo,
+		ResidentialStatus:  body.ResidentialStatus,
+		EmployeeNumber:     body.EmployeeNumber,
+		Terminated:         body.Terminated,
+		IsDirector:         body.IsDirector,
+		IsShareholder:      body.IsShareholder,
 	})
 	if ent.IsNotFound(err) {
 		writeError(w, http.StatusNotFound, "not_found", "employee not found")

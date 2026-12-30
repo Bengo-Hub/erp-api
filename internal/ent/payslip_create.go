@@ -79,6 +79,20 @@ func (_c *PayslipCreate) SetNillableApproverID(v *uuid.UUID) *PayslipCreate {
 	return _c
 }
 
+// SetPayType sets the "pay_type" field.
+func (_c *PayslipCreate) SetPayType(v string) *PayslipCreate {
+	_c.mutation.SetPayType(v)
+	return _c
+}
+
+// SetNillablePayType sets the "pay_type" field if the given value is not nil.
+func (_c *PayslipCreate) SetNillablePayType(v *string) *PayslipCreate {
+	if v != nil {
+		_c.SetPayType(*v)
+	}
+	return _c
+}
+
 // SetGrossPay sets the "gross_pay" field.
 func (_c *PayslipCreate) SetGrossPay(v decimal.Decimal) *PayslipCreate {
 	_c.mutation.SetGrossPay(v)
@@ -590,6 +604,10 @@ func (_c *PayslipCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *PayslipCreate) defaults() {
+	if _, ok := _c.mutation.PayType(); !ok {
+		v := payslip.DefaultPayType
+		_c.mutation.SetPayType(v)
+	}
 	if _, ok := _c.mutation.GrossPay(); !ok {
 		v := payslip.DefaultGrossPay
 		_c.mutation.SetGrossPay(v)
@@ -711,6 +729,9 @@ func (_c *PayslipCreate) check() error {
 	}
 	if _, ok := _c.mutation.EmployeeID(); !ok {
 		return &ValidationError{Name: "employee_id", err: errors.New(`ent: missing required field "Payslip.employee_id"`)}
+	}
+	if _, ok := _c.mutation.PayType(); !ok {
+		return &ValidationError{Name: "pay_type", err: errors.New(`ent: missing required field "Payslip.pay_type"`)}
 	}
 	if _, ok := _c.mutation.GrossPay(); !ok {
 		return &ValidationError{Name: "gross_pay", err: errors.New(`ent: missing required field "Payslip.gross_pay"`)}
@@ -848,6 +869,10 @@ func (_c *PayslipCreate) createSpec() (*Payslip, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ApproverID(); ok {
 		_spec.SetField(payslip.FieldApproverID, field.TypeUUID, value)
 		_node.ApproverID = &value
+	}
+	if value, ok := _c.mutation.PayType(); ok {
+		_spec.SetField(payslip.FieldPayType, field.TypeString, value)
+		_node.PayType = value
 	}
 	if value, ok := _c.mutation.GrossPay(); ok {
 		_spec.SetField(payslip.FieldGrossPay, field.TypeOther, value)
@@ -1108,6 +1133,18 @@ func (u *PayslipUpsert) UpdateApproverID() *PayslipUpsert {
 // ClearApproverID clears the value of the "approver_id" field.
 func (u *PayslipUpsert) ClearApproverID() *PayslipUpsert {
 	u.SetNull(payslip.FieldApproverID)
+	return u
+}
+
+// SetPayType sets the "pay_type" field.
+func (u *PayslipUpsert) SetPayType(v string) *PayslipUpsert {
+	u.Set(payslip.FieldPayType, v)
+	return u
+}
+
+// UpdatePayType sets the "pay_type" field to the value that was provided on create.
+func (u *PayslipUpsert) UpdatePayType() *PayslipUpsert {
+	u.SetExcluded(payslip.FieldPayType)
 	return u
 }
 
@@ -1670,6 +1707,20 @@ func (u *PayslipUpsertOne) UpdateApproverID() *PayslipUpsertOne {
 func (u *PayslipUpsertOne) ClearApproverID() *PayslipUpsertOne {
 	return u.Update(func(s *PayslipUpsert) {
 		s.ClearApproverID()
+	})
+}
+
+// SetPayType sets the "pay_type" field.
+func (u *PayslipUpsertOne) SetPayType(v string) *PayslipUpsertOne {
+	return u.Update(func(s *PayslipUpsert) {
+		s.SetPayType(v)
+	})
+}
+
+// UpdatePayType sets the "pay_type" field to the value that was provided on create.
+func (u *PayslipUpsertOne) UpdatePayType() *PayslipUpsertOne {
+	return u.Update(func(s *PayslipUpsert) {
+		s.UpdatePayType()
 	})
 }
 
@@ -2469,6 +2520,20 @@ func (u *PayslipUpsertBulk) UpdateApproverID() *PayslipUpsertBulk {
 func (u *PayslipUpsertBulk) ClearApproverID() *PayslipUpsertBulk {
 	return u.Update(func(s *PayslipUpsert) {
 		s.ClearApproverID()
+	})
+}
+
+// SetPayType sets the "pay_type" field.
+func (u *PayslipUpsertBulk) SetPayType(v string) *PayslipUpsertBulk {
+	return u.Update(func(s *PayslipUpsert) {
+		s.SetPayType(v)
+	})
+}
+
+// UpdatePayType sets the "pay_type" field to the value that was provided on create.
+func (u *PayslipUpsertBulk) UpdatePayType() *PayslipUpsertBulk {
+	return u.Update(func(s *PayslipUpsert) {
+		s.UpdatePayType()
 	})
 }
 

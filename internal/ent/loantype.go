@@ -31,6 +31,16 @@ type LoanType struct {
 	IsActive bool `json:"is_active,omitempty"`
 	// RoundOff holds the value of the "round_off" field.
 	RoundOff decimal.Decimal `json:"round_off,omitempty"`
+	// InterestRate holds the value of the "interest_rate" field.
+	InterestRate decimal.Decimal `json:"interest_rate,omitempty"`
+	// none | flat | reducing
+	InterestMethod string `json:"interest_method,omitempty"`
+	// What the rate covers: year | month | once
+	InterestPeriod string `json:"interest_period,omitempty"`
+	// Usual number of monthly installments, 0 = decided per loan
+	Installments int `json:"installments,omitempty"`
+	// The company's own money, so fringe benefit tax applies when the interest is below the market rate
+	FringeBenefit bool `json:"fringe_benefit,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
@@ -43,11 +53,13 @@ func (*LoanType) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case loantype.FieldRoundOff:
+		case loantype.FieldRoundOff, loantype.FieldInterestRate:
 			values[i] = new(decimal.Decimal)
-		case loantype.FieldIsActive:
+		case loantype.FieldIsActive, loantype.FieldFringeBenefit:
 			values[i] = new(sql.NullBool)
-		case loantype.FieldWbCode, loantype.FieldAccountCode, loantype.FieldTitle:
+		case loantype.FieldInstallments:
+			values[i] = new(sql.NullInt64)
+		case loantype.FieldWbCode, loantype.FieldAccountCode, loantype.FieldTitle, loantype.FieldInterestMethod, loantype.FieldInterestPeriod:
 			values[i] = new(sql.NullString)
 		case loantype.FieldCreatedAt, loantype.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -111,6 +123,36 @@ func (_m *LoanType) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field round_off", values[i])
 			} else if value != nil {
 				_m.RoundOff = *value
+			}
+		case loantype.FieldInterestRate:
+			if value, ok := values[i].(*decimal.Decimal); !ok {
+				return fmt.Errorf("unexpected type %T for field interest_rate", values[i])
+			} else if value != nil {
+				_m.InterestRate = *value
+			}
+		case loantype.FieldInterestMethod:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field interest_method", values[i])
+			} else if value.Valid {
+				_m.InterestMethod = value.String
+			}
+		case loantype.FieldInterestPeriod:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field interest_period", values[i])
+			} else if value.Valid {
+				_m.InterestPeriod = value.String
+			}
+		case loantype.FieldInstallments:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field installments", values[i])
+			} else if value.Valid {
+				_m.Installments = int(value.Int64)
+			}
+		case loantype.FieldFringeBenefit:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field fringe_benefit", values[i])
+			} else if value.Valid {
+				_m.FringeBenefit = value.Bool
 			}
 		case loantype.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -181,6 +223,21 @@ func (_m *LoanType) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("round_off=")
 	builder.WriteString(fmt.Sprintf("%v", _m.RoundOff))
+	builder.WriteString(", ")
+	builder.WriteString("interest_rate=")
+	builder.WriteString(fmt.Sprintf("%v", _m.InterestRate))
+	builder.WriteString(", ")
+	builder.WriteString("interest_method=")
+	builder.WriteString(_m.InterestMethod)
+	builder.WriteString(", ")
+	builder.WriteString("interest_period=")
+	builder.WriteString(_m.InterestPeriod)
+	builder.WriteString(", ")
+	builder.WriteString("installments=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Installments))
+	builder.WriteString(", ")
+	builder.WriteString("fringe_benefit=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FringeBenefit))
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

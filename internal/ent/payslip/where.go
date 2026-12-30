@@ -81,6 +81,11 @@ func ApproverID(v uuid.UUID) predicate.Payslip {
 	return predicate.Payslip(sql.FieldEQ(FieldApproverID, v))
 }
 
+// PayType applies equality check predicate on the "pay_type" field. It's identical to PayTypeEQ.
+func PayType(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldEQ(FieldPayType, v))
+}
+
 // GrossPay applies equality check predicate on the "gross_pay" field. It's identical to GrossPayEQ.
 func GrossPay(v decimal.Decimal) predicate.Payslip {
 	return predicate.Payslip(sql.FieldEQ(FieldGrossPay, v))
@@ -474,6 +479,71 @@ func ApproverIDIsNil() predicate.Payslip {
 // ApproverIDNotNil applies the NotNil predicate on the "approver_id" field.
 func ApproverIDNotNil() predicate.Payslip {
 	return predicate.Payslip(sql.FieldNotNull(FieldApproverID))
+}
+
+// PayTypeEQ applies the EQ predicate on the "pay_type" field.
+func PayTypeEQ(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldEQ(FieldPayType, v))
+}
+
+// PayTypeNEQ applies the NEQ predicate on the "pay_type" field.
+func PayTypeNEQ(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldNEQ(FieldPayType, v))
+}
+
+// PayTypeIn applies the In predicate on the "pay_type" field.
+func PayTypeIn(vs ...string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldIn(FieldPayType, vs...))
+}
+
+// PayTypeNotIn applies the NotIn predicate on the "pay_type" field.
+func PayTypeNotIn(vs ...string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldNotIn(FieldPayType, vs...))
+}
+
+// PayTypeGT applies the GT predicate on the "pay_type" field.
+func PayTypeGT(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldGT(FieldPayType, v))
+}
+
+// PayTypeGTE applies the GTE predicate on the "pay_type" field.
+func PayTypeGTE(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldGTE(FieldPayType, v))
+}
+
+// PayTypeLT applies the LT predicate on the "pay_type" field.
+func PayTypeLT(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldLT(FieldPayType, v))
+}
+
+// PayTypeLTE applies the LTE predicate on the "pay_type" field.
+func PayTypeLTE(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldLTE(FieldPayType, v))
+}
+
+// PayTypeContains applies the Contains predicate on the "pay_type" field.
+func PayTypeContains(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldContains(FieldPayType, v))
+}
+
+// PayTypeHasPrefix applies the HasPrefix predicate on the "pay_type" field.
+func PayTypeHasPrefix(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldHasPrefix(FieldPayType, v))
+}
+
+// PayTypeHasSuffix applies the HasSuffix predicate on the "pay_type" field.
+func PayTypeHasSuffix(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldHasSuffix(FieldPayType, v))
+}
+
+// PayTypeEqualFold applies the EqualFold predicate on the "pay_type" field.
+func PayTypeEqualFold(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldEqualFold(FieldPayType, v))
+}
+
+// PayTypeContainsFold applies the ContainsFold predicate on the "pay_type" field.
+func PayTypeContainsFold(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldContainsFold(FieldPayType, v))
 }
 
 // GrossPayEQ applies the EQ predicate on the "gross_pay" field.

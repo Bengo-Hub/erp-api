@@ -66,6 +66,7 @@ func (d *Disburser) buildBreakdown(ctx context.Context, tenantID uuid.UUID, slip
 		amount      decimal.Decimal
 	}
 	others := map[string]*other{}
+	withheldTax := decimal.Zero // from consultants
 	componentIDs := map[uuid.UUID]bool{}
 	for _, l := range lines {
 		switch {
@@ -75,6 +76,8 @@ func (d *Disburser) buildBreakdown(ctx context.Context, tenantID uuid.UUID, slip
 			}
 		case recoveryCodes[l.Code]:
 			recoveries[l.Code] = recoveries[l.Code].Add(l.CashAmount)
+		case l.Code == CodeWithholdingTax:
+			withheldTax = withheldTax.Add(l.CashAmount)
 		case l.ComponentID != nil:
 			o, ok := others[l.ComponentID.String()]
 			if !ok {
@@ -99,7 +102,7 @@ func (d *Disburser) buildBreakdown(ctx context.Context, tenantID uuid.UUID, slip
 			}
 		}
 	}
-	loanByCode, err := d.loanRecoveriesByAccount(ctx, tenantID, ids)
+	loanByCode, interest, err := d.loanRecoveriesByAccount(ctx, tenantID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -125,9 +128,12 @@ func (d *Disburser) buildBreakdown(ctx context.Context, tenantID uuid.UUID, slip
 		loanPlaced = loanPlaced.Add(amt)
 		placed = placed.Add(amt)
 	}
+	if interest.IsPositive() {
+		recOut = append(recOut, map[string]any{"type": "loan_interest", "amount": interest.StringFixed(2)})
+	}
 	for typ, amt := range recoveries {
 		if typ == "loan" {
-			amt = amt.Sub(loanPlaced) // the part without a loan type account code
+			amt = amt.Sub(loanPlaced).Sub(interest) // the part without a loan type account code
 		}
 		if amt.IsPositive() {
 			recOut = append(recOut, map[string]any{"type": typ, "amount": amt.StringFixed(2)})
@@ -145,6 +151,11 @@ func (d *Disburser) buildBreakdown(ctx context.Context, tenantID uuid.UUID, slip
 		otherOut = append(otherOut, e)
 		placed = placed.Add(o.amount)
 	}
+	if withheldTax.IsPositive() {
+		otherOut = append(otherOut, map[string]any{"code": CodeWithholdingTax, "title": "Withholding Tax",
+			"account_code": whtPayableAccount, "amount": withheldTax.StringFixed(2)})
+		placed = placed.Add(withheldTax)
+	}
 	if placed.GreaterThan(withheld) {
 		if d.log != nil {
 			d.log.Warn("payroll breakdown places more than was withheld; sending the totals only")
@@ -154,14 +165,17 @@ func (d *Disburser) buildBreakdown(ctx context.Context, tenantID uuid.UUID, slip
 	return map[string]any{"employee": empOut, "employer": erOut, "recoveries": recOut, "other_deductions": otherOut}, nil
 }
 
-// loanRecoveriesByAccount sums the run's loan recoveries per loan type account code (only loan
-// types that carry one).
-func (d *Disburser) loanRecoveriesByAccount(ctx context.Context, tenantID uuid.UUID, slipIDs []uuid.UUID) (map[string]decimal.Decimal, error) {
+// whtPayableAccount is the ledger account for withholding tax owed to KRA.
+const whtPayableAccount = "2550"
+
+// loanRecoveriesByAccount sums what the run's loan recoveries repay of the loans per loan type
+// account code (only loan types that carry one), and the interest in all of them.
+func (d *Disburser) loanRecoveriesByAccount(ctx context.Context, tenantID uuid.UUID, slipIDs []uuid.UUID) (byAccount map[string]decimal.Decimal, interest decimal.Decimal, err error) {
 	out := map[string]decimal.Decimal{}
 	recs, err := d.orm.RecoveryLine.Query().Where(recoveryline.TenantID(tenantID), recoveryline.PayslipIDIn(slipIDs...),
 		recoveryline.RecoverableTypeEQ(recoveryline.RecoverableTypeLoan)).All(ctx)
 	if err != nil || len(recs) == 0 {
-		return out, err
+		return out, interest, err
 	}
 	loanIDs := map[uuid.UUID]bool{}
 	for _, r := range recs {
@@ -172,7 +186,7 @@ func (d *Disburser) loanRecoveriesByAccount(ctx context.Context, tenantID uuid.U
 	for _, chunk := range chunkIDs(loanIDs) {
 		loans, err := d.orm.EmployeeLoan.Query().Where(employeeloan.TenantID(tenantID), employeeloan.IDIn(chunk...), employeeloan.LoanTypeIDNotNil()).All(ctx)
 		if err != nil {
-			return nil, err
+			return nil, interest, err
 		}
 		for _, l := range loans {
 			typeOf[l.ID] = *l.LoanTypeID
@@ -183,7 +197,7 @@ func (d *Disburser) loanRecoveriesByAccount(ctx context.Context, tenantID uuid.U
 	for _, chunk := range chunkIDs(typeIDs) {
 		types, err := d.orm.LoanType.Query().Where(loantype.IDIn(chunk...), loantype.AccountCodeNotNil()).All(ctx)
 		if err != nil {
-			return nil, err
+			return nil, interest, err
 		}
 		for _, t := range types {
 			if c := strings.TrimSpace(*t.AccountCode); c != "" {
@@ -192,9 +206,10 @@ func (d *Disburser) loanRecoveriesByAccount(ctx context.Context, tenantID uuid.U
 		}
 	}
 	for _, r := range recs {
+		interest = interest.Add(r.Interest)
 		if c := codeOf[typeOf[r.RecoverableID]]; c != "" {
-			out[c] = out[c].Add(r.Amount)
+			out[c] = out[c].Add(r.Amount.Sub(r.Interest))
 		}
 	}
-	return out, nil
+	return out, interest, nil
 }

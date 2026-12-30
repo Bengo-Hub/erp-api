@@ -8,6 +8,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
+	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 )
 
 // StaffPurchaseSettlement is emitted (per staff purchase) when a payroll batch recovers against a
@@ -52,11 +53,13 @@ func applyRecoveries(ctx context.Context, tx *ent.Tx, tenantID uuid.UUID, paysli
 			if e != nil {
 				return nil, e
 			}
-			repaid := l.AmountRepaid.Add(ln.Amount)
+			l.AmountRepaid = l.AmountRepaid.Add(ln.Amount.Sub(ln.Interest))
+			l.InterestPaid = l.InterestPaid.Add(ln.Interest)
 			upd := tx.EmployeeLoan.UpdateOneID(l.ID).
-				SetAmountRepaid(repaid).
+				SetAmountRepaid(l.AmountRepaid).
+				SetInterestPaid(l.InterestPaid).
 				SetNoOfInstallmentsPaid(l.NoOfInstallmentsPaid + 1)
-			if repaid.GreaterThanOrEqual(l.PrincipalAmount) {
+			if loans.Of(l).Cleared() {
 				upd = upd.SetIsActive(false)
 			}
 			if _, e := upd.Save(ctx); e != nil {
@@ -152,12 +155,13 @@ func reverseRecoveries(ctx context.Context, tx *ent.Tx, tenantID uuid.UUID, pays
 			if e != nil {
 				return nil, e
 			}
-			repaid := l.AmountRepaid.Sub(ln.Amount)
+			repaid := l.AmountRepaid.Sub(ln.Amount.Sub(ln.Interest))
 			pcount := l.NoOfInstallmentsPaid - 1
 			if pcount < 0 {
 				pcount = 0
 			}
-			if _, e := tx.EmployeeLoan.UpdateOneID(l.ID).SetAmountRepaid(clampZero(repaid)).SetNoOfInstallmentsPaid(pcount).SetIsActive(true).Save(ctx); e != nil {
+			if _, e := tx.EmployeeLoan.UpdateOneID(l.ID).SetAmountRepaid(clampZero(repaid)).SetInterestPaid(clampZero(l.InterestPaid.Sub(ln.Interest))).
+				SetNoOfInstallmentsPaid(pcount).SetIsActive(true).Save(ctx); e != nil {
 				return nil, e
 			}
 		case recoveryline.RecoverableTypeAdvance:

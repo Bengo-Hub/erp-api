@@ -43,6 +43,12 @@ func recurring(b *ent.EmployeeBenefit, period time.Time) bool {
 	return b.EndDate == nil || b.EndDate.After(employees.MonthEnd(period))
 }
 
+// employerPart is what the employer adds to a deduction (a pension scheme the company also pays into):
+// a fixed amount, or a percentage of the same base as the employee's part.
+func employerPart(rc payrollsettings.ResolvedComponent, basic, gross decimal.Decimal) decimal.Decimal {
+	return payrollsettings.AssignmentTerms{Amount: rc.EmployerAmount, Percentage: rc.EmployerPercentage, Base: rc.PercentOf}.For(basic, gross)
+}
+
 // applyAssignedComponents adds the employee's assigned earnings and deductions for the period to
 // the engine input and the payslip items. Rules:
 //   - only assignments whose months cover the period, on components the tenant has switched on
@@ -72,7 +78,7 @@ func (in *runInputs) applyAssignedComponents(p RunParams, empID uuid.UUID, basic
 			continue
 		}
 		rc := in.components[*b.ComponentID]
-		if !rc.Active || rc.Statutory || rc.ManagedBy != "" {
+		if !rc.Active || rc.Statutory || rc.ManagedBy != "" || !rc.InForce(p.Period) {
 			continue
 		}
 		d := due{row: b, rc: rc, terms: payrollsettings.Terms(b, rc)}
@@ -177,6 +183,10 @@ func (in *runInputs) applyAssignedComponents(p RunParams, empID uuid.UUID, basic
 			ComponentID: d.rc.Component.ID, Code: d.rc.Code, Label: d.rc.Title, Phase: phase,
 			Amount: amt, Index: len(ei.OtherDeductions),
 		})
+		if part := employerPart(d.rc, basic, gross); part.IsPositive() {
+			cid := d.rc.Component.ID
+			items.EmployerParts = append(items.EmployerParts, LabeledAmount{ComponentID: &cid, Code: d.rc.Code, Label: d.rc.Title + " (employer)", Amount: part})
+		}
 		ei.OtherDeductions = append(ei.OtherDeductions, payrollengine.Deduction{
 			Phase: phase, Priority: d.rc.Component.DeductionPriority, Amount: amt,
 			ByLaw: in.limits.IsByLaw(d.rc.Code, d.rc.Component.ID),

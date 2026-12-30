@@ -1,10 +1,12 @@
 package employees
 
 import (
+	"errors"
 	"fmt"
 
 	entsql "entgo.io/ent/dialect/sql"
 
+	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/inherited"
@@ -20,6 +22,35 @@ var OfficerPaySpec = inherited.Spec[OfficerPay]{Key: KeyOfficerPay, Default: Def
 // metaWorksAsStaff marks a director or shareholder who is also employed here, so the staff rules
 // apply to them whatever the company decided for directors.
 const metaWorksAsStaff = "works_as_staff"
+
+// metaPaidThroughPayroll is HR's own word on whether a director or shareholder is on the payroll:
+// PayrollYes or PayrollNo. Without it the facts decide (OfficerOnPayroll).
+const metaPaidThroughPayroll = "paid_through_payroll"
+
+// The choices for a director or shareholder.
+const (
+	PayrollYes = "yes" // on the payroll run
+	PayrollNo  = "no"  // paid another way, by dividends for example
+)
+
+// ErrPaidThroughPayroll refuses an unknown choice.
+var ErrPaidThroughPayroll = errors.New("paid_through_payroll must be yes, no or empty")
+
+// OfficerOnPayroll reports whether somebody belongs on the payroll run. Staff always do. A director or
+// shareholder does when HR says so; without HR's word, when they also work here as staff or have a
+// salary. The others are paid outside payroll (dividends) and are not missing from the run.
+func OfficerOnPayroll(e *ent.Employee, hasSalary bool) bool {
+	if !e.IsDirector && !e.IsShareholder {
+		return true
+	}
+	switch e.Metadata[metaPaidThroughPayroll] {
+	case PayrollYes:
+		return true
+	case PayrollNo:
+		return false
+	}
+	return hasSalary || e.Metadata[metaWorksAsStaff] == "true"
+}
 
 // UnderStaffRules is the condition for the people a staff rule applies to: everyone, except
 // directors and shareholders who do not also work here as staff. toOfficers is the company's choice

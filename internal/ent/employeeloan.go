@@ -37,8 +37,16 @@ type EmployeeLoan struct {
 	MonthlyInstallment decimal.Decimal `json:"monthly_installment,omitempty"`
 	// InterestRate holds the value of the "interest_rate" field.
 	InterestRate decimal.Decimal `json:"interest_rate,omitempty"`
-	// Reducing Balance | Fixed
+	// none | flat | reducing; empty = no interest is charged
 	InterestFormula *string `json:"interest_formula,omitempty"`
+	// What the rate covers: year | month | once
+	InterestPeriod string `json:"interest_period,omitempty"`
+	// TotalInterest holds the value of the "total_interest" field.
+	TotalInterest decimal.Decimal `json:"total_interest,omitempty"`
+	// Number of monthly installments agreed, 0 = not recorded
+	Installments int `json:"installments,omitempty"`
+	// Counts for fringe benefit tax (the company's own money)
+	FringeBenefit bool `json:"fringe_benefit,omitempty"`
 	// IsActive holds the value of the "is_active" field.
 	IsActive bool `json:"is_active,omitempty"`
 	// StartDate holds the value of the "start_date" field.
@@ -59,13 +67,13 @@ func (*EmployeeLoan) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case employeeloan.FieldLoanTypeID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case employeeloan.FieldPrincipalAmount, employeeloan.FieldAmountRepaid, employeeloan.FieldInterestPaid, employeeloan.FieldMonthlyInstallment, employeeloan.FieldInterestRate:
+		case employeeloan.FieldPrincipalAmount, employeeloan.FieldAmountRepaid, employeeloan.FieldInterestPaid, employeeloan.FieldMonthlyInstallment, employeeloan.FieldInterestRate, employeeloan.FieldTotalInterest:
 			values[i] = new(decimal.Decimal)
-		case employeeloan.FieldIsActive:
+		case employeeloan.FieldFringeBenefit, employeeloan.FieldIsActive:
 			values[i] = new(sql.NullBool)
-		case employeeloan.FieldNoOfInstallmentsPaid:
+		case employeeloan.FieldNoOfInstallmentsPaid, employeeloan.FieldInstallments:
 			values[i] = new(sql.NullInt64)
-		case employeeloan.FieldInterestFormula:
+		case employeeloan.FieldInterestFormula, employeeloan.FieldInterestPeriod:
 			values[i] = new(sql.NullString)
 		case employeeloan.FieldStartDate, employeeloan.FieldEndDate, employeeloan.FieldCreatedAt, employeeloan.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -153,6 +161,30 @@ func (_m *EmployeeLoan) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.InterestFormula = new(string)
 				*_m.InterestFormula = value.String
+			}
+		case employeeloan.FieldInterestPeriod:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field interest_period", values[i])
+			} else if value.Valid {
+				_m.InterestPeriod = value.String
+			}
+		case employeeloan.FieldTotalInterest:
+			if value, ok := values[i].(*decimal.Decimal); !ok {
+				return fmt.Errorf("unexpected type %T for field total_interest", values[i])
+			} else if value != nil {
+				_m.TotalInterest = *value
+			}
+		case employeeloan.FieldInstallments:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field installments", values[i])
+			} else if value.Valid {
+				_m.Installments = int(value.Int64)
+			}
+		case employeeloan.FieldFringeBenefit:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field fringe_benefit", values[i])
+			} else if value.Valid {
+				_m.FringeBenefit = value.Bool
 			}
 		case employeeloan.FieldIsActive:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -255,6 +287,18 @@ func (_m *EmployeeLoan) String() string {
 		builder.WriteString("interest_formula=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	builder.WriteString("interest_period=")
+	builder.WriteString(_m.InterestPeriod)
+	builder.WriteString(", ")
+	builder.WriteString("total_interest=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TotalInterest))
+	builder.WriteString(", ")
+	builder.WriteString("installments=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Installments))
+	builder.WriteString(", ")
+	builder.WriteString("fringe_benefit=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FringeBenefit))
 	builder.WriteString(", ")
 	builder.WriteString("is_active=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IsActive))

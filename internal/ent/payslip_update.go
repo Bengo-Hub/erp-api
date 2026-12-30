@@ -118,6 +118,20 @@ func (_u *PayslipUpdate) ClearApproverID() *PayslipUpdate {
 	return _u
 }
 
+// SetPayType sets the "pay_type" field.
+func (_u *PayslipUpdate) SetPayType(v string) *PayslipUpdate {
+	_u.mutation.SetPayType(v)
+	return _u
+}
+
+// SetNillablePayType sets the "pay_type" field if the given value is not nil.
+func (_u *PayslipUpdate) SetNillablePayType(v *string) *PayslipUpdate {
+	if v != nil {
+		_u.SetPayType(*v)
+	}
+	return _u
+}
+
 // SetGrossPay sets the "gross_pay" field.
 func (_u *PayslipUpdate) SetGrossPay(v decimal.Decimal) *PayslipUpdate {
 	_u.mutation.SetGrossPay(v)
@@ -668,6 +682,9 @@ func (_u *PayslipUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.ApproverIDCleared() {
 		_spec.ClearField(payslip.FieldApproverID, field.TypeUUID)
 	}
+	if value, ok := _u.mutation.PayType(); ok {
+		_spec.SetField(payslip.FieldPayType, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.GrossPay(); ok {
 		_spec.SetField(payslip.FieldGrossPay, field.TypeOther, value)
 	}
@@ -887,6 +904,20 @@ func (_u *PayslipUpdateOne) SetNillableApproverID(v *uuid.UUID) *PayslipUpdateOn
 // ClearApproverID clears the value of the "approver_id" field.
 func (_u *PayslipUpdateOne) ClearApproverID() *PayslipUpdateOne {
 	_u.mutation.ClearApproverID()
+	return _u
+}
+
+// SetPayType sets the "pay_type" field.
+func (_u *PayslipUpdateOne) SetPayType(v string) *PayslipUpdateOne {
+	_u.mutation.SetPayType(v)
+	return _u
+}
+
+// SetNillablePayType sets the "pay_type" field if the given value is not nil.
+func (_u *PayslipUpdateOne) SetNillablePayType(v *string) *PayslipUpdateOne {
+	if v != nil {
+		_u.SetPayType(*v)
+	}
 	return _u
 }
 
@@ -1469,6 +1500,9 @@ func (_u *PayslipUpdateOne) sqlSave(ctx context.Context) (_node *Payslip, err er
 	}
 	if _u.mutation.ApproverIDCleared() {
 		_spec.ClearField(payslip.FieldApproverID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.PayType(); ok {
+		_spec.SetField(payslip.FieldPayType, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.GrossPay(); ok {
 		_spec.SetField(payslip.FieldGrossPay, field.TypeOther, value)

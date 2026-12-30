@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -18,25 +19,40 @@ import (
 
 // ComponentChoicesKey is the AppSetting key holding a tenant's choices over the platform
 // component catalogue: one small record per component code (on or off, and any values the
-// tenant set). The platform component rows themselves are never copied per tenant.
+// tenant set). The platform component rows themselves are never copied per tenant. A tenant's own
+// component keeps its values on its row and only who gets it here, under the row's id.
 const ComponentChoicesKey = "payroll.components"
 
-// ComponentChoice is a tenant's choice for one platform component.
+// ComponentChoice is a tenant's choice for one component. A nil or empty field follows the
+// component's row; a pointer to zero or to an empty text is a value the tenant cleared.
 type ComponentChoice struct {
 	Active             *bool            `json:"active,omitempty"`
 	Title              string           `json:"title,omitempty"`
+	Description        *string          `json:"description,omitempty"`
 	Amount             *decimal.Decimal `json:"amount,omitempty"`
 	Percentage         *decimal.Decimal `json:"percentage,omitempty"`
+	PercentOf          string           `json:"percent_of,omitempty"`
+	UnitType           string           `json:"unit_type,omitempty"`
+	UnitRate           *decimal.Decimal `json:"unit_rate,omitempty"`
+	Quantity           *decimal.Decimal `json:"quantity,omitempty"`
 	EmployerAmount     *decimal.Decimal `json:"employer_amount,omitempty"`
 	EmployerPercentage *decimal.Decimal `json:"employer_percentage,omitempty"`
+	RegistrationNo     *string          `json:"registration_no,omitempty"`
+	// Months the component applies in, as dates (YYYY-MM-DD).
+	EffectiveFrom *string `json:"effective_from,omitempty"`
+	EffectiveTo   *string `json:"effective_to,omitempty"`
 	// TaxableStatus picks the tenant's tax treatment, e.g. a gratuity paid into a registered
 	// pension scheme (gratuity_pension) over the platform's contract gratuity rule.
 	TaxableStatus string `json:"taxable_status,omitempty"`
+	// AppliesTo is who gets the component: AppliesToEveryone, or empty for the people it is given
+	// to on their own page.
+	AppliesTo string `json:"applies_to,omitempty"`
 }
 
 // customised reports whether the choice changes any value (beyond on or off).
 func (c ComponentChoice) customised() bool {
-	return c.Title != "" || c.Amount != nil || c.Percentage != nil || c.EmployerAmount != nil || c.EmployerPercentage != nil || c.TaxableStatus != ""
+	c.Active = nil
+	return c != ComponentChoice{}
 }
 
 // ResolvedComponent is one payroll component as a tenant sees it, with the values that apply.
@@ -54,14 +70,25 @@ type ResolvedComponent struct {
 	// StatutoryToggle is the engine code of the tenant toggle governing a statutory component.
 	StatutoryToggle string
 
+	// The values that apply, the tenant's own over the platform row.
 	Title              string
+	Description        string
 	Amount             decimal.Decimal
 	Percentage         decimal.Decimal
+	PercentOf          string // PercentOfBasic or PercentOfGross
+	UnitType           string // days, hours or pieces for pay by the unit
+	UnitRate           decimal.Decimal
+	Quantity           decimal.Decimal
 	EmployerAmount     decimal.Decimal
 	EmployerPercentage decimal.Decimal
+	RegistrationNo     string
+	EffectiveFrom      *time.Time
+	EffectiveTo        *time.Time
 	// TaxableStatus is the tax treatment that applies: taxable, nontaxable, gratuity or
-	// gratuity_pension (the tenant's choice over the platform row).
+	// gratuity_pension.
 	TaxableStatus string
+	// AppliesTo is AppliesToEveryone or AppliesToChosen (company_wide.go).
+	AppliesTo string
 }
 
 // choiceKey is the key a platform component's choice is stored under: its code, else its id.
@@ -76,8 +103,17 @@ func choiceKey(c *ent.PayrollComponent) string {
 func resolveComponent(c *ent.PayrollComponent, tenantID, systemTenant uuid.UUID, choices map[string]ComponentChoice, toggles statutoryToggleSet) ResolvedComponent {
 	r := ResolvedComponent{
 		Component: c, Title: c.Title, Statutory: c.Statutory,
-		Amount: c.Amount, Percentage: c.Percentage, EmployerAmount: c.EmployerAmount, EmployerPercentage: c.EmployerPercentage,
-		TaxableStatus: c.TaxableStatus,
+		Amount: c.Amount, Percentage: c.Percentage, PercentOf: percentBase(c.PercentOf),
+		UnitType: c.UnitType, UnitRate: c.UnitRate, Quantity: c.Quantity,
+		EmployerAmount: c.EmployerAmount, EmployerPercentage: c.EmployerPercentage,
+		EffectiveFrom: c.EffectiveFrom, EffectiveTo: c.EffectiveTo,
+		TaxableStatus: c.TaxableStatus, AppliesTo: AppliesToChosen,
+	}
+	if c.Description != nil {
+		r.Description = *c.Description
+	}
+	if c.RegistrationNo != nil {
+		r.RegistrationNo = *c.RegistrationNo
 	}
 	if c.WbCode != nil {
 		r.Code = *c.WbCode
@@ -92,6 +128,9 @@ func resolveComponent(c *ent.PayrollComponent, tenantID, systemTenant uuid.UUID,
 			r.ManagedBy = it.ManagedBy
 		}
 		r.Active, r.DefaultActive = c.IsActive, c.IsActive
+		if !isPlatformRow && choices[c.ID.String()].AppliesTo == AppliesToEveryone {
+			r.AppliesTo = AppliesToEveryone
+		}
 		return r
 	}
 	r.Source = SourcePlatform
@@ -117,24 +156,7 @@ func resolveComponent(c *ent.PayrollComponent, tenantID, systemTenant uuid.UUID,
 	if ch.customised() {
 		r.Customised = true
 		r.Source = SourceTenant
-		if ch.Title != "" {
-			r.Title = ch.Title
-		}
-		if ch.Amount != nil {
-			r.Amount = *ch.Amount
-		}
-		if ch.Percentage != nil {
-			r.Percentage = *ch.Percentage
-		}
-		if ch.EmployerAmount != nil {
-			r.EmployerAmount = *ch.EmployerAmount
-		}
-		if ch.EmployerPercentage != nil {
-			r.EmployerPercentage = *ch.EmployerPercentage
-		}
-		if ch.TaxableStatus != "" {
-			r.TaxableStatus = ch.TaxableStatus
-		}
+		ch.applyTo(&r)
 	}
 	return r
 }
@@ -306,70 +328,6 @@ func (s *Service) SetComponentActive(ctx context.Context, tenantID, id uuid.UUID
 		if err := s.saveComponentChoices(ctx, tenantID, choices); err != nil {
 			return nil, err
 		}
-	}
-	return s.Component(ctx, tenantID, id)
-}
-
-// CustomiseComponent records the tenant's own values for a platform component (title, amounts,
-// rates, and optionally on or off). Only the fields set in ch change.
-func (s *Service) CustomiseComponent(ctx context.Context, tenantID, id uuid.UUID, ch ComponentChoice) (*ResolvedComponent, error) {
-	cur, err := s.Component(ctx, tenantID, id)
-	if err != nil {
-		return nil, err
-	}
-	if cur.Component.TenantID == tenantID {
-		return nil, fmt.Errorf("this component belongs to your organisation: edit it directly")
-	}
-	for _, v := range []*decimal.Decimal{ch.Amount, ch.Percentage, ch.EmployerAmount, ch.EmployerPercentage} {
-		if v != nil && v.IsNegative() {
-			return nil, fmt.Errorf("amounts and percentages cannot be negative")
-		}
-	}
-	// Keep only the values that differ from the platform row, so saving the form unchanged
-	// leaves the tenant on the platform values (and later platform changes still reach it).
-	base := cur.Component
-	for _, p := range []struct {
-		v    **decimal.Decimal
-		base decimal.Decimal
-	}{{&ch.Amount, base.Amount}, {&ch.Percentage, base.Percentage}, {&ch.EmployerAmount, base.EmployerAmount}, {&ch.EmployerPercentage, base.EmployerPercentage}} {
-		if *p.v != nil && (*p.v).Equal(p.base) {
-			*p.v = nil
-		}
-	}
-	if ch.Active != nil && cur.StatutoryToggle != "" {
-		if err := s.setStatutoryToggle(ctx, tenantID, cur.StatutoryToggle, *ch.Active); err != nil {
-			return nil, err
-		}
-		ch.Active = nil
-	}
-	choices, err := s.componentChoices(ctx, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	k := choiceKey(cur.Component)
-	prev := choices[k]
-	if ch.Active == nil {
-		ch.Active = prev.Active
-	}
-	if ch.Title == "" {
-		ch.Title = prev.Title
-	}
-	if ch.Title == cur.Component.Title {
-		ch.Title = ""
-	}
-	if ch.TaxableStatus == "" {
-		ch.TaxableStatus = prev.TaxableStatus
-	}
-	if ch.TaxableStatus == cur.Component.TaxableStatus {
-		ch.TaxableStatus = ""
-	}
-	if !ch.customised() && (ch.Active == nil || *ch.Active == cur.DefaultActive) {
-		delete(choices, k)
-	} else {
-		choices[k] = ch
-	}
-	if err := s.saveComponentChoices(ctx, tenantID, choices); err != nil {
-		return nil, err
 	}
 	return s.Component(ctx, tenantID, id)
 }

@@ -21,6 +21,8 @@ import (
 
 const (
 	activeLock = "active"
+	// leftOutKey keeps the people a finished run left out, with the reason, in the job's params.
+	leftOutKey = "left_out"
 	// heartbeatEvery is how often a running job proves it is alive; staleAfter is how long a
 	// silent job is trusted before the sweeper marks it interrupted.
 	heartbeatEvery = 15 * time.Second
@@ -118,14 +120,14 @@ func (j *JobRunner) Start(ctx context.Context, p RunParams, params map[string]an
 		return RunJobView{}, fmt.Errorf("payroll: queue run: %w", err)
 	}
 	j.wg.Add(1)
-	go j.execute(job.ID, p)
+	go j.execute(job.ID, p, params)
 	return runJobView(job), nil
 }
 
 // Wait blocks until every job started on this pod has stopped (call after cancelling base).
 func (j *JobRunner) Wait() { j.wg.Wait() }
 
-func (j *JobRunner) execute(jobID uuid.UUID, p RunParams) {
+func (j *JobRunner) execute(jobID uuid.UUID, p RunParams, params map[string]any) {
 	defer j.wg.Done()
 	ctx, cancel := context.WithTimeout(j.base, maxRunTime)
 	defer cancel()
@@ -178,12 +180,19 @@ func (j *JobRunner) execute(jobID uuid.UUID, p RunParams) {
 	switch {
 	case err == nil:
 		n := 0
-		for _, l := range res {
+		for _, l := range res.Lines {
 			if l.PayslipID != nil {
 				n++
 			}
 		}
-		u = u.SetStatus(payrollrunjob.StatusCompleted).SetPayslips(n).SetDone(len(res)).SetTotal(len(res))
+		u = u.SetStatus(payrollrunjob.StatusCompleted).SetPayslips(n).SetDone(len(res.Lines)).SetTotal(len(res.Lines))
+		if out := res.LeftOut(); len(out) > 0 {
+			kept := map[string]any{leftOutKey: out}
+			for k, v := range params {
+				kept[k] = v
+			}
+			u = u.SetParams(kept)
+		}
 		j.log.Info("payroll run completed", zap.String("job", jobID.String()), zap.Int("payslips", n), zap.Duration("took", fin.Sub(start)))
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 		u = u.SetStatus(payrollrunjob.StatusFailed).SetError("The run was interrupted (server restart or time limit). Run payroll again; payslips already written are replaced.")
@@ -196,13 +205,13 @@ func (j *JobRunner) execute(jobID uuid.UUID, p RunParams) {
 }
 
 // runSafely turns a panic in the run into a failed job instead of a crashed pod.
-func (j *JobRunner) runSafely(ctx context.Context, p RunParams) (res []LineResult, err error) {
+func (j *JobRunner) runSafely(ctx context.Context, p RunParams) (res *RunReport, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("payroll run crashed: %v", r)
 		}
 	}()
-	return j.svc.Run(ctx, p)
+	return j.svc.RunAll(ctx, p)
 }
 
 // SweepStale marks runs whose heartbeat stopped as interrupted and frees the tenant's lock.

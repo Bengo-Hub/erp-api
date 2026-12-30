@@ -189,6 +189,69 @@ func (_u *EmployeeLoanUpdate) ClearInterestFormula() *EmployeeLoanUpdate {
 	return _u
 }
 
+// SetInterestPeriod sets the "interest_period" field.
+func (_u *EmployeeLoanUpdate) SetInterestPeriod(v string) *EmployeeLoanUpdate {
+	_u.mutation.SetInterestPeriod(v)
+	return _u
+}
+
+// SetNillableInterestPeriod sets the "interest_period" field if the given value is not nil.
+func (_u *EmployeeLoanUpdate) SetNillableInterestPeriod(v *string) *EmployeeLoanUpdate {
+	if v != nil {
+		_u.SetInterestPeriod(*v)
+	}
+	return _u
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (_u *EmployeeLoanUpdate) SetTotalInterest(v decimal.Decimal) *EmployeeLoanUpdate {
+	_u.mutation.SetTotalInterest(v)
+	return _u
+}
+
+// SetNillableTotalInterest sets the "total_interest" field if the given value is not nil.
+func (_u *EmployeeLoanUpdate) SetNillableTotalInterest(v *decimal.Decimal) *EmployeeLoanUpdate {
+	if v != nil {
+		_u.SetTotalInterest(*v)
+	}
+	return _u
+}
+
+// SetInstallments sets the "installments" field.
+func (_u *EmployeeLoanUpdate) SetInstallments(v int) *EmployeeLoanUpdate {
+	_u.mutation.ResetInstallments()
+	_u.mutation.SetInstallments(v)
+	return _u
+}
+
+// SetNillableInstallments sets the "installments" field if the given value is not nil.
+func (_u *EmployeeLoanUpdate) SetNillableInstallments(v *int) *EmployeeLoanUpdate {
+	if v != nil {
+		_u.SetInstallments(*v)
+	}
+	return _u
+}
+
+// AddInstallments adds value to the "installments" field.
+func (_u *EmployeeLoanUpdate) AddInstallments(v int) *EmployeeLoanUpdate {
+	_u.mutation.AddInstallments(v)
+	return _u
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (_u *EmployeeLoanUpdate) SetFringeBenefit(v bool) *EmployeeLoanUpdate {
+	_u.mutation.SetFringeBenefit(v)
+	return _u
+}
+
+// SetNillableFringeBenefit sets the "fringe_benefit" field if the given value is not nil.
+func (_u *EmployeeLoanUpdate) SetNillableFringeBenefit(v *bool) *EmployeeLoanUpdate {
+	if v != nil {
+		_u.SetFringeBenefit(*v)
+	}
+	return _u
+}
+
 // SetIsActive sets the "is_active" field.
 func (_u *EmployeeLoanUpdate) SetIsActive(v bool) *EmployeeLoanUpdate {
 	_u.mutation.SetIsActive(v)
@@ -337,6 +400,21 @@ func (_u *EmployeeLoanUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if _u.mutation.InterestFormulaCleared() {
 		_spec.ClearField(employeeloan.FieldInterestFormula, field.TypeString)
+	}
+	if value, ok := _u.mutation.InterestPeriod(); ok {
+		_spec.SetField(employeeloan.FieldInterestPeriod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.TotalInterest(); ok {
+		_spec.SetField(employeeloan.FieldTotalInterest, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.Installments(); ok {
+		_spec.SetField(employeeloan.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedInstallments(); ok {
+		_spec.AddField(employeeloan.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.FringeBenefit(); ok {
+		_spec.SetField(employeeloan.FieldFringeBenefit, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.IsActive(); ok {
 		_spec.SetField(employeeloan.FieldIsActive, field.TypeBool, value)
@@ -535,6 +613,69 @@ func (_u *EmployeeLoanUpdateOne) ClearInterestFormula() *EmployeeLoanUpdateOne {
 	return _u
 }
 
+// SetInterestPeriod sets the "interest_period" field.
+func (_u *EmployeeLoanUpdateOne) SetInterestPeriod(v string) *EmployeeLoanUpdateOne {
+	_u.mutation.SetInterestPeriod(v)
+	return _u
+}
+
+// SetNillableInterestPeriod sets the "interest_period" field if the given value is not nil.
+func (_u *EmployeeLoanUpdateOne) SetNillableInterestPeriod(v *string) *EmployeeLoanUpdateOne {
+	if v != nil {
+		_u.SetInterestPeriod(*v)
+	}
+	return _u
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (_u *EmployeeLoanUpdateOne) SetTotalInterest(v decimal.Decimal) *EmployeeLoanUpdateOne {
+	_u.mutation.SetTotalInterest(v)
+	return _u
+}
+
+// SetNillableTotalInterest sets the "total_interest" field if the given value is not nil.
+func (_u *EmployeeLoanUpdateOne) SetNillableTotalInterest(v *decimal.Decimal) *EmployeeLoanUpdateOne {
+	if v != nil {
+		_u.SetTotalInterest(*v)
+	}
+	return _u
+}
+
+// SetInstallments sets the "installments" field.
+func (_u *EmployeeLoanUpdateOne) SetInstallments(v int) *EmployeeLoanUpdateOne {
+	_u.mutation.ResetInstallments()
+	_u.mutation.SetInstallments(v)
+	return _u
+}
+
+// SetNillableInstallments sets the "installments" field if the given value is not nil.
+func (_u *EmployeeLoanUpdateOne) SetNillableInstallments(v *int) *EmployeeLoanUpdateOne {
+	if v != nil {
+		_u.SetInstallments(*v)
+	}
+	return _u
+}
+
+// AddInstallments adds value to the "installments" field.
+func (_u *EmployeeLoanUpdateOne) AddInstallments(v int) *EmployeeLoanUpdateOne {
+	_u.mutation.AddInstallments(v)
+	return _u
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (_u *EmployeeLoanUpdateOne) SetFringeBenefit(v bool) *EmployeeLoanUpdateOne {
+	_u.mutation.SetFringeBenefit(v)
+	return _u
+}
+
+// SetNillableFringeBenefit sets the "fringe_benefit" field if the given value is not nil.
+func (_u *EmployeeLoanUpdateOne) SetNillableFringeBenefit(v *bool) *EmployeeLoanUpdateOne {
+	if v != nil {
+		_u.SetFringeBenefit(*v)
+	}
+	return _u
+}
+
 // SetIsActive sets the "is_active" field.
 func (_u *EmployeeLoanUpdateOne) SetIsActive(v bool) *EmployeeLoanUpdateOne {
 	_u.mutation.SetIsActive(v)
@@ -713,6 +854,21 @@ func (_u *EmployeeLoanUpdateOne) sqlSave(ctx context.Context) (_node *EmployeeLo
 	}
 	if _u.mutation.InterestFormulaCleared() {
 		_spec.ClearField(employeeloan.FieldInterestFormula, field.TypeString)
+	}
+	if value, ok := _u.mutation.InterestPeriod(); ok {
+		_spec.SetField(employeeloan.FieldInterestPeriod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.TotalInterest(); ok {
+		_spec.SetField(employeeloan.FieldTotalInterest, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.Installments(); ok {
+		_spec.SetField(employeeloan.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedInstallments(); ok {
+		_spec.AddField(employeeloan.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.FringeBenefit(); ok {
+		_spec.SetField(employeeloan.FieldFringeBenefit, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.IsActive(); ok {
 		_spec.SetField(employeeloan.FieldIsActive, field.TypeBool, value)

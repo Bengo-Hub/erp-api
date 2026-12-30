@@ -93,6 +93,76 @@ func (_c *LoanTypeCreate) SetNillableRoundOff(v *decimal.Decimal) *LoanTypeCreat
 	return _c
 }
 
+// SetInterestRate sets the "interest_rate" field.
+func (_c *LoanTypeCreate) SetInterestRate(v decimal.Decimal) *LoanTypeCreate {
+	_c.mutation.SetInterestRate(v)
+	return _c
+}
+
+// SetNillableInterestRate sets the "interest_rate" field if the given value is not nil.
+func (_c *LoanTypeCreate) SetNillableInterestRate(v *decimal.Decimal) *LoanTypeCreate {
+	if v != nil {
+		_c.SetInterestRate(*v)
+	}
+	return _c
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (_c *LoanTypeCreate) SetInterestMethod(v string) *LoanTypeCreate {
+	_c.mutation.SetInterestMethod(v)
+	return _c
+}
+
+// SetNillableInterestMethod sets the "interest_method" field if the given value is not nil.
+func (_c *LoanTypeCreate) SetNillableInterestMethod(v *string) *LoanTypeCreate {
+	if v != nil {
+		_c.SetInterestMethod(*v)
+	}
+	return _c
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (_c *LoanTypeCreate) SetInterestPeriod(v string) *LoanTypeCreate {
+	_c.mutation.SetInterestPeriod(v)
+	return _c
+}
+
+// SetNillableInterestPeriod sets the "interest_period" field if the given value is not nil.
+func (_c *LoanTypeCreate) SetNillableInterestPeriod(v *string) *LoanTypeCreate {
+	if v != nil {
+		_c.SetInterestPeriod(*v)
+	}
+	return _c
+}
+
+// SetInstallments sets the "installments" field.
+func (_c *LoanTypeCreate) SetInstallments(v int) *LoanTypeCreate {
+	_c.mutation.SetInstallments(v)
+	return _c
+}
+
+// SetNillableInstallments sets the "installments" field if the given value is not nil.
+func (_c *LoanTypeCreate) SetNillableInstallments(v *int) *LoanTypeCreate {
+	if v != nil {
+		_c.SetInstallments(*v)
+	}
+	return _c
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (_c *LoanTypeCreate) SetFringeBenefit(v bool) *LoanTypeCreate {
+	_c.mutation.SetFringeBenefit(v)
+	return _c
+}
+
+// SetNillableFringeBenefit sets the "fringe_benefit" field if the given value is not nil.
+func (_c *LoanTypeCreate) SetNillableFringeBenefit(v *bool) *LoanTypeCreate {
+	if v != nil {
+		_c.SetFringeBenefit(*v)
+	}
+	return _c
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (_c *LoanTypeCreate) SetCreatedAt(v time.Time) *LoanTypeCreate {
 	_c.mutation.SetCreatedAt(v)
@@ -178,6 +248,26 @@ func (_c *LoanTypeCreate) defaults() {
 		v := loantype.DefaultRoundOff
 		_c.mutation.SetRoundOff(v)
 	}
+	if _, ok := _c.mutation.InterestRate(); !ok {
+		v := loantype.DefaultInterestRate
+		_c.mutation.SetInterestRate(v)
+	}
+	if _, ok := _c.mutation.InterestMethod(); !ok {
+		v := loantype.DefaultInterestMethod
+		_c.mutation.SetInterestMethod(v)
+	}
+	if _, ok := _c.mutation.InterestPeriod(); !ok {
+		v := loantype.DefaultInterestPeriod
+		_c.mutation.SetInterestPeriod(v)
+	}
+	if _, ok := _c.mutation.Installments(); !ok {
+		v := loantype.DefaultInstallments
+		_c.mutation.SetInstallments(v)
+	}
+	if _, ok := _c.mutation.FringeBenefit(); !ok {
+		v := loantype.DefaultFringeBenefit
+		_c.mutation.SetFringeBenefit(v)
+	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := loantype.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
@@ -210,6 +300,21 @@ func (_c *LoanTypeCreate) check() error {
 	}
 	if _, ok := _c.mutation.RoundOff(); !ok {
 		return &ValidationError{Name: "round_off", err: errors.New(`ent: missing required field "LoanType.round_off"`)}
+	}
+	if _, ok := _c.mutation.InterestRate(); !ok {
+		return &ValidationError{Name: "interest_rate", err: errors.New(`ent: missing required field "LoanType.interest_rate"`)}
+	}
+	if _, ok := _c.mutation.InterestMethod(); !ok {
+		return &ValidationError{Name: "interest_method", err: errors.New(`ent: missing required field "LoanType.interest_method"`)}
+	}
+	if _, ok := _c.mutation.InterestPeriod(); !ok {
+		return &ValidationError{Name: "interest_period", err: errors.New(`ent: missing required field "LoanType.interest_period"`)}
+	}
+	if _, ok := _c.mutation.Installments(); !ok {
+		return &ValidationError{Name: "installments", err: errors.New(`ent: missing required field "LoanType.installments"`)}
+	}
+	if _, ok := _c.mutation.FringeBenefit(); !ok {
+		return &ValidationError{Name: "fringe_benefit", err: errors.New(`ent: missing required field "LoanType.fringe_benefit"`)}
 	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "LoanType.created_at"`)}
@@ -276,6 +381,26 @@ func (_c *LoanTypeCreate) createSpec() (*LoanType, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.RoundOff(); ok {
 		_spec.SetField(loantype.FieldRoundOff, field.TypeOther, value)
 		_node.RoundOff = value
+	}
+	if value, ok := _c.mutation.InterestRate(); ok {
+		_spec.SetField(loantype.FieldInterestRate, field.TypeOther, value)
+		_node.InterestRate = value
+	}
+	if value, ok := _c.mutation.InterestMethod(); ok {
+		_spec.SetField(loantype.FieldInterestMethod, field.TypeString, value)
+		_node.InterestMethod = value
+	}
+	if value, ok := _c.mutation.InterestPeriod(); ok {
+		_spec.SetField(loantype.FieldInterestPeriod, field.TypeString, value)
+		_node.InterestPeriod = value
+	}
+	if value, ok := _c.mutation.Installments(); ok {
+		_spec.SetField(loantype.FieldInstallments, field.TypeInt, value)
+		_node.Installments = value
+	}
+	if value, ok := _c.mutation.FringeBenefit(); ok {
+		_spec.SetField(loantype.FieldFringeBenefit, field.TypeBool, value)
+		_node.FringeBenefit = value
 	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(loantype.FieldCreatedAt, field.TypeTime, value)
@@ -418,6 +543,72 @@ func (u *LoanTypeUpsert) SetRoundOff(v decimal.Decimal) *LoanTypeUpsert {
 // UpdateRoundOff sets the "round_off" field to the value that was provided on create.
 func (u *LoanTypeUpsert) UpdateRoundOff() *LoanTypeUpsert {
 	u.SetExcluded(loantype.FieldRoundOff)
+	return u
+}
+
+// SetInterestRate sets the "interest_rate" field.
+func (u *LoanTypeUpsert) SetInterestRate(v decimal.Decimal) *LoanTypeUpsert {
+	u.Set(loantype.FieldInterestRate, v)
+	return u
+}
+
+// UpdateInterestRate sets the "interest_rate" field to the value that was provided on create.
+func (u *LoanTypeUpsert) UpdateInterestRate() *LoanTypeUpsert {
+	u.SetExcluded(loantype.FieldInterestRate)
+	return u
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (u *LoanTypeUpsert) SetInterestMethod(v string) *LoanTypeUpsert {
+	u.Set(loantype.FieldInterestMethod, v)
+	return u
+}
+
+// UpdateInterestMethod sets the "interest_method" field to the value that was provided on create.
+func (u *LoanTypeUpsert) UpdateInterestMethod() *LoanTypeUpsert {
+	u.SetExcluded(loantype.FieldInterestMethod)
+	return u
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (u *LoanTypeUpsert) SetInterestPeriod(v string) *LoanTypeUpsert {
+	u.Set(loantype.FieldInterestPeriod, v)
+	return u
+}
+
+// UpdateInterestPeriod sets the "interest_period" field to the value that was provided on create.
+func (u *LoanTypeUpsert) UpdateInterestPeriod() *LoanTypeUpsert {
+	u.SetExcluded(loantype.FieldInterestPeriod)
+	return u
+}
+
+// SetInstallments sets the "installments" field.
+func (u *LoanTypeUpsert) SetInstallments(v int) *LoanTypeUpsert {
+	u.Set(loantype.FieldInstallments, v)
+	return u
+}
+
+// UpdateInstallments sets the "installments" field to the value that was provided on create.
+func (u *LoanTypeUpsert) UpdateInstallments() *LoanTypeUpsert {
+	u.SetExcluded(loantype.FieldInstallments)
+	return u
+}
+
+// AddInstallments adds v to the "installments" field.
+func (u *LoanTypeUpsert) AddInstallments(v int) *LoanTypeUpsert {
+	u.Add(loantype.FieldInstallments, v)
+	return u
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (u *LoanTypeUpsert) SetFringeBenefit(v bool) *LoanTypeUpsert {
+	u.Set(loantype.FieldFringeBenefit, v)
+	return u
+}
+
+// UpdateFringeBenefit sets the "fringe_benefit" field to the value that was provided on create.
+func (u *LoanTypeUpsert) UpdateFringeBenefit() *LoanTypeUpsert {
+	u.SetExcluded(loantype.FieldFringeBenefit)
 	return u
 }
 
@@ -579,6 +770,83 @@ func (u *LoanTypeUpsertOne) SetRoundOff(v decimal.Decimal) *LoanTypeUpsertOne {
 func (u *LoanTypeUpsertOne) UpdateRoundOff() *LoanTypeUpsertOne {
 	return u.Update(func(s *LoanTypeUpsert) {
 		s.UpdateRoundOff()
+	})
+}
+
+// SetInterestRate sets the "interest_rate" field.
+func (u *LoanTypeUpsertOne) SetInterestRate(v decimal.Decimal) *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInterestRate(v)
+	})
+}
+
+// UpdateInterestRate sets the "interest_rate" field to the value that was provided on create.
+func (u *LoanTypeUpsertOne) UpdateInterestRate() *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInterestRate()
+	})
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (u *LoanTypeUpsertOne) SetInterestMethod(v string) *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInterestMethod(v)
+	})
+}
+
+// UpdateInterestMethod sets the "interest_method" field to the value that was provided on create.
+func (u *LoanTypeUpsertOne) UpdateInterestMethod() *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInterestMethod()
+	})
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (u *LoanTypeUpsertOne) SetInterestPeriod(v string) *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInterestPeriod(v)
+	})
+}
+
+// UpdateInterestPeriod sets the "interest_period" field to the value that was provided on create.
+func (u *LoanTypeUpsertOne) UpdateInterestPeriod() *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInterestPeriod()
+	})
+}
+
+// SetInstallments sets the "installments" field.
+func (u *LoanTypeUpsertOne) SetInstallments(v int) *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInstallments(v)
+	})
+}
+
+// AddInstallments adds v to the "installments" field.
+func (u *LoanTypeUpsertOne) AddInstallments(v int) *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.AddInstallments(v)
+	})
+}
+
+// UpdateInstallments sets the "installments" field to the value that was provided on create.
+func (u *LoanTypeUpsertOne) UpdateInstallments() *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInstallments()
+	})
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (u *LoanTypeUpsertOne) SetFringeBenefit(v bool) *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetFringeBenefit(v)
+	})
+}
+
+// UpdateFringeBenefit sets the "fringe_benefit" field to the value that was provided on create.
+func (u *LoanTypeUpsertOne) UpdateFringeBenefit() *LoanTypeUpsertOne {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateFringeBenefit()
 	})
 }
 
@@ -909,6 +1177,83 @@ func (u *LoanTypeUpsertBulk) SetRoundOff(v decimal.Decimal) *LoanTypeUpsertBulk 
 func (u *LoanTypeUpsertBulk) UpdateRoundOff() *LoanTypeUpsertBulk {
 	return u.Update(func(s *LoanTypeUpsert) {
 		s.UpdateRoundOff()
+	})
+}
+
+// SetInterestRate sets the "interest_rate" field.
+func (u *LoanTypeUpsertBulk) SetInterestRate(v decimal.Decimal) *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInterestRate(v)
+	})
+}
+
+// UpdateInterestRate sets the "interest_rate" field to the value that was provided on create.
+func (u *LoanTypeUpsertBulk) UpdateInterestRate() *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInterestRate()
+	})
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (u *LoanTypeUpsertBulk) SetInterestMethod(v string) *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInterestMethod(v)
+	})
+}
+
+// UpdateInterestMethod sets the "interest_method" field to the value that was provided on create.
+func (u *LoanTypeUpsertBulk) UpdateInterestMethod() *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInterestMethod()
+	})
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (u *LoanTypeUpsertBulk) SetInterestPeriod(v string) *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInterestPeriod(v)
+	})
+}
+
+// UpdateInterestPeriod sets the "interest_period" field to the value that was provided on create.
+func (u *LoanTypeUpsertBulk) UpdateInterestPeriod() *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInterestPeriod()
+	})
+}
+
+// SetInstallments sets the "installments" field.
+func (u *LoanTypeUpsertBulk) SetInstallments(v int) *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetInstallments(v)
+	})
+}
+
+// AddInstallments adds v to the "installments" field.
+func (u *LoanTypeUpsertBulk) AddInstallments(v int) *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.AddInstallments(v)
+	})
+}
+
+// UpdateInstallments sets the "installments" field to the value that was provided on create.
+func (u *LoanTypeUpsertBulk) UpdateInstallments() *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateInstallments()
+	})
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (u *LoanTypeUpsertBulk) SetFringeBenefit(v bool) *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.SetFringeBenefit(v)
+	})
+}
+
+// UpdateFringeBenefit sets the "fringe_benefit" field to the value that was provided on create.
+func (u *LoanTypeUpsertBulk) UpdateFringeBenefit() *LoanTypeUpsertBulk {
+	return u.Update(func(s *LoanTypeUpsert) {
+		s.UpdateFringeBenefit()
 	})
 }
 

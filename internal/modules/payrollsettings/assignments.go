@@ -36,8 +36,15 @@ const (
 )
 
 // ErrNotAssignable is returned when a component cannot be given to an employee: it is switched
-// off for the organisation, statutory, or driven by its own module (loans, overtime and so on).
+// off for the organisation, or driven by its own module (loans, overtime and so on).
 var ErrNotAssignable = errors.New("this component cannot be assigned to an employee")
+
+// PerPerson reports whether a component is a statutory item that can be switched on or off for one
+// person (PAYE, NSSF, SHIF, the housing levy, NITA). Its amount always comes from the formula. It has
+// to be switched on for the organisation: a person cannot be charged an item the company does not run.
+func PerPerson(rc ResolvedComponent) bool {
+	return rc.Active && rc.Statutory && rc.StatutoryToggle != ""
+}
 
 // Assignable reports whether a resolved component can be given to employees one by one: switched
 // on for the tenant, not statutory and not driven by its own module.
@@ -61,12 +68,9 @@ type AssignmentTerms struct {
 }
 
 // Terms reads an assignment's terms: its own percentage or amount first, then the component's
-// default amount, then the component's default percentage.
+// default amount, its default percentage, and its rate per unit.
 func Terms(b *ent.EmployeeBenefit, rc ResolvedComponent) AssignmentTerms {
-	t := AssignmentTerms{Base: PercentOfBasic}
-	if rc.Component != nil && rc.Component.PercentOf == PercentOfGross {
-		t.Base = PercentOfGross
-	}
+	t := AssignmentTerms{Base: percentBase(rc.PercentOf)}
 	if b.Metadata != nil {
 		if s, ok := b.Metadata[metaPercentOf].(string); ok && (s == PercentOfBasic || s == PercentOfGross) {
 			t.Base = s
@@ -86,6 +90,8 @@ func Terms(b *ent.EmployeeBenefit, rc ResolvedComponent) AssignmentTerms {
 		t.Amount = rc.Amount
 	case rc.Percentage.IsPositive():
 		t.Percentage = rc.Percentage
+	default:
+		t.Amount = rc.unitPay()
 	}
 	return t
 }
@@ -108,6 +114,12 @@ type Assignment struct {
 	Row       *ent.EmployeeBenefit
 	Component *ResolvedComponent // nil when the component no longer exists
 	Terms     AssignmentTerms
+	// CompanyWide marks an item the person has because it applies to everyone: there is no row to
+	// edit, and saving one for the same component makes an exception for this person.
+	CompanyWide bool
+	// Exception marks a row that stands in for an item applied to everyone: other values, or, when
+	// it is switched off, the person left out.
+	Exception bool
 }
 
 // AssignmentInput is the create or update payload. Exactly one of Amount and Percentage is used;
@@ -123,8 +135,9 @@ type AssignmentInput struct {
 	IsActive    *bool
 }
 
-// ListAssignments returns the employee's assigned components, newest first.
-func (s *Service) ListAssignments(ctx context.Context, tenantID, employeeID uuid.UUID) ([]Assignment, error) {
+// ListAssignments returns the employee's components: the ones applied to everyone in month (the ones
+// somebody was left out of stand as their own row), then the ones given to the person, newest first.
+func (s *Service) ListAssignments(ctx context.Context, tenantID, employeeID uuid.UUID, month time.Time) ([]Assignment, error) {
 	rows, err := s.orm.EmployeeBenefit.Query().
 		Where(employeebenefit.TenantID(tenantID), employeebenefit.EmployeeID(employeeID)).
 		Order(ent.Desc(employeebenefit.FieldCreatedAt)).All(ctx)
@@ -141,13 +154,32 @@ func (s *Service) ListAssignments(ctx context.Context, tenantID, employeeID uuid
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Assignment, 0, len(rows))
+	everyone, err := s.CompanyWide(ctx, tenantID, month)
+	if err != nil {
+		return nil, err
+	}
+	replaced := map[uuid.UUID]bool{}
+	for _, r := range rows {
+		if r.ComponentID != nil && Replaces(r, month) {
+			replaced[*r.ComponentID] = true
+		}
+	}
+	out := make([]Assignment, 0, len(rows)+len(everyone))
+	wide := map[uuid.UUID]bool{}
+	for _, rc := range everyone {
+		wide[rc.Component.ID] = true
+		if !replaced[rc.Component.ID] {
+			row := CompanyRow(tenantID, employeeID, rc)
+			out = append(out, Assignment{Row: row, Component: &rc, Terms: Terms(row, rc), CompanyWide: true})
+		}
+	}
 	for _, r := range rows {
 		a := Assignment{Row: r}
 		if r.ComponentID != nil {
 			if rc, ok := comps[*r.ComponentID]; ok {
 				a.Component = &rc
 				a.Terms = Terms(r, rc)
+				a.Exception = wide[*r.ComponentID]
 			}
 		}
 		if a.Component == nil {
@@ -162,12 +194,12 @@ func (s *Service) ListAssignments(ctx context.Context, tenantID, employeeID uuid
 // that the component is switched on and assignable, the values fit its category and the months
 // do not overlap another assignment of the same component.
 func (s *Service) SaveAssignment(ctx context.Context, tenantID, employeeID uuid.UUID, id *uuid.UUID, in AssignmentInput) (*Assignment, error) {
-	ok, err := s.orm.Employee.Query().Where(employee.ID(employeeID), employee.TenantID(tenantID)).Exist(ctx)
+	emp, err := s.orm.Employee.Query().Where(employee.ID(employeeID), employee.TenantID(tenantID)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, ErrNotFound
+	}
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, ErrNotFound
 	}
 	var cur *ent.EmployeeBenefit
 	if id != nil {
@@ -187,16 +219,11 @@ func (s *Service) SaveAssignment(ctx context.Context, tenantID, employeeID uuid.
 	if err != nil {
 		return nil, err
 	}
-	if !Assignable(*rc) {
+	if !Assignable(*rc) && !PerPerson(*rc) {
 		if !rc.Active {
 			return nil, fmt.Errorf("%w: %s is switched off for your organisation", ErrNotAssignable, rc.Title)
 		}
 		return nil, fmt.Errorf("%w: %s is applied by payroll itself", ErrNotAssignable, rc.Title)
-	}
-
-	meta, amount, err := assignmentValues(in, *rc)
-	if err != nil {
-		return nil, err
 	}
 	start, end := monthStart(in.StartMonth), monthStart(in.EndMonth)
 	if start != nil && end != nil && end.Before(*start) {
@@ -206,7 +233,20 @@ func (s *Service) SaveAssignment(ctx context.Context, tenantID, employeeID uuid.
 	if cur != nil && in.IsActive == nil {
 		active = cur.IsActive
 	}
-	if active {
+	// A row that is switched off for an item everybody gets leaves the person out, so it decides
+	// about the month like any other row.
+	decides := active || rc.Everyone() || PerPerson(*rc)
+
+	meta, amount := map[string]any{}, decimal.Zero
+	if !PerPerson(*rc) { // a statutory item takes no values: the row only says yes or no
+		if strings.TrimSpace(in.Reference) == "" && rc.Code == saccoCode && emp.EmployeeNumber != nil {
+			in.Reference = *emp.EmployeeNumber // most in-house SACCOs number members like the staff
+		}
+		if meta, amount, err = assignmentValues(in, *rc, active); err != nil {
+			return nil, err
+		}
+	}
+	if decides {
 		if err := s.checkOverlap(ctx, tenantID, employeeID, rc, id, start, end); err != nil {
 			return nil, err
 		}
@@ -237,12 +277,16 @@ func (s *Service) SaveAssignment(ctx context.Context, tenantID, employeeID uuid.
 	if err != nil {
 		return nil, err
 	}
-	return &Assignment{Row: row, Component: rc, Terms: Terms(row, *rc)}, nil
+	return &Assignment{Row: row, Component: rc, Terms: Terms(row, *rc), Exception: rc.Everyone()}, nil
 }
 
+// saccoCode is the catalogue code of the SACCO contribution.
+const saccoCode = "sacco"
+
 // assignmentValues validates the amount, percentage and reference for the component and returns
-// the row's metadata and fixed amount.
-func assignmentValues(in AssignmentInput, rc ResolvedComponent) (map[string]any, decimal.Decimal, error) {
+// the row's metadata and fixed amount. A row that is switched off, or that stands in for an item
+// applied to everyone, needs neither values nor a reference.
+func assignmentValues(in AssignmentInput, rc ResolvedComponent, active bool) (map[string]any, decimal.Decimal, error) {
 	meta := map[string]any{}
 	amount := decimal.Zero
 	hasAmount := in.Amount != nil && !in.Amount.IsZero()
@@ -263,21 +307,19 @@ func assignmentValues(in AssignmentInput, rc ResolvedComponent) (map[string]any,
 			return nil, amount, fmt.Errorf("a benefit takes a fixed monthly value, not a percentage")
 		}
 		meta[metaPercentage] = in.Percentage.StringFixed(4)
-		base := strings.ToLower(strings.TrimSpace(in.PercentOf))
-		if base == "" {
-			base = rc.Component.PercentOf
+		base := in.PercentOf
+		if strings.TrimSpace(base) == "" {
+			base = rc.PercentOf
 		}
-		if base != PercentOfGross {
-			base = PercentOfBasic
-		}
-		meta[metaPercentOf] = base
+		meta[metaPercentOf] = percentBase(base)
 	default:
-		if !rc.Amount.IsPositive() && !rc.Percentage.IsPositive() {
+		if active && !rc.hasTerms() {
 			return nil, amount, fmt.Errorf("%s has no default amount or rate: give an amount or a percentage", rc.Title)
 		}
 	}
 	ref := strings.TrimSpace(in.Reference)
-	if label := ReferenceLabel(rc.Code); label != "" && ref == "" && rc.Component.Category == CategoryDeductions {
+	needed := active && !rc.Everyone() && rc.Component.Category == CategoryDeductions
+	if label := ReferenceLabel(rc.Code); label != "" && ref == "" && needed {
 		return nil, amount, fmt.Errorf("%s is required for %s", label, rc.Title)
 	}
 	if ref != "" {
@@ -286,11 +328,15 @@ func assignmentValues(in AssignmentInput, rc ResolvedComponent) (map[string]any,
 	return meta, amount, nil
 }
 
-// checkOverlap refuses a second active assignment of the same component whose months overlap.
+// checkOverlap refuses a second assignment of the same component whose months overlap. Rows that are
+// switched off only count where they decide something: for an item everybody gets and for a
+// statutory item.
 func (s *Service) checkOverlap(ctx context.Context, tenantID, employeeID uuid.UUID, rc *ResolvedComponent, self *uuid.UUID, start, end *time.Time) error {
 	q := s.orm.EmployeeBenefit.Query().Where(employeebenefit.TenantID(tenantID),
-		employeebenefit.EmployeeID(employeeID), employeebenefit.ComponentID(rc.Component.ID),
-		employeebenefit.IsActive(true))
+		employeebenefit.EmployeeID(employeeID), employeebenefit.ComponentID(rc.Component.ID))
+	if !rc.Everyone() && !PerPerson(*rc) {
+		q = q.Where(employeebenefit.IsActive(true))
+	}
 	if self != nil {
 		q = q.Where(employeebenefit.IDNEQ(*self))
 	}

@@ -28,6 +28,8 @@ const (
 	FieldRecoverableID = "recoverable_id"
 	// FieldAmount holds the string denoting the amount field in the database.
 	FieldAmount = "amount"
+	// FieldInterest holds the string denoting the interest field in the database.
+	FieldInterest = "interest"
 	// FieldBatchRef holds the string denoting the batch_ref field in the database.
 	FieldBatchRef = "batch_ref"
 	// FieldApplied holds the string denoting the applied field in the database.
@@ -47,6 +49,7 @@ var Columns = []string{
 	FieldRecoverableType,
 	FieldRecoverableID,
 	FieldAmount,
+	FieldInterest,
 	FieldBatchRef,
 	FieldApplied,
 	FieldCreatedAt,
@@ -65,6 +68,8 @@ func ValidColumn(column string) bool {
 var (
 	// DefaultAmount holds the default value on creation for the "amount" field.
 	DefaultAmount decimal.Decimal
+	// DefaultInterest holds the default value on creation for the "interest" field.
+	DefaultInterest decimal.Decimal
 	// DefaultApplied holds the default value on creation for the "applied" field.
 	DefaultApplied bool
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
@@ -134,6 +139,11 @@ func ByRecoverableID(opts ...sql.OrderTermOption) OrderOption {
 // ByAmount orders the results by the amount field.
 func ByAmount(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAmount, opts...).ToFunc()
+}
+
+// ByInterest orders the results by the interest field.
+func ByInterest(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInterest, opts...).ToFunc()
 }
 
 // ByBatchRef orders the results by the batch_ref field.

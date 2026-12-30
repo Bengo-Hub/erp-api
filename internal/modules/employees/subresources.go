@@ -45,6 +45,9 @@ type UpdateInput struct {
 	AttendanceMode *string
 	// WorksAsStaff says a director or shareholder is also employed here and follows the staff rules.
 	WorksAsStaff *bool
+	// PaidThroughPayroll puts a director or shareholder on the payroll run (PayrollYes) or keeps them
+	// off it (PayrollNo); "" lets their salary and the staff mark decide.
+	PaidThroughPayroll *string
 }
 
 // ErrStartExit refuses to mark somebody as left by hand. The exit keeps the last working day, the
@@ -145,7 +148,15 @@ func (s *Service) Update(ctx context.Context, tenantID, id uuid.UUID, in UpdateI
 		}
 		meta = withMeta(meta, metaWorksAsStaff, value)
 	}
-	if in.MiddleName != nil || in.AttendanceMode != nil || in.WorksAsStaff != nil {
+	if in.PaidThroughPayroll != nil {
+		switch *in.PaidThroughPayroll {
+		case "", PayrollYes, PayrollNo:
+			meta = withMeta(meta, metaPaidThroughPayroll, *in.PaidThroughPayroll)
+		default:
+			return nil, ErrPaidThroughPayroll
+		}
+	}
+	if in.MiddleName != nil || in.AttendanceMode != nil || in.WorksAsStaff != nil || in.PaidThroughPayroll != nil {
 		u = u.SetMetadata(meta)
 	}
 	if in.IsDirector != nil {

@@ -126,6 +126,83 @@ func (_u *LoanTypeUpdate) SetNillableRoundOff(v *decimal.Decimal) *LoanTypeUpdat
 	return _u
 }
 
+// SetInterestRate sets the "interest_rate" field.
+func (_u *LoanTypeUpdate) SetInterestRate(v decimal.Decimal) *LoanTypeUpdate {
+	_u.mutation.SetInterestRate(v)
+	return _u
+}
+
+// SetNillableInterestRate sets the "interest_rate" field if the given value is not nil.
+func (_u *LoanTypeUpdate) SetNillableInterestRate(v *decimal.Decimal) *LoanTypeUpdate {
+	if v != nil {
+		_u.SetInterestRate(*v)
+	}
+	return _u
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (_u *LoanTypeUpdate) SetInterestMethod(v string) *LoanTypeUpdate {
+	_u.mutation.SetInterestMethod(v)
+	return _u
+}
+
+// SetNillableInterestMethod sets the "interest_method" field if the given value is not nil.
+func (_u *LoanTypeUpdate) SetNillableInterestMethod(v *string) *LoanTypeUpdate {
+	if v != nil {
+		_u.SetInterestMethod(*v)
+	}
+	return _u
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (_u *LoanTypeUpdate) SetInterestPeriod(v string) *LoanTypeUpdate {
+	_u.mutation.SetInterestPeriod(v)
+	return _u
+}
+
+// SetNillableInterestPeriod sets the "interest_period" field if the given value is not nil.
+func (_u *LoanTypeUpdate) SetNillableInterestPeriod(v *string) *LoanTypeUpdate {
+	if v != nil {
+		_u.SetInterestPeriod(*v)
+	}
+	return _u
+}
+
+// SetInstallments sets the "installments" field.
+func (_u *LoanTypeUpdate) SetInstallments(v int) *LoanTypeUpdate {
+	_u.mutation.ResetInstallments()
+	_u.mutation.SetInstallments(v)
+	return _u
+}
+
+// SetNillableInstallments sets the "installments" field if the given value is not nil.
+func (_u *LoanTypeUpdate) SetNillableInstallments(v *int) *LoanTypeUpdate {
+	if v != nil {
+		_u.SetInstallments(*v)
+	}
+	return _u
+}
+
+// AddInstallments adds value to the "installments" field.
+func (_u *LoanTypeUpdate) AddInstallments(v int) *LoanTypeUpdate {
+	_u.mutation.AddInstallments(v)
+	return _u
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (_u *LoanTypeUpdate) SetFringeBenefit(v bool) *LoanTypeUpdate {
+	_u.mutation.SetFringeBenefit(v)
+	return _u
+}
+
+// SetNillableFringeBenefit sets the "fringe_benefit" field if the given value is not nil.
+func (_u *LoanTypeUpdate) SetNillableFringeBenefit(v *bool) *LoanTypeUpdate {
+	if v != nil {
+		_u.SetFringeBenefit(*v)
+	}
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *LoanTypeUpdate) SetUpdatedAt(v time.Time) *LoanTypeUpdate {
 	_u.mutation.SetUpdatedAt(v)
@@ -218,6 +295,24 @@ func (_u *LoanTypeUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.RoundOff(); ok {
 		_spec.SetField(loantype.FieldRoundOff, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.InterestRate(); ok {
+		_spec.SetField(loantype.FieldInterestRate, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.InterestMethod(); ok {
+		_spec.SetField(loantype.FieldInterestMethod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.InterestPeriod(); ok {
+		_spec.SetField(loantype.FieldInterestPeriod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Installments(); ok {
+		_spec.SetField(loantype.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedInstallments(); ok {
+		_spec.AddField(loantype.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.FringeBenefit(); ok {
+		_spec.SetField(loantype.FieldFringeBenefit, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(loantype.FieldUpdatedAt, field.TypeTime, value)
@@ -334,6 +429,83 @@ func (_u *LoanTypeUpdateOne) SetRoundOff(v decimal.Decimal) *LoanTypeUpdateOne {
 func (_u *LoanTypeUpdateOne) SetNillableRoundOff(v *decimal.Decimal) *LoanTypeUpdateOne {
 	if v != nil {
 		_u.SetRoundOff(*v)
+	}
+	return _u
+}
+
+// SetInterestRate sets the "interest_rate" field.
+func (_u *LoanTypeUpdateOne) SetInterestRate(v decimal.Decimal) *LoanTypeUpdateOne {
+	_u.mutation.SetInterestRate(v)
+	return _u
+}
+
+// SetNillableInterestRate sets the "interest_rate" field if the given value is not nil.
+func (_u *LoanTypeUpdateOne) SetNillableInterestRate(v *decimal.Decimal) *LoanTypeUpdateOne {
+	if v != nil {
+		_u.SetInterestRate(*v)
+	}
+	return _u
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (_u *LoanTypeUpdateOne) SetInterestMethod(v string) *LoanTypeUpdateOne {
+	_u.mutation.SetInterestMethod(v)
+	return _u
+}
+
+// SetNillableInterestMethod sets the "interest_method" field if the given value is not nil.
+func (_u *LoanTypeUpdateOne) SetNillableInterestMethod(v *string) *LoanTypeUpdateOne {
+	if v != nil {
+		_u.SetInterestMethod(*v)
+	}
+	return _u
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (_u *LoanTypeUpdateOne) SetInterestPeriod(v string) *LoanTypeUpdateOne {
+	_u.mutation.SetInterestPeriod(v)
+	return _u
+}
+
+// SetNillableInterestPeriod sets the "interest_period" field if the given value is not nil.
+func (_u *LoanTypeUpdateOne) SetNillableInterestPeriod(v *string) *LoanTypeUpdateOne {
+	if v != nil {
+		_u.SetInterestPeriod(*v)
+	}
+	return _u
+}
+
+// SetInstallments sets the "installments" field.
+func (_u *LoanTypeUpdateOne) SetInstallments(v int) *LoanTypeUpdateOne {
+	_u.mutation.ResetInstallments()
+	_u.mutation.SetInstallments(v)
+	return _u
+}
+
+// SetNillableInstallments sets the "installments" field if the given value is not nil.
+func (_u *LoanTypeUpdateOne) SetNillableInstallments(v *int) *LoanTypeUpdateOne {
+	if v != nil {
+		_u.SetInstallments(*v)
+	}
+	return _u
+}
+
+// AddInstallments adds value to the "installments" field.
+func (_u *LoanTypeUpdateOne) AddInstallments(v int) *LoanTypeUpdateOne {
+	_u.mutation.AddInstallments(v)
+	return _u
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (_u *LoanTypeUpdateOne) SetFringeBenefit(v bool) *LoanTypeUpdateOne {
+	_u.mutation.SetFringeBenefit(v)
+	return _u
+}
+
+// SetNillableFringeBenefit sets the "fringe_benefit" field if the given value is not nil.
+func (_u *LoanTypeUpdateOne) SetNillableFringeBenefit(v *bool) *LoanTypeUpdateOne {
+	if v != nil {
+		_u.SetFringeBenefit(*v)
 	}
 	return _u
 }
@@ -460,6 +632,24 @@ func (_u *LoanTypeUpdateOne) sqlSave(ctx context.Context) (_node *LoanType, err 
 	}
 	if value, ok := _u.mutation.RoundOff(); ok {
 		_spec.SetField(loantype.FieldRoundOff, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.InterestRate(); ok {
+		_spec.SetField(loantype.FieldInterestRate, field.TypeOther, value)
+	}
+	if value, ok := _u.mutation.InterestMethod(); ok {
+		_spec.SetField(loantype.FieldInterestMethod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.InterestPeriod(); ok {
+		_spec.SetField(loantype.FieldInterestPeriod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Installments(); ok {
+		_spec.SetField(loantype.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedInstallments(); ok {
+		_spec.AddField(loantype.FieldInstallments, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.FringeBenefit(); ok {
+		_spec.SetField(loantype.FieldFringeBenefit, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(loantype.FieldUpdatedAt, field.TypeTime, value)

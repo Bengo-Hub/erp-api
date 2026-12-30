@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -9,29 +11,88 @@ import (
 	"github.com/Bengo-Hub/pagination"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/loantype"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
+	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 )
 
 // ---- Loan types (Settings, Payroll, Loans) ----
 
 func loanTypeView(t *ent.LoanType) map[string]any {
-	v := map[string]any{"id": t.ID, "title": t.Title, "name": t.Title, "is_active": t.IsActive}
+	v := map[string]any{"id": t.ID, "title": t.Title, "name": t.Title, "is_active": t.IsActive,
+		// The usual terms: the loan form starts with them.
+		"interest_rate": t.InterestRate.String(), "interest_method": t.InterestMethod, "interest_period": t.InterestPeriod,
+		"installments": t.Installments, "fringe_benefit": t.FringeBenefit}
 	if t.AccountCode != nil {
 		v["account_code"] = *t.AccountCode
 	}
 	return v
 }
 
+// loanTypeBody is the loan type form. A field that is not sent stays as it is.
 type loanTypeBody struct {
-	Title       string `json:"title"`
-	Name        string `json:"name"`
-	AccountCode string `json:"account_code"`
-	IsActive    *bool  `json:"is_active"`
+	Title          string  `json:"title"`
+	Name           string  `json:"name"`
+	AccountCode    *string `json:"account_code"`
+	IsActive       *bool   `json:"is_active"`
+	InterestRate   *string `json:"interest_rate"`
+	InterestMethod *string `json:"interest_method"`
+	InterestPeriod *string `json:"interest_period"`
+	Installments   *int    `json:"installments"`
+	FringeBenefit  *bool   `json:"fringe_benefit"`
+}
+
+// over puts the sent fields over a loan type as it is now and checks the terms.
+func (b loanTypeBody) over(t ent.LoanType) (ent.LoanType, error) {
+	if title := b.title(); title != "" {
+		t.Title = title
+	}
+	if b.IsActive != nil {
+		t.IsActive = *b.IsActive
+	}
+	if b.FringeBenefit != nil {
+		t.FringeBenefit = *b.FringeBenefit
+	}
+	if b.AccountCode != nil {
+		t.AccountCode = nil
+		if code := strings.TrimSpace(*b.AccountCode); code != "" {
+			t.AccountCode = &code
+		}
+	}
+	if b.Installments != nil {
+		if *b.Installments < 0 || *b.Installments > loans.MaxInstallments {
+			return t, fmt.Errorf("the number of installments must be between 0 and %d", loans.MaxInstallments)
+		}
+		t.Installments = *b.Installments
+	}
+	terms := loans.Terms{Rate: t.InterestRate, Method: t.InterestMethod, Period: t.InterestPeriod}
+	if b.InterestRate != nil {
+		rate, err := parseDecimalDefault(strings.TrimSpace(*b.InterestRate))
+		if err != nil {
+			return t, errors.New("the interest rate must be a number")
+		}
+		terms.Rate = rate
+	}
+	if b.InterestMethod != nil {
+		terms.Method = *b.InterestMethod
+	}
+	if b.InterestPeriod != nil {
+		terms.Period = *b.InterestPeriod
+	}
+	terms = terms.Normalise()
+	if terms.Method == loans.MethodNone {
+		terms.Rate = decimal.Zero
+	}
+	if err := terms.CheckRate(); err != nil {
+		return t, err
+	}
+	t.InterestRate, t.InterestMethod, t.InterestPeriod = terms.Rate, terms.Method, terms.Period
+	return t, nil
 }
 
 func (b loanTypeBody) title() string {
@@ -69,12 +130,14 @@ func (h *PayrollSettingsHandler) CreateLoanType(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, "bad_request", "title is required")
 		return
 	}
-	c := h.orm.LoanType.Create().SetTenantID(scope.TenantID).SetTitle(b.title()).
-		SetIsActive(b.IsActive == nil || *b.IsActive)
-	if code := strings.TrimSpace(b.AccountCode); code != "" {
-		c = c.SetAccountCode(code)
+	t, err := b.over(ent.LoanType{IsActive: true, FringeBenefit: true})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
 	}
-	row, err := c.Save(r.Context())
+	row, err := h.orm.LoanType.Create().SetTenantID(scope.TenantID).SetTitle(t.Title).SetIsActive(t.IsActive).
+		SetNillableAccountCode(t.AccountCode).SetInterestRate(t.InterestRate).SetInterestMethod(t.InterestMethod).
+		SetInterestPeriod(t.InterestPeriod).SetInstallments(t.Installments).SetFringeBenefit(t.FringeBenefit).Save(r.Context())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
@@ -106,15 +169,18 @@ func (h *PayrollSettingsHandler) UpdateLoanType(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch loan type")
 		return
 	}
-	u := existing.Update()
-	if t := b.title(); t != "" {
-		u = u.SetTitle(t)
+	t, err := b.over(*existing)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
 	}
-	if b.IsActive != nil {
-		u = u.SetIsActive(*b.IsActive)
-	}
-	if code := strings.TrimSpace(b.AccountCode); code != "" {
-		u = u.SetAccountCode(code)
+	u := existing.Update().SetTitle(t.Title).SetIsActive(t.IsActive).SetInterestRate(t.InterestRate).
+		SetInterestMethod(t.InterestMethod).SetInterestPeriod(t.InterestPeriod).SetInstallments(t.Installments).
+		SetFringeBenefit(t.FringeBenefit)
+	if t.AccountCode != nil {
+		u = u.SetAccountCode(*t.AccountCode)
+	} else {
+		u = u.ClearAccountCode()
 	}
 	row, err := u.Save(r.Context())
 	if err != nil {
@@ -191,7 +257,7 @@ func (h *PayrollSettingsHandler) LoanRecoveries(w http.ResponseWriter, r *http.R
 	for _, l := range lines {
 		out = append(out, map[string]any{
 			"id": l.ID, "payslip_id": l.PayslipID, "payment_period": periods[l.PayslipID],
-			"amount": l.Amount.StringFixed(2), "applied": l.Applied, "batch_ref": l.BatchRef,
+			"amount": l.Amount.StringFixed(2), "interest": l.Interest.StringFixed(2), "applied": l.Applied, "batch_ref": l.BatchRef,
 			"created_at": l.CreatedAt.Format(time.RFC3339),
 		})
 	}

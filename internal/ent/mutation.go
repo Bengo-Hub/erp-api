@@ -48195,6 +48195,11 @@ type EmployeeLoanMutation struct {
 	monthly_installment        *decimal.Decimal
 	interest_rate              *decimal.Decimal
 	interest_formula           *string
+	interest_period            *string
+	total_interest             *decimal.Decimal
+	installments               *int
+	addinstallments            *int
+	fringe_benefit             *bool
 	is_active                  *bool
 	start_date                 *time.Time
 	end_date                   *time.Time
@@ -48716,6 +48721,170 @@ func (m *EmployeeLoanMutation) ResetInterestFormula() {
 	delete(m.clearedFields, employeeloan.FieldInterestFormula)
 }
 
+// SetInterestPeriod sets the "interest_period" field.
+func (m *EmployeeLoanMutation) SetInterestPeriod(s string) {
+	m.interest_period = &s
+}
+
+// InterestPeriod returns the value of the "interest_period" field in the mutation.
+func (m *EmployeeLoanMutation) InterestPeriod() (r string, exists bool) {
+	v := m.interest_period
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInterestPeriod returns the old "interest_period" field's value of the EmployeeLoan entity.
+// If the EmployeeLoan object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeLoanMutation) OldInterestPeriod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInterestPeriod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInterestPeriod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInterestPeriod: %w", err)
+	}
+	return oldValue.InterestPeriod, nil
+}
+
+// ResetInterestPeriod resets all changes to the "interest_period" field.
+func (m *EmployeeLoanMutation) ResetInterestPeriod() {
+	m.interest_period = nil
+}
+
+// SetTotalInterest sets the "total_interest" field.
+func (m *EmployeeLoanMutation) SetTotalInterest(d decimal.Decimal) {
+	m.total_interest = &d
+}
+
+// TotalInterest returns the value of the "total_interest" field in the mutation.
+func (m *EmployeeLoanMutation) TotalInterest() (r decimal.Decimal, exists bool) {
+	v := m.total_interest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTotalInterest returns the old "total_interest" field's value of the EmployeeLoan entity.
+// If the EmployeeLoan object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeLoanMutation) OldTotalInterest(ctx context.Context) (v decimal.Decimal, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTotalInterest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTotalInterest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTotalInterest: %w", err)
+	}
+	return oldValue.TotalInterest, nil
+}
+
+// ResetTotalInterest resets all changes to the "total_interest" field.
+func (m *EmployeeLoanMutation) ResetTotalInterest() {
+	m.total_interest = nil
+}
+
+// SetInstallments sets the "installments" field.
+func (m *EmployeeLoanMutation) SetInstallments(i int) {
+	m.installments = &i
+	m.addinstallments = nil
+}
+
+// Installments returns the value of the "installments" field in the mutation.
+func (m *EmployeeLoanMutation) Installments() (r int, exists bool) {
+	v := m.installments
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInstallments returns the old "installments" field's value of the EmployeeLoan entity.
+// If the EmployeeLoan object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeLoanMutation) OldInstallments(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInstallments is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInstallments requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInstallments: %w", err)
+	}
+	return oldValue.Installments, nil
+}
+
+// AddInstallments adds i to the "installments" field.
+func (m *EmployeeLoanMutation) AddInstallments(i int) {
+	if m.addinstallments != nil {
+		*m.addinstallments += i
+	} else {
+		m.addinstallments = &i
+	}
+}
+
+// AddedInstallments returns the value that was added to the "installments" field in this mutation.
+func (m *EmployeeLoanMutation) AddedInstallments() (r int, exists bool) {
+	v := m.addinstallments
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetInstallments resets all changes to the "installments" field.
+func (m *EmployeeLoanMutation) ResetInstallments() {
+	m.installments = nil
+	m.addinstallments = nil
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (m *EmployeeLoanMutation) SetFringeBenefit(b bool) {
+	m.fringe_benefit = &b
+}
+
+// FringeBenefit returns the value of the "fringe_benefit" field in the mutation.
+func (m *EmployeeLoanMutation) FringeBenefit() (r bool, exists bool) {
+	v := m.fringe_benefit
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFringeBenefit returns the old "fringe_benefit" field's value of the EmployeeLoan entity.
+// If the EmployeeLoan object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EmployeeLoanMutation) OldFringeBenefit(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFringeBenefit is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFringeBenefit requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFringeBenefit: %w", err)
+	}
+	return oldValue.FringeBenefit, nil
+}
+
+// ResetFringeBenefit resets all changes to the "fringe_benefit" field.
+func (m *EmployeeLoanMutation) ResetFringeBenefit() {
+	m.fringe_benefit = nil
+}
+
 // SetIsActive sets the "is_active" field.
 func (m *EmployeeLoanMutation) SetIsActive(b bool) {
 	m.is_active = &b
@@ -48956,7 +49125,7 @@ func (m *EmployeeLoanMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EmployeeLoanMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 19)
 	if m.tenant_id != nil {
 		fields = append(fields, employeeloan.FieldTenantID)
 	}
@@ -48986,6 +49155,18 @@ func (m *EmployeeLoanMutation) Fields() []string {
 	}
 	if m.interest_formula != nil {
 		fields = append(fields, employeeloan.FieldInterestFormula)
+	}
+	if m.interest_period != nil {
+		fields = append(fields, employeeloan.FieldInterestPeriod)
+	}
+	if m.total_interest != nil {
+		fields = append(fields, employeeloan.FieldTotalInterest)
+	}
+	if m.installments != nil {
+		fields = append(fields, employeeloan.FieldInstallments)
+	}
+	if m.fringe_benefit != nil {
+		fields = append(fields, employeeloan.FieldFringeBenefit)
 	}
 	if m.is_active != nil {
 		fields = append(fields, employeeloan.FieldIsActive)
@@ -49030,6 +49211,14 @@ func (m *EmployeeLoanMutation) Field(name string) (ent.Value, bool) {
 		return m.InterestRate()
 	case employeeloan.FieldInterestFormula:
 		return m.InterestFormula()
+	case employeeloan.FieldInterestPeriod:
+		return m.InterestPeriod()
+	case employeeloan.FieldTotalInterest:
+		return m.TotalInterest()
+	case employeeloan.FieldInstallments:
+		return m.Installments()
+	case employeeloan.FieldFringeBenefit:
+		return m.FringeBenefit()
 	case employeeloan.FieldIsActive:
 		return m.IsActive()
 	case employeeloan.FieldStartDate:
@@ -49069,6 +49258,14 @@ func (m *EmployeeLoanMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldInterestRate(ctx)
 	case employeeloan.FieldInterestFormula:
 		return m.OldInterestFormula(ctx)
+	case employeeloan.FieldInterestPeriod:
+		return m.OldInterestPeriod(ctx)
+	case employeeloan.FieldTotalInterest:
+		return m.OldTotalInterest(ctx)
+	case employeeloan.FieldInstallments:
+		return m.OldInstallments(ctx)
+	case employeeloan.FieldFringeBenefit:
+		return m.OldFringeBenefit(ctx)
 	case employeeloan.FieldIsActive:
 		return m.OldIsActive(ctx)
 	case employeeloan.FieldStartDate:
@@ -49158,6 +49355,34 @@ func (m *EmployeeLoanMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetInterestFormula(v)
 		return nil
+	case employeeloan.FieldInterestPeriod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInterestPeriod(v)
+		return nil
+	case employeeloan.FieldTotalInterest:
+		v, ok := value.(decimal.Decimal)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTotalInterest(v)
+		return nil
+	case employeeloan.FieldInstallments:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInstallments(v)
+		return nil
+	case employeeloan.FieldFringeBenefit:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFringeBenefit(v)
+		return nil
 	case employeeloan.FieldIsActive:
 		v, ok := value.(bool)
 		if !ok {
@@ -49204,6 +49429,9 @@ func (m *EmployeeLoanMutation) AddedFields() []string {
 	if m.addno_of_installments_paid != nil {
 		fields = append(fields, employeeloan.FieldNoOfInstallmentsPaid)
 	}
+	if m.addinstallments != nil {
+		fields = append(fields, employeeloan.FieldInstallments)
+	}
 	return fields
 }
 
@@ -49214,6 +49442,8 @@ func (m *EmployeeLoanMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case employeeloan.FieldNoOfInstallmentsPaid:
 		return m.AddedNoOfInstallmentsPaid()
+	case employeeloan.FieldInstallments:
+		return m.AddedInstallments()
 	}
 	return nil, false
 }
@@ -49229,6 +49459,13 @@ func (m *EmployeeLoanMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddNoOfInstallmentsPaid(v)
+		return nil
+	case employeeloan.FieldInstallments:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddInstallments(v)
 		return nil
 	}
 	return fmt.Errorf("unknown EmployeeLoan numeric field %s", name)
@@ -49313,6 +49550,18 @@ func (m *EmployeeLoanMutation) ResetField(name string) error {
 		return nil
 	case employeeloan.FieldInterestFormula:
 		m.ResetInterestFormula()
+		return nil
+	case employeeloan.FieldInterestPeriod:
+		m.ResetInterestPeriod()
+		return nil
+	case employeeloan.FieldTotalInterest:
+		m.ResetTotalInterest()
+		return nil
+	case employeeloan.FieldInstallments:
+		m.ResetInstallments()
+		return nil
+	case employeeloan.FieldFringeBenefit:
+		m.ResetFringeBenefit()
 		return nil
 	case employeeloan.FieldIsActive:
 		m.ResetIsActive()
@@ -71382,21 +71631,27 @@ func (m *LeaveRequestMutation) ResetEdge(name string) error {
 // LoanTypeMutation represents an operation that mutates the LoanType nodes in the graph.
 type LoanTypeMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *uuid.UUID
-	tenant_id     *uuid.UUID
-	wb_code       *string
-	account_code  *string
-	title         *string
-	is_active     *bool
-	round_off     *decimal.Decimal
-	created_at    *time.Time
-	updated_at    *time.Time
-	clearedFields map[string]struct{}
-	done          bool
-	oldValue      func(context.Context) (*LoanType, error)
-	predicates    []predicate.LoanType
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	tenant_id       *uuid.UUID
+	wb_code         *string
+	account_code    *string
+	title           *string
+	is_active       *bool
+	round_off       *decimal.Decimal
+	interest_rate   *decimal.Decimal
+	interest_method *string
+	interest_period *string
+	installments    *int
+	addinstallments *int
+	fringe_benefit  *bool
+	created_at      *time.Time
+	updated_at      *time.Time
+	clearedFields   map[string]struct{}
+	done            bool
+	oldValue        func(context.Context) (*LoanType, error)
+	predicates      []predicate.LoanType
 }
 
 var _ ent.Mutation = (*LoanTypeMutation)(nil)
@@ -71745,6 +72000,206 @@ func (m *LoanTypeMutation) ResetRoundOff() {
 	m.round_off = nil
 }
 
+// SetInterestRate sets the "interest_rate" field.
+func (m *LoanTypeMutation) SetInterestRate(d decimal.Decimal) {
+	m.interest_rate = &d
+}
+
+// InterestRate returns the value of the "interest_rate" field in the mutation.
+func (m *LoanTypeMutation) InterestRate() (r decimal.Decimal, exists bool) {
+	v := m.interest_rate
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInterestRate returns the old "interest_rate" field's value of the LoanType entity.
+// If the LoanType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LoanTypeMutation) OldInterestRate(ctx context.Context) (v decimal.Decimal, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInterestRate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInterestRate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInterestRate: %w", err)
+	}
+	return oldValue.InterestRate, nil
+}
+
+// ResetInterestRate resets all changes to the "interest_rate" field.
+func (m *LoanTypeMutation) ResetInterestRate() {
+	m.interest_rate = nil
+}
+
+// SetInterestMethod sets the "interest_method" field.
+func (m *LoanTypeMutation) SetInterestMethod(s string) {
+	m.interest_method = &s
+}
+
+// InterestMethod returns the value of the "interest_method" field in the mutation.
+func (m *LoanTypeMutation) InterestMethod() (r string, exists bool) {
+	v := m.interest_method
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInterestMethod returns the old "interest_method" field's value of the LoanType entity.
+// If the LoanType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LoanTypeMutation) OldInterestMethod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInterestMethod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInterestMethod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInterestMethod: %w", err)
+	}
+	return oldValue.InterestMethod, nil
+}
+
+// ResetInterestMethod resets all changes to the "interest_method" field.
+func (m *LoanTypeMutation) ResetInterestMethod() {
+	m.interest_method = nil
+}
+
+// SetInterestPeriod sets the "interest_period" field.
+func (m *LoanTypeMutation) SetInterestPeriod(s string) {
+	m.interest_period = &s
+}
+
+// InterestPeriod returns the value of the "interest_period" field in the mutation.
+func (m *LoanTypeMutation) InterestPeriod() (r string, exists bool) {
+	v := m.interest_period
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInterestPeriod returns the old "interest_period" field's value of the LoanType entity.
+// If the LoanType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LoanTypeMutation) OldInterestPeriod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInterestPeriod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInterestPeriod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInterestPeriod: %w", err)
+	}
+	return oldValue.InterestPeriod, nil
+}
+
+// ResetInterestPeriod resets all changes to the "interest_period" field.
+func (m *LoanTypeMutation) ResetInterestPeriod() {
+	m.interest_period = nil
+}
+
+// SetInstallments sets the "installments" field.
+func (m *LoanTypeMutation) SetInstallments(i int) {
+	m.installments = &i
+	m.addinstallments = nil
+}
+
+// Installments returns the value of the "installments" field in the mutation.
+func (m *LoanTypeMutation) Installments() (r int, exists bool) {
+	v := m.installments
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInstallments returns the old "installments" field's value of the LoanType entity.
+// If the LoanType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LoanTypeMutation) OldInstallments(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInstallments is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInstallments requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInstallments: %w", err)
+	}
+	return oldValue.Installments, nil
+}
+
+// AddInstallments adds i to the "installments" field.
+func (m *LoanTypeMutation) AddInstallments(i int) {
+	if m.addinstallments != nil {
+		*m.addinstallments += i
+	} else {
+		m.addinstallments = &i
+	}
+}
+
+// AddedInstallments returns the value that was added to the "installments" field in this mutation.
+func (m *LoanTypeMutation) AddedInstallments() (r int, exists bool) {
+	v := m.addinstallments
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetInstallments resets all changes to the "installments" field.
+func (m *LoanTypeMutation) ResetInstallments() {
+	m.installments = nil
+	m.addinstallments = nil
+}
+
+// SetFringeBenefit sets the "fringe_benefit" field.
+func (m *LoanTypeMutation) SetFringeBenefit(b bool) {
+	m.fringe_benefit = &b
+}
+
+// FringeBenefit returns the value of the "fringe_benefit" field in the mutation.
+func (m *LoanTypeMutation) FringeBenefit() (r bool, exists bool) {
+	v := m.fringe_benefit
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFringeBenefit returns the old "fringe_benefit" field's value of the LoanType entity.
+// If the LoanType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LoanTypeMutation) OldFringeBenefit(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFringeBenefit is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFringeBenefit requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFringeBenefit: %w", err)
+	}
+	return oldValue.FringeBenefit, nil
+}
+
+// ResetFringeBenefit resets all changes to the "fringe_benefit" field.
+func (m *LoanTypeMutation) ResetFringeBenefit() {
+	m.fringe_benefit = nil
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (m *LoanTypeMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -71851,7 +72306,7 @@ func (m *LoanTypeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *LoanTypeMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 13)
 	if m.tenant_id != nil {
 		fields = append(fields, loantype.FieldTenantID)
 	}
@@ -71869,6 +72324,21 @@ func (m *LoanTypeMutation) Fields() []string {
 	}
 	if m.round_off != nil {
 		fields = append(fields, loantype.FieldRoundOff)
+	}
+	if m.interest_rate != nil {
+		fields = append(fields, loantype.FieldInterestRate)
+	}
+	if m.interest_method != nil {
+		fields = append(fields, loantype.FieldInterestMethod)
+	}
+	if m.interest_period != nil {
+		fields = append(fields, loantype.FieldInterestPeriod)
+	}
+	if m.installments != nil {
+		fields = append(fields, loantype.FieldInstallments)
+	}
+	if m.fringe_benefit != nil {
+		fields = append(fields, loantype.FieldFringeBenefit)
 	}
 	if m.created_at != nil {
 		fields = append(fields, loantype.FieldCreatedAt)
@@ -71896,6 +72366,16 @@ func (m *LoanTypeMutation) Field(name string) (ent.Value, bool) {
 		return m.IsActive()
 	case loantype.FieldRoundOff:
 		return m.RoundOff()
+	case loantype.FieldInterestRate:
+		return m.InterestRate()
+	case loantype.FieldInterestMethod:
+		return m.InterestMethod()
+	case loantype.FieldInterestPeriod:
+		return m.InterestPeriod()
+	case loantype.FieldInstallments:
+		return m.Installments()
+	case loantype.FieldFringeBenefit:
+		return m.FringeBenefit()
 	case loantype.FieldCreatedAt:
 		return m.CreatedAt()
 	case loantype.FieldUpdatedAt:
@@ -71921,6 +72401,16 @@ func (m *LoanTypeMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldIsActive(ctx)
 	case loantype.FieldRoundOff:
 		return m.OldRoundOff(ctx)
+	case loantype.FieldInterestRate:
+		return m.OldInterestRate(ctx)
+	case loantype.FieldInterestMethod:
+		return m.OldInterestMethod(ctx)
+	case loantype.FieldInterestPeriod:
+		return m.OldInterestPeriod(ctx)
+	case loantype.FieldInstallments:
+		return m.OldInstallments(ctx)
+	case loantype.FieldFringeBenefit:
+		return m.OldFringeBenefit(ctx)
 	case loantype.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
 	case loantype.FieldUpdatedAt:
@@ -71976,6 +72466,41 @@ func (m *LoanTypeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRoundOff(v)
 		return nil
+	case loantype.FieldInterestRate:
+		v, ok := value.(decimal.Decimal)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInterestRate(v)
+		return nil
+	case loantype.FieldInterestMethod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInterestMethod(v)
+		return nil
+	case loantype.FieldInterestPeriod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInterestPeriod(v)
+		return nil
+	case loantype.FieldInstallments:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInstallments(v)
+		return nil
+	case loantype.FieldFringeBenefit:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFringeBenefit(v)
+		return nil
 	case loantype.FieldCreatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -71997,13 +72522,21 @@ func (m *LoanTypeMutation) SetField(name string, value ent.Value) error {
 // AddedFields returns all numeric fields that were incremented/decremented during
 // this mutation.
 func (m *LoanTypeMutation) AddedFields() []string {
-	return nil
+	var fields []string
+	if m.addinstallments != nil {
+		fields = append(fields, loantype.FieldInstallments)
+	}
+	return fields
 }
 
 // AddedField returns the numeric value that was incremented/decremented on a field
 // with the given name. The second boolean return value indicates that this field
 // was not set, or was not defined in the schema.
 func (m *LoanTypeMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case loantype.FieldInstallments:
+		return m.AddedInstallments()
+	}
 	return nil, false
 }
 
@@ -72012,6 +72545,13 @@ func (m *LoanTypeMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *LoanTypeMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case loantype.FieldInstallments:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddInstallments(v)
+		return nil
 	}
 	return fmt.Errorf("unknown LoanType numeric field %s", name)
 }
@@ -72071,6 +72611,21 @@ func (m *LoanTypeMutation) ResetField(name string) error {
 		return nil
 	case loantype.FieldRoundOff:
 		m.ResetRoundOff()
+		return nil
+	case loantype.FieldInterestRate:
+		m.ResetInterestRate()
+		return nil
+	case loantype.FieldInterestMethod:
+		m.ResetInterestMethod()
+		return nil
+	case loantype.FieldInterestPeriod:
+		m.ResetInterestPeriod()
+		return nil
+	case loantype.FieldInstallments:
+		m.ResetInstallments()
+		return nil
+	case loantype.FieldFringeBenefit:
+		m.ResetFringeBenefit()
 		return nil
 	case loantype.FieldCreatedAt:
 		m.ResetCreatedAt()
@@ -87251,6 +87806,7 @@ type PayslipMutation struct {
 	employee_id                *uuid.UUID
 	created_by                 *uuid.UUID
 	approver_id                *uuid.UUID
+	pay_type                   *string
 	gross_pay                  *decimal.Decimal
 	total_earnings             *decimal.Decimal
 	net_pay                    *decimal.Decimal
@@ -87611,6 +88167,42 @@ func (m *PayslipMutation) ApproverIDCleared() bool {
 func (m *PayslipMutation) ResetApproverID() {
 	m.approver_id = nil
 	delete(m.clearedFields, payslip.FieldApproverID)
+}
+
+// SetPayType sets the "pay_type" field.
+func (m *PayslipMutation) SetPayType(s string) {
+	m.pay_type = &s
+}
+
+// PayType returns the value of the "pay_type" field in the mutation.
+func (m *PayslipMutation) PayType() (r string, exists bool) {
+	v := m.pay_type
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPayType returns the old "pay_type" field's value of the Payslip entity.
+// If the Payslip object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayslipMutation) OldPayType(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPayType is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPayType requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPayType: %w", err)
+	}
+	return oldValue.PayType, nil
+}
+
+// ResetPayType resets all changes to the "pay_type" field.
+func (m *PayslipMutation) ResetPayType() {
+	m.pay_type = nil
 }
 
 // SetGrossPay sets the "gross_pay" field.
@@ -88913,7 +89505,7 @@ func (m *PayslipMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PayslipMutation) Fields() []string {
-	fields := make([]string, 0, 38)
+	fields := make([]string, 0, 39)
 	if m.tenant_id != nil {
 		fields = append(fields, payslip.FieldTenantID)
 	}
@@ -88928,6 +89520,9 @@ func (m *PayslipMutation) Fields() []string {
 	}
 	if m.approver_id != nil {
 		fields = append(fields, payslip.FieldApproverID)
+	}
+	if m.pay_type != nil {
+		fields = append(fields, payslip.FieldPayType)
 	}
 	if m.gross_pay != nil {
 		fields = append(fields, payslip.FieldGrossPay)
@@ -89046,6 +89641,8 @@ func (m *PayslipMutation) Field(name string) (ent.Value, bool) {
 		return m.CreatedBy()
 	case payslip.FieldApproverID:
 		return m.ApproverID()
+	case payslip.FieldPayType:
+		return m.PayType()
 	case payslip.FieldGrossPay:
 		return m.GrossPay()
 	case payslip.FieldTotalEarnings:
@@ -89131,6 +89728,8 @@ func (m *PayslipMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldCreatedBy(ctx)
 	case payslip.FieldApproverID:
 		return m.OldApproverID(ctx)
+	case payslip.FieldPayType:
+		return m.OldPayType(ctx)
 	case payslip.FieldGrossPay:
 		return m.OldGrossPay(ctx)
 	case payslip.FieldTotalEarnings:
@@ -89240,6 +89839,13 @@ func (m *PayslipMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetApproverID(v)
+		return nil
+	case payslip.FieldPayType:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPayType(v)
 		return nil
 	case payslip.FieldGrossPay:
 		v, ok := value.(decimal.Decimal)
@@ -89592,6 +90198,9 @@ func (m *PayslipMutation) ResetField(name string) error {
 		return nil
 	case payslip.FieldApproverID:
 		m.ResetApproverID()
+		return nil
+	case payslip.FieldPayType:
+		m.ResetPayType()
 		return nil
 	case payslip.FieldGrossPay:
 		m.ResetGrossPay()
@@ -97643,6 +98252,7 @@ type RecoveryLineMutation struct {
 	recoverable_type *recoveryline.RecoverableType
 	recoverable_id   *uuid.UUID
 	amount           *decimal.Decimal
+	interest         *decimal.Decimal
 	batch_ref        *string
 	applied          *bool
 	created_at       *time.Time
@@ -97972,6 +98582,42 @@ func (m *RecoveryLineMutation) ResetAmount() {
 	m.amount = nil
 }
 
+// SetInterest sets the "interest" field.
+func (m *RecoveryLineMutation) SetInterest(d decimal.Decimal) {
+	m.interest = &d
+}
+
+// Interest returns the value of the "interest" field in the mutation.
+func (m *RecoveryLineMutation) Interest() (r decimal.Decimal, exists bool) {
+	v := m.interest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInterest returns the old "interest" field's value of the RecoveryLine entity.
+// If the RecoveryLine object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RecoveryLineMutation) OldInterest(ctx context.Context) (v decimal.Decimal, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInterest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInterest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInterest: %w", err)
+	}
+	return oldValue.Interest, nil
+}
+
+// ResetInterest resets all changes to the "interest" field.
+func (m *RecoveryLineMutation) ResetInterest() {
+	m.interest = nil
+}
+
 // SetBatchRef sets the "batch_ref" field.
 func (m *RecoveryLineMutation) SetBatchRef(s string) {
 	m.batch_ref = &s
@@ -98127,7 +98773,7 @@ func (m *RecoveryLineMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RecoveryLineMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.tenant_id != nil {
 		fields = append(fields, recoveryline.FieldTenantID)
 	}
@@ -98145,6 +98791,9 @@ func (m *RecoveryLineMutation) Fields() []string {
 	}
 	if m.amount != nil {
 		fields = append(fields, recoveryline.FieldAmount)
+	}
+	if m.interest != nil {
+		fields = append(fields, recoveryline.FieldInterest)
 	}
 	if m.batch_ref != nil {
 		fields = append(fields, recoveryline.FieldBatchRef)
@@ -98175,6 +98824,8 @@ func (m *RecoveryLineMutation) Field(name string) (ent.Value, bool) {
 		return m.RecoverableID()
 	case recoveryline.FieldAmount:
 		return m.Amount()
+	case recoveryline.FieldInterest:
+		return m.Interest()
 	case recoveryline.FieldBatchRef:
 		return m.BatchRef()
 	case recoveryline.FieldApplied:
@@ -98202,6 +98853,8 @@ func (m *RecoveryLineMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldRecoverableID(ctx)
 	case recoveryline.FieldAmount:
 		return m.OldAmount(ctx)
+	case recoveryline.FieldInterest:
+		return m.OldInterest(ctx)
 	case recoveryline.FieldBatchRef:
 		return m.OldBatchRef(ctx)
 	case recoveryline.FieldApplied:
@@ -98258,6 +98911,13 @@ func (m *RecoveryLineMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAmount(v)
+		return nil
+	case recoveryline.FieldInterest:
+		v, ok := value.(decimal.Decimal)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInterest(v)
 		return nil
 	case recoveryline.FieldBatchRef:
 		v, ok := value.(string)
@@ -98355,6 +99015,9 @@ func (m *RecoveryLineMutation) ResetField(name string) error {
 		return nil
 	case recoveryline.FieldAmount:
 		m.ResetAmount()
+		return nil
+	case recoveryline.FieldInterest:
+		m.ResetInterest()
 		return nil
 	case recoveryline.FieldBatchRef:
 		m.ResetBatchRef()

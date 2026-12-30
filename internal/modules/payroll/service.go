@@ -19,6 +19,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeprojectallocation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
+	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
@@ -60,6 +61,7 @@ type RunParams struct {
 	ProjectID       uuid.UUID // uuid.Nil = all projects (else: only employees allocated to it)
 	Period          time.Time // first of month
 	EmployeeIDs     []uuid.UUID
+	EmploymentType  string // one of EmploymentTypes; "" = everybody
 	RecoverAdvances bool
 	CreatedBy       uuid.UUID
 	Persist         bool // true = generate (write payslips); false = preview only
@@ -73,33 +75,69 @@ type RunParams struct {
 
 // LineResult pairs an employee with their engine output.
 type LineResult struct {
-	EmployeeID uuid.UUID                   `json:"employee_id"`
-	Result     payrollengine.PayslipResult `json:"result"`
-	PayslipID  *uuid.UUID                  `json:"payslip_id,omitempty"`
+	EmployeeID     uuid.UUID                   `json:"employee_id"`
+	EmployeeName   string                      `json:"employee_name"`
+	EmployeeNumber string                      `json:"employee_number,omitempty"`
+	Result         payrollengine.PayslipResult `json:"result"`
+	PayslipID      *uuid.UUID                  `json:"payslip_id,omitempty"`
+	// PayType is staff, casual or consultant; EmploymentType is the type in the HR details.
+	PayType        string `json:"pay_type"`
+	EmploymentType string `json:"employment_type,omitempty"`
+	// What came off the net pay for each. Advances holds salary advances and losses and damages.
+	Loans           decimal.Decimal `json:"loans"`
+	Advances        decimal.Decimal `json:"advances"`
+	StaffPurchases  decimal.Decimal `json:"staff_purchases"`
+	WithholdingTax  decimal.Decimal `json:"withholding_tax"`
+	OtherDeductions decimal.Decimal `json:"other_deductions"`
 	// Lines are the itemised payslip lines of the result (the ones a persisted run stores).
 	Lines []ComposedLine `json:"-"`
 }
 
-// Run computes (and optionally persists) payslips for the matching employees. It builds
-// the tenant-scoped engine config ONCE and fails loud if a required statutory formula is
-// missing — aborting before any payslip is written.
+// Run is RunAll without the report on who was left out.
 func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
+	rep, err := s.RunAll(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return rep.Lines, nil
+}
+
+// RunAll computes (and optionally persists) payslips for the matching employees and reports what HR
+// should look at. One person's missing details never stop the others: the person is left out and
+// named in the report. The run itself fails only for what concerns everybody. It builds the
+// tenant-scoped engine config ONCE and fails loud if a required statutory formula is missing,
+// before any payslip is written.
+func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 	cfg, err := s.settings.BuildEngineConfig(ctx, p.TenantID, p.Period, p.RecoverAdvances)
 	if err != nil {
 		return nil, fmt.Errorf("payroll: config: %w", err)
 	}
+	if cfg.Income == nil && !cfg.Disabled[payrollengine.CompPAYE] {
+		return nil, fmt.Errorf("payroll: %w: income/PAYE", payrollengine.ErrFormulaNotConfigured)
+	}
 
-	emps, jobs, err := s.selectEmployees(ctx, p)
+	rep := &RunReport{Issues: []RunIssue{}}
+	emps, jobs, err := s.selectEmployees(ctx, p, rep)
 	if err != nil {
 		return nil, err
 	}
 	// Everything the engine input needs, and the month's approved attendance deductions, are
 	// loaded once for the whole run rather than per employee.
-	pre, err := s.loadRunInputs(ctx, p.TenantID, emps)
+	pre, err := s.loadRunInputs(ctx, p.TenantID, emps, p.Period)
 	if err != nil {
 		return nil, fmt.Errorf("payroll: load inputs: %w", err)
 	}
 	pre.employment = jobs
+	for _, job := range jobs {
+		if payTypeOf(job.kind) == PayTypeConsultant {
+			rates, rerr := s.GetWHTRates(ctx, p.TenantID)
+			if rerr != nil {
+				return nil, rerr
+			}
+			pre.wht = &rates
+			break
+		}
+	}
 	// Which levies each earning counts for this month (no rules: the old single gross base).
 	if s.settings != nil {
 		if pre.levy, err = s.settings.LevyResolver(ctx, p.TenantID, p.Period); err != nil {
@@ -129,7 +167,16 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		kind := jobs[emp.ID].kind
+		payType := payTypeOf(kind)
 		in, items, ierr := s.buildEmployeeInput(p, emp, pre)
+		if errors.Is(ierr, errNoSalary) {
+			rep.leaveOut(emp, IssueNoSalary, noSalaryMessage(payType))
+			if p.OnProgress != nil {
+				p.OnProgress(i+1, len(emps))
+			}
+			continue
+		}
 		if ierr != nil {
 			return nil, fmt.Errorf("payroll: employee %s: %w", emp.ID, ierr)
 		}
@@ -146,20 +193,40 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 			countEarning(&in, pre.levy.Flags(e.Code, "taxable"), e.Amount, true, true)
 		}
 		in.PensionablePay = pensionableFor(p.Period, in.PensionablePay)
-		empCfg := cfg
+		if nothingToPay(in, items) {
+			rep.leaveOut(emp, IssueNoSalary, noSalaryMessage(payType))
+			if p.OnProgress != nil {
+				p.OnProgress(i+1, len(emps))
+			}
+			continue
+		}
+		if payType == PayTypeConsultant && pre.wht != nil {
+			applyWithholdingTax(*pre.wht, emp, &in, &items)
+		}
+		empCfg := pre.configFor(cfg, emp.ID, payType)
 		empCfg.RecoverAdvances = cfg.RecoverAdvances || items.LastPayslip
 		res, cerr := payrollengine.Compute(empCfg, in)
+		if errors.Is(cerr, payrollengine.ErrFormulaNotConfigured) {
+			return nil, fmt.Errorf("payroll: %w", cerr) // concerns everybody on the run
+		}
 		if cerr != nil {
-			return nil, fmt.Errorf("payroll: employee %s: %w", emp.ID, cerr)
+			rep.leaveOut(emp, IssueNotComputed, "The pay could not be worked out: "+cerr.Error())
+			if p.OnProgress != nil {
+				p.OnProgress(i+1, len(emps))
+			}
+			continue
 		}
 		// The payslip lines and the frozen recoveries carry what the deduction limits let through.
 		capRecoveries(in, res, &items)
-		line := LineResult{EmployeeID: emp.ID, Result: res}
+		line := LineResult{EmployeeID: emp.ID, EmployeeName: strings.TrimSpace(emp.FirstName + " " + emp.LastName),
+			EmployeeNumber: text(emp.EmployeeNumber), Result: res, PayType: payType, EmploymentType: kind}
+		line.sumDeductions(res, items)
+		rep.review(emp, line, pre)
 		if !p.Persist && len(p.EmployeeIDs) > 0 {
 			line.Lines = composeLines(in.GrossPay, res, items)
 		}
 		if p.Persist {
-			id, perr := s.persistPayslip(ctx, p, emp, res)
+			id, perr := s.persistPayslip(ctx, p, emp, payType, res)
 			if errors.Is(perr, errPayslipLocked) {
 				// Posted or paid: leave the payslip and its lines as they are.
 				line.PayslipID = &id
@@ -201,12 +268,18 @@ func (s *Service) Run(ctx context.Context, p RunParams) ([]LineResult, error) {
 			p.OnProgress(i+1, len(emps))
 		}
 	}
-	return out, nil
+	rep.Lines = out
+	if err := s.reviewRun(ctx, p, emps, pre, rep); err != nil {
+		return nil, err
+	}
+	rep.sort()
+	return rep, nil
 }
 
-// selectEmployees finds who is on the run and how much of the month each was employed: staff, and
-// people who left but worked in the month or have a confirmed final pay to be paid.
-func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Employee, map[uuid.UUID]employment, error) {
+// selectEmployees finds who is on the run and how much of the month each was employed: staff, casual
+// workers and consultants, and people who left but worked in the month or have a confirmed final pay
+// to be paid. It notes in rep who should be on it and is not.
+func (s *Service) selectEmployees(ctx context.Context, p RunParams, rep *RunReport) ([]*ent.Employee, map[uuid.UUID]employment, error) {
 	exits, err := s.loadExits(ctx, p)
 	if err != nil {
 		return nil, nil, err
@@ -262,20 +335,52 @@ func (s *Service) selectEmployees(ctx context.Context, p RunParams) ([]*ent.Empl
 		}
 		q = q.Where(employee.IDIn(ids...))
 	}
-	candidates, err := q.All(ctx)
+	candidates, err := q.Order(ent.Asc(employee.FieldFirstName), ent.Asc(employee.FieldLastName)).All(ctx)
 	if err != nil || len(candidates) == 0 {
 		return candidates, nil, err
 	}
-	return s.gateByContractAndType(ctx, p, candidates, exits)
+	if candidates, err = s.withoutUnpaidOfficers(ctx, p, candidates); err != nil || len(candidates) == 0 {
+		return candidates, nil, err
+	}
+	return s.gateByContractAndType(ctx, p, candidates, exits, rep)
 }
 
-// gateByContractAndType applies the standard payroll-eligibility rules (decision 2026-06-26):
-// permanent (or unspecified) employees are always on PAYE payroll; fixed-term "contract" employees
-// are included only when an ACTIVE contract covers a part of the month; "casual" workers are
-// excluded (paid via the casual-labour module) and "consultant" engagements are excluded (paid via
-// WHT/AP, not PAYE). A person with an exit does not need the contract, which ends with the exit.
-// Nobody is paid for a month before they joined or after they left.
-func (s *Service) gateByContractAndType(ctx context.Context, p RunParams, candidates []*ent.Employee, exits runExits) ([]*ent.Employee, map[uuid.UUID]employment, error) {
+// withoutUnpaidOfficers leaves out the directors and shareholders who are paid outside payroll (see
+// employees.OfficerOnPayroll). That is how the company set it up, so the report does not mention it.
+func (s *Service) withoutUnpaidOfficers(ctx context.Context, p RunParams, candidates []*ent.Employee) ([]*ent.Employee, error) {
+	var officers []uuid.UUID
+	for _, e := range candidates {
+		if e.IsDirector || e.IsShareholder {
+			officers = append(officers, e.ID)
+		}
+	}
+	if len(officers) == 0 {
+		return candidates, nil
+	}
+	rows, err := s.orm.SalaryDetails.Query().Where(salarydetails.TenantID(p.TenantID),
+		salarydetails.EmployeeIDIn(officers...), salarydetails.IsActive(true)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("payroll: directors' salaries: %w", err)
+	}
+	salaries := map[uuid.UUID][]*ent.SalaryDetails{}
+	for _, r := range rows {
+		salaries[r.EmployeeID] = append(salaries[r.EmployeeID], r)
+	}
+	kept := candidates[:0]
+	for _, e := range candidates {
+		sal := employees.SalaryInForce(salaries[e.ID], employees.MonthEnd(p.Period))
+		if employees.OfficerOnPayroll(e, sal != nil && sal.MonthlySalary.IsPositive()) {
+			kept = append(kept, e)
+		}
+	}
+	return kept, nil
+}
+
+// gateByContractAndType applies the payroll-eligibility rules: permanent (or unspecified) employees,
+// casual workers and consultants are on the run; fixed-term "contract" employees only when an ACTIVE
+// contract covers a part of the month. A person with an exit does not need the contract, which ends
+// with the exit. Nobody is paid for a month before they joined or after they left.
+func (s *Service) gateByContractAndType(ctx context.Context, p RunParams, candidates []*ent.Employee, exits runExits, rep *RunReport) ([]*ent.Employee, map[uuid.UUID]employment, error) {
 	ids := make([]uuid.UUID, len(candidates))
 	for i, e := range candidates {
 		ids[i] = e.ID
@@ -313,19 +418,15 @@ func (s *Service) gateByContractAndType(ctx context.Context, p RunParams, candid
 	jobs := make(map[uuid.UUID]employment, len(candidates))
 	for _, e := range candidates {
 		job, employed := exits.employmentIn(e, joined[e.ID], p.Period, partMonth)
-		if !employed {
+		if !employed || !ofType(p.EmploymentType, etype[e.ID]) {
 			continue
 		}
-		switch etype[e.ID] {
-		case "casual", "consultant":
-			// casual -> casual-labour module; consultant -> WHT/AP, not PAYE payroll.
+		if etype[e.ID] == "contract" && !activeContract[e.ID] && exits[e.ID] == nil {
+			rep.leaveOut(e, IssueNoContract, "Employed on contract, but no active contract covers this month. Add or renew the contract, or change the employment type.")
 			continue
-		case "contract":
-			if !activeContract[e.ID] && exits[e.ID] == nil {
-				continue
-			}
 		}
-		out = append(out, e) // permanent or unspecified: always on payroll
+		job.kind = etype[e.ID]
+		out = append(out, e)
 		jobs[e.ID] = job
 	}
 	return out, jobs, nil
@@ -357,7 +458,7 @@ func recovered(installment, outstanding decimal.Decimal) decimal.Decimal {
 }
 
 // persistPayslip upserts the payslip for (employee, period) and writes the engine output.
-func (s *Service) persistPayslip(ctx context.Context, p RunParams, emp *ent.Employee, res payrollengine.PayslipResult) (uuid.UUID, error) {
+func (s *Service) persistPayslip(ctx context.Context, p RunParams, emp *ent.Employee, payType string, res payrollengine.PayslipResult) (uuid.UUID, error) {
 	existing, err := s.orm.Payslip.Query().
 		Where(
 			payslip.TenantID(p.TenantID),
@@ -371,6 +472,7 @@ func (s *Service) persistPayslip(ctx context.Context, p RunParams, emp *ent.Empl
 			SetTenantID(p.TenantID).
 			SetEmployeeID(emp.ID).
 			SetPaymentPeriod(p.Period).
+			SetPayType(payType).
 			SetPayrollStatus("complete").
 			SetApprovalStatus("draft").
 			SetGrossPay(res.GrossPay).
@@ -416,6 +518,7 @@ func (s *Service) persistPayslip(ctx context.Context, p RunParams, emp *ent.Empl
 
 	// New figures need a new approval.
 	row, uerr := existing.Update().
+		SetPayType(payType).
 		SetApprovalStatus("draft").
 		SetPayrollStatus("complete").
 		SetGrossPay(res.GrossPay).

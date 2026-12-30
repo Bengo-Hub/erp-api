@@ -1663,6 +1663,10 @@ var (
 		{Name: "monthly_installment", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "interest_rate", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(10,4)"}},
 		{Name: "interest_formula", Type: field.TypeString, Nullable: true},
+		{Name: "interest_period", Type: field.TypeString, Default: "year"},
+		{Name: "total_interest", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
+		{Name: "installments", Type: field.TypeInt, Default: 0},
+		{Name: "fringe_benefit", Type: field.TypeBool, Default: true},
 		{Name: "is_active", Type: field.TypeBool, Default: false},
 		{Name: "start_date", Type: field.TypeTime, Nullable: true},
 		{Name: "end_date", Type: field.TypeTime, Nullable: true},
@@ -1688,7 +1692,7 @@ var (
 			{
 				Name:    "employeeloan_employee_id_is_active",
 				Unique:  false,
-				Columns: []*schema.Column{EmployeeLoansColumns[2], EmployeeLoansColumns[11]},
+				Columns: []*schema.Column{EmployeeLoansColumns[2], EmployeeLoansColumns[15]},
 			},
 		},
 	}
@@ -2487,6 +2491,11 @@ var (
 		{Name: "title", Type: field.TypeString},
 		{Name: "is_active", Type: field.TypeBool, Default: false},
 		{Name: "round_off", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(10,4)"}},
+		{Name: "interest_rate", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(10,4)"}},
+		{Name: "interest_method", Type: field.TypeString, Default: "none"},
+		{Name: "interest_period", Type: field.TypeString, Default: "year"},
+		{Name: "installments", Type: field.TypeInt, Default: 0},
+		{Name: "fringe_benefit", Type: field.TypeBool, Default: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 	}
@@ -3046,6 +3055,7 @@ var (
 		{Name: "employee_id", Type: field.TypeUUID},
 		{Name: "created_by", Type: field.TypeUUID, Nullable: true},
 		{Name: "approver_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "pay_type", Type: field.TypeString, Default: "staff"},
 		{Name: "gross_pay", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "total_earnings", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "net_pay", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
@@ -3094,12 +3104,12 @@ var (
 			{
 				Name:    "payslip_tenant_id_payment_period",
 				Unique:  false,
-				Columns: []*schema.Column{PayslipsColumns[1], PayslipsColumns[27]},
+				Columns: []*schema.Column{PayslipsColumns[1], PayslipsColumns[28]},
 			},
 			{
 				Name:    "payslip_tenant_id_outlet_id_payment_period",
 				Unique:  false,
-				Columns: []*schema.Column{PayslipsColumns[1], PayslipsColumns[2], PayslipsColumns[27]},
+				Columns: []*schema.Column{PayslipsColumns[1], PayslipsColumns[2], PayslipsColumns[28]},
 			},
 			{
 				Name:    "payslip_employee_id",
@@ -3109,7 +3119,7 @@ var (
 			{
 				Name:    "payslip_batch_ref",
 				Unique:  false,
-				Columns: []*schema.Column{PayslipsColumns[33]},
+				Columns: []*schema.Column{PayslipsColumns[34]},
 			},
 		},
 	}
@@ -3427,6 +3437,7 @@ var (
 		{Name: "recoverable_type", Type: field.TypeEnum, Enums: []string{"loan", "advance", "loss_damage", "staff_purchase"}},
 		{Name: "recoverable_id", Type: field.TypeUUID},
 		{Name: "amount", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
+		{Name: "interest", Type: field.TypeOther, SchemaType: map[string]string{"postgres": "numeric(18,4)"}},
 		{Name: "batch_ref", Type: field.TypeString, Nullable: true},
 		{Name: "applied", Type: field.TypeBool, Default: false},
 		{Name: "created_at", Type: field.TypeTime},
@@ -3450,7 +3461,7 @@ var (
 			{
 				Name:    "recoveryline_tenant_id_applied",
 				Unique:  false,
-				Columns: []*schema.Column{RecoveryLinesColumns[1], RecoveryLinesColumns[8]},
+				Columns: []*schema.Column{RecoveryLinesColumns[1], RecoveryLinesColumns[9]},
 			},
 			{
 				Name:    "recoveryline_payslip_id_recoverable_type_recoverable_id",

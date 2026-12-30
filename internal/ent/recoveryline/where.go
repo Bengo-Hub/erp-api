@@ -81,6 +81,11 @@ func Amount(v decimal.Decimal) predicate.RecoveryLine {
 	return predicate.RecoveryLine(sql.FieldEQ(FieldAmount, v))
 }
 
+// Interest applies equality check predicate on the "interest" field. It's identical to InterestEQ.
+func Interest(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldEQ(FieldInterest, v))
+}
+
 // BatchRef applies equality check predicate on the "batch_ref" field. It's identical to BatchRefEQ.
 func BatchRef(v string) predicate.RecoveryLine {
 	return predicate.RecoveryLine(sql.FieldEQ(FieldBatchRef, v))
@@ -314,6 +319,46 @@ func AmountLT(v decimal.Decimal) predicate.RecoveryLine {
 // AmountLTE applies the LTE predicate on the "amount" field.
 func AmountLTE(v decimal.Decimal) predicate.RecoveryLine {
 	return predicate.RecoveryLine(sql.FieldLTE(FieldAmount, v))
+}
+
+// InterestEQ applies the EQ predicate on the "interest" field.
+func InterestEQ(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldEQ(FieldInterest, v))
+}
+
+// InterestNEQ applies the NEQ predicate on the "interest" field.
+func InterestNEQ(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldNEQ(FieldInterest, v))
+}
+
+// InterestIn applies the In predicate on the "interest" field.
+func InterestIn(vs ...decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldIn(FieldInterest, vs...))
+}
+
+// InterestNotIn applies the NotIn predicate on the "interest" field.
+func InterestNotIn(vs ...decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldNotIn(FieldInterest, vs...))
+}
+
+// InterestGT applies the GT predicate on the "interest" field.
+func InterestGT(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldGT(FieldInterest, v))
+}
+
+// InterestGTE applies the GTE predicate on the "interest" field.
+func InterestGTE(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldGTE(FieldInterest, v))
+}
+
+// InterestLT applies the LT predicate on the "interest" field.
+func InterestLT(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldLT(FieldInterest, v))
+}
+
+// InterestLTE applies the LTE predicate on the "interest" field.
+func InterestLTE(v decimal.Decimal) predicate.RecoveryLine {
+	return predicate.RecoveryLine(sql.FieldLTE(FieldInterest, v))
 }
 
 // BatchRefEQ applies the EQ predicate on the "batch_ref" field.

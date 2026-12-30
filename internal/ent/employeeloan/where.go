@@ -106,6 +106,26 @@ func InterestFormula(v string) predicate.EmployeeLoan {
 	return predicate.EmployeeLoan(sql.FieldEQ(FieldInterestFormula, v))
 }
 
+// InterestPeriod applies equality check predicate on the "interest_period" field. It's identical to InterestPeriodEQ.
+func InterestPeriod(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldInterestPeriod, v))
+}
+
+// TotalInterest applies equality check predicate on the "total_interest" field. It's identical to TotalInterestEQ.
+func TotalInterest(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldTotalInterest, v))
+}
+
+// Installments applies equality check predicate on the "installments" field. It's identical to InstallmentsEQ.
+func Installments(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldInstallments, v))
+}
+
+// FringeBenefit applies equality check predicate on the "fringe_benefit" field. It's identical to FringeBenefitEQ.
+func FringeBenefit(v bool) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldFringeBenefit, v))
+}
+
 // IsActive applies equality check predicate on the "is_active" field. It's identical to IsActiveEQ.
 func IsActive(v bool) predicate.EmployeeLoan {
 	return predicate.EmployeeLoan(sql.FieldEQ(FieldIsActive, v))
@@ -574,6 +594,161 @@ func InterestFormulaEqualFold(v string) predicate.EmployeeLoan {
 // InterestFormulaContainsFold applies the ContainsFold predicate on the "interest_formula" field.
 func InterestFormulaContainsFold(v string) predicate.EmployeeLoan {
 	return predicate.EmployeeLoan(sql.FieldContainsFold(FieldInterestFormula, v))
+}
+
+// InterestPeriodEQ applies the EQ predicate on the "interest_period" field.
+func InterestPeriodEQ(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldInterestPeriod, v))
+}
+
+// InterestPeriodNEQ applies the NEQ predicate on the "interest_period" field.
+func InterestPeriodNEQ(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNEQ(FieldInterestPeriod, v))
+}
+
+// InterestPeriodIn applies the In predicate on the "interest_period" field.
+func InterestPeriodIn(vs ...string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldIn(FieldInterestPeriod, vs...))
+}
+
+// InterestPeriodNotIn applies the NotIn predicate on the "interest_period" field.
+func InterestPeriodNotIn(vs ...string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNotIn(FieldInterestPeriod, vs...))
+}
+
+// InterestPeriodGT applies the GT predicate on the "interest_period" field.
+func InterestPeriodGT(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldGT(FieldInterestPeriod, v))
+}
+
+// InterestPeriodGTE applies the GTE predicate on the "interest_period" field.
+func InterestPeriodGTE(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldGTE(FieldInterestPeriod, v))
+}
+
+// InterestPeriodLT applies the LT predicate on the "interest_period" field.
+func InterestPeriodLT(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldLT(FieldInterestPeriod, v))
+}
+
+// InterestPeriodLTE applies the LTE predicate on the "interest_period" field.
+func InterestPeriodLTE(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldLTE(FieldInterestPeriod, v))
+}
+
+// InterestPeriodContains applies the Contains predicate on the "interest_period" field.
+func InterestPeriodContains(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldContains(FieldInterestPeriod, v))
+}
+
+// InterestPeriodHasPrefix applies the HasPrefix predicate on the "interest_period" field.
+func InterestPeriodHasPrefix(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldHasPrefix(FieldInterestPeriod, v))
+}
+
+// InterestPeriodHasSuffix applies the HasSuffix predicate on the "interest_period" field.
+func InterestPeriodHasSuffix(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldHasSuffix(FieldInterestPeriod, v))
+}
+
+// InterestPeriodEqualFold applies the EqualFold predicate on the "interest_period" field.
+func InterestPeriodEqualFold(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEqualFold(FieldInterestPeriod, v))
+}
+
+// InterestPeriodContainsFold applies the ContainsFold predicate on the "interest_period" field.
+func InterestPeriodContainsFold(v string) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldContainsFold(FieldInterestPeriod, v))
+}
+
+// TotalInterestEQ applies the EQ predicate on the "total_interest" field.
+func TotalInterestEQ(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldTotalInterest, v))
+}
+
+// TotalInterestNEQ applies the NEQ predicate on the "total_interest" field.
+func TotalInterestNEQ(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNEQ(FieldTotalInterest, v))
+}
+
+// TotalInterestIn applies the In predicate on the "total_interest" field.
+func TotalInterestIn(vs ...decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldIn(FieldTotalInterest, vs...))
+}
+
+// TotalInterestNotIn applies the NotIn predicate on the "total_interest" field.
+func TotalInterestNotIn(vs ...decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNotIn(FieldTotalInterest, vs...))
+}
+
+// TotalInterestGT applies the GT predicate on the "total_interest" field.
+func TotalInterestGT(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldGT(FieldTotalInterest, v))
+}
+
+// TotalInterestGTE applies the GTE predicate on the "total_interest" field.
+func TotalInterestGTE(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldGTE(FieldTotalInterest, v))
+}
+
+// TotalInterestLT applies the LT predicate on the "total_interest" field.
+func TotalInterestLT(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldLT(FieldTotalInterest, v))
+}
+
+// TotalInterestLTE applies the LTE predicate on the "total_interest" field.
+func TotalInterestLTE(v decimal.Decimal) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldLTE(FieldTotalInterest, v))
+}
+
+// InstallmentsEQ applies the EQ predicate on the "installments" field.
+func InstallmentsEQ(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldInstallments, v))
+}
+
+// InstallmentsNEQ applies the NEQ predicate on the "installments" field.
+func InstallmentsNEQ(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNEQ(FieldInstallments, v))
+}
+
+// InstallmentsIn applies the In predicate on the "installments" field.
+func InstallmentsIn(vs ...int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldIn(FieldInstallments, vs...))
+}
+
+// InstallmentsNotIn applies the NotIn predicate on the "installments" field.
+func InstallmentsNotIn(vs ...int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNotIn(FieldInstallments, vs...))
+}
+
+// InstallmentsGT applies the GT predicate on the "installments" field.
+func InstallmentsGT(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldGT(FieldInstallments, v))
+}
+
+// InstallmentsGTE applies the GTE predicate on the "installments" field.
+func InstallmentsGTE(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldGTE(FieldInstallments, v))
+}
+
+// InstallmentsLT applies the LT predicate on the "installments" field.
+func InstallmentsLT(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldLT(FieldInstallments, v))
+}
+
+// InstallmentsLTE applies the LTE predicate on the "installments" field.
+func InstallmentsLTE(v int) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldLTE(FieldInstallments, v))
+}
+
+// FringeBenefitEQ applies the EQ predicate on the "fringe_benefit" field.
+func FringeBenefitEQ(v bool) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldEQ(FieldFringeBenefit, v))
+}
+
+// FringeBenefitNEQ applies the NEQ predicate on the "fringe_benefit" field.
+func FringeBenefitNEQ(v bool) predicate.EmployeeLoan {
+	return predicate.EmployeeLoan(sql.FieldNEQ(FieldFringeBenefit, v))
 }
 
 // IsActiveEQ applies the EQ predicate on the "is_active" field.

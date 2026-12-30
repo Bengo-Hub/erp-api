@@ -39,6 +39,8 @@ type partMonthRule struct {
 type employment struct {
 	days, total int  // days employed and days in the month, as the company counts them
 	partMonth   bool // the pay is for those days only
+	// kind is the employment type from the HR details ("" when none is set).
+	kind string
 	// final is the exit whose confirmed final pay goes on this payslip; nil otherwise.
 	final *ent.EmployeeExit
 }

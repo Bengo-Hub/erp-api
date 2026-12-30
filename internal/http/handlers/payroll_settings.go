@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Bengo-Hub/pagination"
@@ -14,13 +16,9 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebenefit"
-	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/generalhrsettings"
-	"github.com/Bengo-Hub/erp-api/internal/ent/loantype"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
 	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
@@ -65,6 +63,7 @@ func (h *PayrollSettingsHandler) RegisterRoutes(r chi.Router) {
 
 		pr.Get("/loans", h.ListLoans)
 		pr.Post("/loans", h.CreateLoan)
+		pr.Post("/loans/schedule", h.LoanSchedule)
 		pr.Get("/loans/{id}", h.GetLoan)
 		pr.Put("/loans/{id}", h.UpdateLoan)
 		pr.Delete("/loans/{id}", h.DeleteLoan)
@@ -104,6 +103,23 @@ func (h *PayrollSettingsHandler) RegisterRoutes(r chi.Router) {
 
 // ---- Components ----
 
+// How a component's amount is worked out.
+const (
+	calcAmount     = "amount"
+	calcPercentage = "percentage"
+	calcUnits      = "units"
+)
+
+func componentCalculation(rc payrollsettings.ResolvedComponent) string {
+	switch {
+	case rc.Percentage.IsPositive():
+		return calcPercentage
+	case rc.UnitRate.IsPositive():
+		return calcUnits
+	}
+	return calcAmount
+}
+
 // componentView serialises a resolved component: its effective values plus where they come from
 // (source platform or tenant), whether the tenant customised it and what drives it.
 func componentView(rc payrollsettings.ResolvedComponent) map[string]any {
@@ -133,26 +149,24 @@ func componentView(rc payrollsettings.ResolvedComponent) map[string]any {
 		// Default monetary config (employee + employer side) so the UI shows the rate/amount.
 		"amount":              rc.Amount.StringFixed(2),
 		"percentage":          rc.Percentage.StringFixed(2),
-		"percent_of":          c.PercentOf,
+		"percent_of":          rc.PercentOf,
 		"employer_amount":     rc.EmployerAmount.StringFixed(2),
 		"employer_percentage": rc.EmployerPercentage.StringFixed(2),
-		"unit_type":           c.UnitType,
-		"unit_rate":           c.UnitRate.StringFixed(2),
-		"quantity":            c.Quantity.StringFixed(2),
+		"unit_type":           rc.UnitType,
+		"unit_rate":           rc.UnitRate.StringFixed(2),
+		"quantity":            rc.Quantity.StringFixed(2),
+		"calculation":         componentCalculation(rc),
+		"applies_to":          rc.AppliesTo,
+		"description":         rc.Description,
+		"registration_no":     rc.RegistrationNo,
 		"deduction_phase":     c.DeductionPhase,
 		"created_at":          c.CreatedAt.Format(time.RFC3339),
 	}
-	if c.Description != nil {
-		v["description"] = *c.Description
+	if rc.EffectiveFrom != nil {
+		v["effective_from"] = rc.EffectiveFrom.Format("2006-01-02")
 	}
-	if c.RegistrationNo != nil {
-		v["registration_no"] = *c.RegistrationNo
-	}
-	if c.EffectiveFrom != nil {
-		v["effective_from"] = c.EffectiveFrom.Format("2006-01-02")
-	}
-	if c.EffectiveTo != nil {
-		v["effective_to"] = c.EffectiveTo.Format("2006-01-02")
+	if rc.EffectiveTo != nil {
+		v["effective_to"] = rc.EffectiveTo.Format("2006-01-02")
 	}
 	if rc.TaxableStatus != "" {
 		v["is_taxable"] = rc.TaxableStatus == "taxable"
@@ -172,13 +186,22 @@ func (h *PayrollSettingsHandler) ListComponents(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list components")
 		return
 	}
+	people, err := h.svc.PeopleCounts(r.Context(), tenant, firstOfThisMonth())
+	if err != nil {
+		h.log.Error("count people per component", zap.Error(err))
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list components")
+		return
+	}
 	activeOnly := r.URL.Query().Get("active") == "true"
 	out := make([]map[string]any, 0, len(rows))
 	for _, c := range rows {
 		if activeOnly && !c.Active {
 			continue
 		}
-		out = append(out, componentView(c))
+		v := componentView(c)
+		n := people[c.Component.ID]
+		v["people"], v["people_left_out"] = n.Given, n.LeftOut
+		out = append(out, v)
 	}
 	writePagedSlice(w, out, pagination.Parse(r))
 }
@@ -273,115 +296,114 @@ func (h *PayrollSettingsHandler) RevertComponent(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusOK, componentView(*c))
 }
 
-// decPtr parses an optional decimal field ("" = not sent).
-func decPtr(s string) (*decimal.Decimal, error) {
-	if s == "" {
-		return nil, nil
-	}
-	d, err := decimal.NewFromString(s)
-	if err != nil {
-		return nil, err
-	}
-	return &d, nil
-}
-
-// customiseComponent stores a tenant's own values for a platform component.
-func (h *PayrollSettingsHandler) customiseComponent(w http.ResponseWriter, r *http.Request, tenant, id uuid.UUID, b componentBody) {
-	var ch payrollsettings.ComponentChoice
-	ch.Active = b.IsActive
-	ch.Title = b.title()
-	// Only an explicit taxable_status is a choice: the form's plain taxable switch on a platform
-	// row is not stored.
-	ch.TaxableStatus = b.TaxableStatus
-	var err error
-	for _, f := range []struct {
-		s   string
-		dst **decimal.Decimal
-	}{{b.Amount, &ch.Amount}, {b.Percentage, &ch.Percentage}, {b.EmployerAmount, &ch.EmployerAmount}, {b.EmployerPercentage, &ch.EmployerPercentage}} {
-		if *f.dst, err = decPtr(f.s); err != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", "invalid amount or percentage")
-			return
-		}
-	}
-	c, err := h.svc.CustomiseComponent(r.Context(), tenant, id, ch)
-	if err != nil {
-		writeSettingsError(w, err, "update_failed")
-		return
-	}
-	writeJSON(w, http.StatusOK, componentView(*c))
-}
-
+// componentBody is the component form. A field that is not sent stays as it is, one that is sent empty
+// is cleared.
 type componentBody struct {
 	// Code is the stable catalogue code (platform components; optional for tenant ones).
-	Code        string `json:"code"`
-	Name        string `json:"name"`
-	Title       string `json:"title"`
-	Category    string `json:"category"`
-	Description string `json:"description"`
-	Mode        string `json:"mode"`
-	IsActive    *bool  `json:"is_active"`
-	IsTaxable   *bool  `json:"is_taxable"`
+	Code        string  `json:"code"`
+	Name        string  `json:"name"`
+	Title       string  `json:"title"`
+	Category    string  `json:"category"`
+	Description *string `json:"description"`
+	Mode        string  `json:"mode"`
+	IsActive    *bool   `json:"is_active"`
+	IsTaxable   *bool   `json:"is_taxable"`
 	// TaxableStatus sets the tax treatment directly and wins over is_taxable: taxable, nontaxable,
 	// gratuity (contract gratuity rule) or gratuity_pension (gratuity paid into a registered
 	// pension scheme).
-	TaxableStatus      string `json:"taxable_status"`
-	NonCash            *bool  `json:"non_cash"`
-	Checkoff           *bool  `json:"checkoff"`
-	Amount             string `json:"amount"`
-	Percentage         string `json:"percentage"`
-	PercentOf          string `json:"percent_of"`
-	EmployerAmount     string `json:"employer_amount"`
-	EmployerPercentage string `json:"employer_percentage"`
-	RegistrationNo     string `json:"registration_no"`
-	UnitType           string `json:"unit_type"`
-	UnitRate           string `json:"unit_rate"`
-	Quantity           string `json:"quantity"`
-	EffectiveFrom      string `json:"effective_from"`
-	EffectiveTo        string `json:"effective_to"`
+	TaxableStatus string `json:"taxable_status"`
+	NonCash       *bool  `json:"non_cash"`
+	Checkoff      *bool  `json:"checkoff"`
+	// Calculation is how the amount is worked out: amount, percentage or units. The values of the
+	// other ways are dropped.
+	Calculation        string  `json:"calculation"`
+	Amount             *string `json:"amount"`
+	Percentage         *string `json:"percentage"`
+	PercentOf          *string `json:"percent_of"`
+	EmployerAmount     *string `json:"employer_amount"`
+	EmployerPercentage *string `json:"employer_percentage"`
+	RegistrationNo     *string `json:"registration_no"`
+	UnitType           *string `json:"unit_type"`
+	UnitRate           *string `json:"unit_rate"`
+	Quantity           *string `json:"quantity"`
+	EffectiveFrom      *string `json:"effective_from"`
+	EffectiveTo        *string `json:"effective_to"`
+	// AppliesTo is everyone (everybody on the payroll) or chosen (the people it is given to).
+	AppliesTo *string `json:"applies_to"`
 }
 
-// applyComponentMoney sets the decimal/money + unit fields on a create/update builder from
-// the request body. Shared by Create and Update so the two never drift. Each money field is
-// only applied when the caller sent a value (empty string = leave default/unchanged).
-func applyComponentMoney[B interface {
-	SetAmount(decimal.Decimal) B
-	SetPercentage(decimal.Decimal) B
-	SetPercentOf(string) B
-	SetEmployerAmount(decimal.Decimal) B
-	SetEmployerPercentage(decimal.Decimal) B
-	SetRegistrationNo(string) B
-	SetUnitType(string) B
-	SetUnitRate(decimal.Decimal) B
-	SetQuantity(decimal.Decimal) B
-	SetMode(string) B
-}](c B, b componentBody) B {
-	setDec := func(s string, set func(decimal.Decimal) B) {
-		if s == "" {
-			return
-		}
-		if d, err := decimal.NewFromString(s); err == nil {
-			c = set(d)
-		}
+// over puts the sent fields over a component as it is now. The row itself is copied, never changed.
+func (b componentBody) over(rc *payrollsettings.ResolvedComponent) error {
+	row := *rc.Component
+	rc.Component = &row
+	if t := b.title(); t != "" {
+		rc.Title = t
 	}
-	setDec(b.Amount, c.SetAmount)
-	setDec(b.Percentage, c.SetPercentage)
-	setDec(b.EmployerAmount, c.SetEmployerAmount)
-	setDec(b.EmployerPercentage, c.SetEmployerPercentage)
-	setDec(b.UnitRate, c.SetUnitRate)
-	setDec(b.Quantity, c.SetQuantity)
-	if b.PercentOf != "" {
-		c = c.SetPercentOf(b.PercentOf)
-	}
-	if b.RegistrationNo != "" {
-		c = c.SetRegistrationNo(b.RegistrationNo)
-	}
-	if b.UnitType != "" {
-		c = c.SetUnitType(b.UnitType)
+	if b.Category != "" {
+		row.Category = b.Category
 	}
 	if b.Mode != "" {
-		c = c.SetMode(b.Mode)
+		row.Mode = b.Mode
 	}
-	return c
+	for _, f := range []struct{ sent, dst *bool }{{b.IsActive, &rc.Active}, {b.NonCash, &row.NonCash}, {b.Checkoff, &row.Checkoff}} {
+		if f.sent != nil {
+			*f.dst = *f.sent
+		}
+	}
+	for _, f := range []struct{ sent, dst *string }{{b.Description, &rc.Description}, {b.RegistrationNo, &rc.RegistrationNo},
+		{b.PercentOf, &rc.PercentOf}, {b.UnitType, &rc.UnitType}, {b.AppliesTo, &rc.AppliesTo}} {
+		if f.sent != nil {
+			*f.dst = strings.TrimSpace(*f.sent)
+		}
+	}
+	for _, f := range []struct {
+		sent *string
+		dst  *decimal.Decimal
+		what string
+	}{{b.Amount, &rc.Amount, "the amount"}, {b.Percentage, &rc.Percentage, "the percentage"}, {b.UnitRate, &rc.UnitRate, "the rate"},
+		{b.Quantity, &rc.Quantity, "the quantity"}, {b.EmployerAmount, &rc.EmployerAmount, "the employer's amount"},
+		{b.EmployerPercentage, &rc.EmployerPercentage, "the employer's percentage"}} {
+		if f.sent == nil {
+			continue
+		}
+		d, err := parseDecimalDefault(strings.TrimSpace(*f.sent))
+		if err != nil {
+			return fmt.Errorf("%s must be a number", f.what)
+		}
+		*f.dst = d
+	}
+	for _, f := range []struct {
+		sent *string
+		dst  **time.Time
+		what string
+	}{{b.EffectiveFrom, &rc.EffectiveFrom, "the start"}, {b.EffectiveTo, &rc.EffectiveTo, "the end"}} {
+		if f.sent == nil {
+			continue
+		}
+		d, err := parseMonth(*f.sent, f.what)
+		if err != nil {
+			return err
+		}
+		*f.dst = d
+	}
+	switch b.Calculation {
+	case "":
+	case calcAmount:
+		rc.Percentage, rc.UnitRate, rc.Quantity, rc.UnitType = decimal.Zero, decimal.Zero, decimal.Zero, ""
+	case calcPercentage:
+		rc.Amount, rc.UnitRate, rc.Quantity, rc.UnitType = decimal.Zero, decimal.Zero, decimal.Zero, ""
+	case calcUnits:
+		rc.Amount, rc.Percentage = decimal.Zero, decimal.Zero
+	default:
+		return errors.New("calculation must be amount, percentage or units")
+	}
+	if b.TaxableStatus != "" && !validTaxableStatuses[b.TaxableStatus] {
+		return errors.New("taxable_status must be taxable, nontaxable, gratuity or gratuity_pension")
+	}
+	if st, ok := b.taxableStatus(rc.TaxableStatus); ok {
+		rc.TaxableStatus = st
+	}
+	return nil
 }
 
 func (b componentBody) title() string {
@@ -423,60 +445,34 @@ func (h *PayrollSettingsHandler) CreateComponent(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	if b.TaxableStatus != "" && !validTaxableStatuses[b.TaxableStatus] {
-		writeError(w, http.StatusBadRequest, "bad_request", "taxable_status must be taxable, nontaxable, gratuity or gratuity_pension")
-		return
-	}
-	if b.title() == "" {
-		writeError(w, http.StatusBadRequest, "bad_request", "name is required")
-		return
-	}
 	tenant := h.settingsTenant(r, scope)
-	c := h.orm.PayrollComponent.Create().
-		SetTenantID(tenant).
-		SetTitle(b.title()).
-		SetIsActive(b.IsActive == nil || *b.IsActive)
-	if b.Code != "" {
-		c = c.SetWbCode(b.Code)
-	}
-	if b.Category != "" {
-		c = c.SetCategory(b.Category)
-	}
-	if b.Description != "" {
-		c = c.SetDescription(b.Description)
-	}
-	if b.NonCash != nil {
-		c = c.SetNonCash(*b.NonCash)
-	}
-	if b.Checkoff != nil {
-		c = c.SetCheckoff(*b.Checkoff)
-	}
-	if st, ok := b.taxableStatus(""); ok {
-		c = c.SetTaxableStatus(st)
-	}
-	c = applyComponentMoney(c, b)
-	if d, e := parseDate(b.EffectiveFrom); e == nil {
-		c = c.SetEffectiveFrom(d)
-	}
-	if d, e := parseDate(b.EffectiveTo); e == nil {
-		c = c.SetEffectiveTo(d)
-	}
-	row, err := c.Save(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
+	rc := payrollsettings.ResolvedComponent{Component: &ent.PayrollComponent{TenantID: tenant, Checkoff: true}, Code: strings.TrimSpace(b.Code), Active: true}
+	if err := b.over(&rc); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	h.writeComponent(w, r, tenant, row.ID, http.StatusCreated)
+	switch rc.Component.Category {
+	case payrollsettings.CategoryEarnings, payrollsettings.CategoryDeductions, payrollsettings.CategoryBenefits:
+	default:
+		writeError(w, http.StatusBadRequest, "bad_request", "choose whether it is an earning, a deduction or a benefit")
+		return
+	}
+	saved, err := h.svc.SaveComponent(r.Context(), tenant, rc)
+	if err != nil {
+		writeSettingsError(w, err, "create_failed")
+		return
+	}
+	writeJSON(w, http.StatusCreated, componentView(*saved))
 }
 
-// writeComponent answers with the resolved view of one component.
-func (h *PayrollSettingsHandler) writeComponent(w http.ResponseWriter, r *http.Request, tenant, id uuid.UUID, status int) {
-	c, err := h.svc.Component(r.Context(), tenant, id)
-	if err != nil {
-		writeSettingsError(w, err, "internal_error")
-		return
+// editsForEveryone reports whether the platform owner's edit of a platform row is meant for every
+// company. Inside a client's company they change that company's own values, like anybody else there.
+func editsForEveryone(scope RequestScope) bool {
+	if scope.Claims == nil || !scope.Claims.IsPlatformOwner {
+		return false
 	}
-	writeJSON(w, status, componentView(*c))
+	own, err := scope.Claims.TenantUUID()
+	return err == nil && own != nil && *own == scope.TenantID
 }
 
 func (h *PayrollSettingsHandler) UpdateComponent(w http.ResponseWriter, r *http.Request) {
@@ -500,59 +496,29 @@ func (h *PayrollSettingsHandler) UpdateComponent(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	if b.TaxableStatus != "" && !validTaxableStatuses[b.TaxableStatus] {
-		writeError(w, http.StatusBadRequest, "bad_request", "taxable_status must be taxable, nontaxable, gratuity or gratuity_pension")
-		return
-	}
-	existing := resolved.Component
-	if existing.TenantID != tenant && scope.Claims != nil && scope.Claims.IsPlatformOwner && h.svc.IsPlatformTenant(existing.TenantID) {
+	if owner := resolved.Component.TenantID; owner != tenant && editsForEveryone(scope) && h.svc.IsPlatformTenant(owner) {
 		// The platform owner edits the platform component itself: the change reaches every
 		// tenant that has not set its own values (same rule as platform formulas). The form's
 		// on/off reflects the owner's own organisation, so it never retires the platform row.
-		tenant = existing.TenantID
-		b.IsActive = nil
+		tenant, b.IsActive, b.AppliesTo = owner, nil, nil
+		if resolved, err = h.svc.Component(r.Context(), tenant, id); err != nil {
+			writeSettingsError(w, err, "internal_error")
+			return
+		}
 	}
-	if existing.TenantID != tenant {
-		// A platform component: the tenant's edit is stored as its own values over the
-		// platform row (customise), never as a copied component.
-		h.customiseComponent(w, r, tenant, id, b)
+	if resolved.Component.TenantID != tenant && b.TaxableStatus == "" {
+		b.IsTaxable = nil // the tax treatment of a platform item changes by taxable_status only
+	}
+	if err := b.over(resolved); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	u := existing.Update()
-	if b.title() != "" {
-		u = u.SetTitle(b.title())
-	}
-	if b.Category != "" {
-		u = u.SetCategory(b.Category)
-	}
-	if b.Description != "" {
-		u = u.SetDescription(b.Description)
-	}
-	if b.IsActive != nil {
-		u = u.SetIsActive(*b.IsActive)
-	}
-	if b.NonCash != nil {
-		u = u.SetNonCash(*b.NonCash)
-	}
-	if b.Checkoff != nil {
-		u = u.SetCheckoff(*b.Checkoff)
-	}
-	if st, ok := b.taxableStatus(existing.TaxableStatus); ok {
-		u = u.SetTaxableStatus(st)
-	}
-	u = applyComponentMoney(u, b)
-	if d, e := parseDate(b.EffectiveFrom); e == nil {
-		u = u.SetEffectiveFrom(d)
-	}
-	if d, e := parseDate(b.EffectiveTo); e == nil {
-		u = u.SetEffectiveTo(d)
-	}
-	row, err := u.Save(r.Context())
+	saved, err := h.svc.SaveComponent(r.Context(), tenant, *resolved)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeSettingsError(w, err, "update_failed")
 		return
 	}
-	h.writeComponent(w, r, tenant, row.ID, http.StatusOK)
+	writeJSON(w, http.StatusOK, componentView(*saved))
 }
 
 func (h *PayrollSettingsHandler) DeleteComponent(w http.ResponseWriter, r *http.Request) {
@@ -593,299 +559,8 @@ func (h *PayrollSettingsHandler) DeleteComponent(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusNotFound, "not_found", "component not found")
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// ---- Loans (loan products configured per tenant via EmployeeLoan templates) ----
-
-func loanView(l *ent.EmployeeLoan) map[string]any {
-	v := map[string]any{
-		"id":                  l.ID,
-		"employee":            l.EmployeeID,
-		"principal_amount":    l.PrincipalAmount.StringFixed(2),
-		"amount_repaid":       l.AmountRepaid.StringFixed(2),
-		"monthly_installment": l.MonthlyInstallment.StringFixed(2),
-		"interest_rate":       l.InterestRate.String(),
-		"is_active":           l.IsActive,
-		"created_at":          l.CreatedAt.Format(time.RFC3339),
-		"balance":             decimal.Max(l.PrincipalAmount.Sub(l.AmountRepaid), decimal.Zero).StringFixed(2),
-		"installments_paid":   l.NoOfInstallmentsPaid,
-	}
-	if l.MonthlyInstallment.IsPositive() {
-		v["installments"] = l.PrincipalAmount.Div(l.MonthlyInstallment).Ceil().IntPart()
-	}
-	if l.LoanTypeID != nil {
-		v["loan_type_id"] = *l.LoanTypeID
-	}
-	if l.StartDate != nil {
-		v["start_date"] = l.StartDate.Format("2006-01-02")
-	}
-	if l.EndDate != nil {
-		v["end_date"] = l.EndDate.Format("2006-01-02")
-	}
-	return v
-}
-
-func (h *PayrollSettingsHandler) ListLoans(w http.ResponseWriter, r *http.Request) {
-	scope, f, ok := payrollList(w, r)
-	if !ok {
-		return
-	}
-	rows, err := h.orm.EmployeeLoan.Query().
-		Where(employeeloan.TenantID(scope.TenantID), f.People.On(scope.TenantID, employeeloan.FieldEmployeeID)).
-		Order(ent.Desc(employeeloan.FieldCreatedAt)).All(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list loans")
-		return
-	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, l := range rows {
-		out = append(out, loanView(l))
-	}
-	writePagedSlice(w, out, pagination.Parse(r))
-}
-
-func (h *PayrollSettingsHandler) GetLoan(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollView) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	l, err := h.orm.EmployeeLoan.Query().
-		Where(employeeloan.ID(id), employeeloan.TenantID(scope.TenantID)).Only(r.Context())
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "loan not found")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch loan")
-		return
-	}
-	writeJSON(w, http.StatusOK, loanView(l))
-}
-
-type loanBody struct {
-	Employee           string `json:"employee"`
-	EmployeeID         string `json:"employee_id"`
-	PrincipalAmount    string `json:"principal_amount"`
-	MaxAmount          string `json:"max_amount"`
-	MonthlyInstallment string `json:"monthly_installment"`
-	InterestRate       string `json:"interest_rate"`
-	IsActive           *bool  `json:"is_active"`
-	StartDate          string `json:"start_date"`
-	EndDate            string `json:"end_date"`
-	LoanTypeID         string `json:"loan_type_id"`
-	// NoOfInstallments sets the monthly installment to principal / installments when no
-	// monthly_installment is given.
-	NoOfInstallments int `json:"no_of_installments"`
-}
-
-// installment is the monthly installment from the body: the explicit amount, else the principal
-// spread over the number of installments.
-func (b loanBody) installment(principal decimal.Decimal) (decimal.Decimal, error) {
-	if b.MonthlyInstallment == "" && b.NoOfInstallments > 0 {
-		return principal.Div(decimal.NewFromInt(int64(b.NoOfInstallments))).RoundUp(2), nil
-	}
-	return parseRequiredDecimal(b.MonthlyInstallment, "monthly_installment")
-}
-
-// loanTypeOf validates an optional loan type id against the tenant's loan types.
-func (h *PayrollSettingsHandler) loanTypeOf(r *http.Request, tenantID uuid.UUID, raw string) (*uuid.UUID, error) {
-	if raw == "" {
-		return nil, nil
-	}
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return nil, errors.New("loan_type_id is invalid")
-	}
-	ok, err := h.orm.LoanType.Query().Where(loantype.ID(id), loantype.TenantID(tenantID)).Exist(r.Context())
-	if err != nil || !ok {
-		return nil, errors.New("loan type not found")
-	}
-	return &id, nil
-}
-
-func (h *PayrollSettingsHandler) CreateLoan(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollManage) {
-		return
-	}
-	var b loanBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	empStr := b.EmployeeID
-	if empStr == "" {
-		empStr = b.Employee
-	}
-	empID, err := uuid.Parse(empStr)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "employee is required")
-		return
-	}
-	principalStr := b.PrincipalAmount
-	if principalStr == "" {
-		principalStr = b.MaxAmount
-	}
-	principal, err := parsePositiveDecimal(principalStr, "principal_amount")
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		return
-	}
-	install, err := b.installment(principal)
-	if err != nil || !install.IsPositive() {
-		writeError(w, http.StatusBadRequest, "bad_request", "monthly_installment or no_of_installments is required")
-		return
-	}
-	loanType, err := h.loanTypeOf(r, scope.TenantID, b.LoanTypeID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		return
-	}
-	if ok, eerr := h.orm.Employee.Query().Where(employee.ID(empID), employee.TenantID(scope.TenantID)).Exist(r.Context()); eerr != nil || !ok {
-		writeError(w, http.StatusBadRequest, "bad_request", "employee not found")
-		return
-	}
-	// Interest rate is optional (0 = interest-free loan); only reject if present and invalid.
-	rate, err := parseDecimalDefault(b.InterestRate)
-	if err != nil || rate.IsNegative() {
-		writeError(w, http.StatusBadRequest, "bad_request", "interest_rate must be a valid non-negative number")
-		return
-	}
-	if derr := validateDateOrder(b.StartDate, b.EndDate); derr != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", derr.Error())
-		return
-	}
-	c := h.orm.EmployeeLoan.Create().
-		SetTenantID(scope.TenantID).
-		SetEmployeeID(empID).
-		SetPrincipalAmount(principal).
-		SetMonthlyInstallment(install).
-		SetInterestRate(rate).
-		SetNillableLoanTypeID(loanType).
-		SetIsActive(b.IsActive == nil || *b.IsActive)
-	if d, derr := parseDate(b.StartDate); derr == nil {
-		c = c.SetStartDate(d)
-	}
-	if d, derr := parseDate(b.EndDate); derr == nil {
-		c = c.SetEndDate(d)
-	}
-	row, err := c.Save(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusCreated, loanView(row))
-}
-
-func (h *PayrollSettingsHandler) UpdateLoan(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollManage) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	existing, err := h.orm.EmployeeLoan.Query().
-		Where(employeeloan.ID(id), employeeloan.TenantID(scope.TenantID)).Only(r.Context())
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "loan not found")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch loan")
-		return
-	}
-	var b loanBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	u := existing.Update()
-	if b.PrincipalAmount != "" {
-		d, e := parsePositiveDecimal(b.PrincipalAmount, "principal_amount")
-		if e != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", e.Error())
-			return
-		}
-		u = u.SetPrincipalAmount(d)
-	}
-	if b.MonthlyInstallment != "" {
-		d, e := parseRequiredDecimal(b.MonthlyInstallment, "monthly_installment")
-		if e != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", e.Error())
-			return
-		}
-		u = u.SetMonthlyInstallment(d)
-	}
-	if b.InterestRate != "" {
-		d, e := parseRequiredDecimal(b.InterestRate, "interest_rate")
-		if e != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", e.Error())
-			return
-		}
-		u = u.SetInterestRate(d)
-	}
-	if derr := validateDateOrder(b.StartDate, b.EndDate); derr != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", derr.Error())
-		return
-	}
-	if b.IsActive != nil {
-		u = u.SetIsActive(*b.IsActive)
-	}
-	if b.LoanTypeID != "" {
-		lt, lerr := h.loanTypeOf(r, scope.TenantID, b.LoanTypeID)
-		if lerr != nil {
-			writeError(w, http.StatusBadRequest, "bad_request", lerr.Error())
-			return
-		}
-		u = u.SetNillableLoanTypeID(lt)
-	}
-	if d, derr := parseDate(b.StartDate); derr == nil {
-		u = u.SetStartDate(d)
-	}
-	if d, derr := parseDate(b.EndDate); derr == nil {
-		u = u.SetEndDate(d)
-	}
-	row, err := u.Save(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, loanView(row))
-}
-
-func (h *PayrollSettingsHandler) DeleteLoan(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollManage) {
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
-		return
-	}
-	// A loan with recoveries on a payslip keeps its history; deactivate it instead.
-	if used, uerr := h.orm.RecoveryLine.Query().Where(recoveryline.TenantID(scope.TenantID),
-		recoveryline.RecoverableTypeEQ(recoveryline.RecoverableTypeLoan), recoveryline.RecoverableID(id)).Exist(r.Context()); uerr != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to check loan recoveries")
-		return
-	} else if used {
-		writeError(w, http.StatusConflict, "loan_in_use", "this loan has payroll recoveries; deactivate it instead of deleting it")
-		return
-	}
-	n, err := h.orm.EmployeeLoan.Delete().
-		Where(employeeloan.ID(id), employeeloan.TenantID(scope.TenantID)).Exec(r.Context())
-	if err != nil || n == 0 {
-		writeError(w, http.StatusNotFound, "not_found", "loan not found")
-		return
+	if err := h.svc.ForgetOwnComponent(r.Context(), tenant, id); err != nil {
+		h.log.Warn("forget deleted component", zap.Error(err))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

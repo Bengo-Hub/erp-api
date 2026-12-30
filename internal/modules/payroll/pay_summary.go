@@ -75,6 +75,7 @@ var statutoryLineCodes = func() map[string]bool {
 // automaticLineCodes are lines other modules produce.
 var automaticLineCodes = map[string]bool{"basic": true, "loan": true, "advance": true, "loss_damage": true,
 	"staff_purchase": true, "attendance_deduction": true, "overtime": true, "holiday_pay": true, "piece_work": true, claimEarningCode: true,
+	CodeWithholdingTax: true,
 	finalpay.CodeLeave: true, finalpay.CodeNotice: true, finalpay.CodeSeverance: true, finalpay.CodeService: true,
 	finalpay.CodeOther: true, finalpay.CodeNoticeOwed: true, finalpay.CodeOtherOwed: true}
 
@@ -91,10 +92,9 @@ func (s *Service) FinalPaySummary(ctx context.Context, tenantID, employeeID uuid
 }
 
 func (s *Service) paySummary(ctx context.Context, tenantID, employeeID uuid.UUID, period time.Time, draft *finalpay.Statement) (*PaySummary, error) {
-	if ok, err := s.orm.Employee.Query().Where(employee.ID(employeeID), employee.TenantID(tenantID), employee.Deleted(false)).Exist(ctx); err != nil {
-		return nil, err
-	} else if !ok {
-		return nil, &ent.NotFoundError{}
+	emp, err := s.orm.Employee.Query().Where(employee.ID(employeeID), employee.TenantID(tenantID), employee.Deleted(false)).Only(ctx)
+	if err != nil {
+		return nil, err // not found included
 	}
 	out := &PaySummary{Period: period.Format("2006-01"), State: PaySummaryOK, Lines: []PaySummaryLine{}}
 	statutory, err := s.settings.ResolveComponents(ctx, tenantID, payrollsettings.CategoryDeductions)
@@ -105,17 +105,23 @@ func (s *Service) paySummary(ctx context.Context, tenantID, employeeID uuid.UUID
 	rows, err := s.orm.SalaryDetails.Query().
 		Where(salarydetails.TenantID(tenantID), salarydetails.EmployeeID(employeeID), salarydetails.IsActive(true)).
 		Order(ent.Desc(salarydetails.FieldCreatedAt)).All(ctx)
-	sd := employees.SalaryInForce(rows, employees.MonthEnd(period))
-	if err == nil && sd == nil {
-		err = &ent.NotFoundError{}
+	if err != nil {
+		return nil, err
 	}
-	if ent.IsNotFound(err) || (err == nil && !sd.MonthlySalary.IsPositive()) {
+	sd := employees.SalaryInForce(rows, employees.MonthEnd(period))
+	hasSalary := sd != nil && sd.MonthlySalary.IsPositive()
+	if !employees.OfficerOnPayroll(emp, hasSalary) {
+		out.State, out.Reason = PaySummaryNotOnRun, "Paid outside payroll as a director or shareholder. To pay a salary or fees here, set \"Paid through payroll\" to Yes on the employee."
+		out.addStatutory(statutory, nil)
+		return out, nil
+	}
+	if officer := emp.IsDirector || emp.IsShareholder; !hasSalary && !officer {
 		out.State, out.Reason = PaySummaryNoSalary, "No salary is set for this employee, so nothing can be computed yet."
 		out.addStatutory(statutory, nil)
 		return out, nil
 	}
-	if err != nil {
-		return nil, err
+	if sd == nil {
+		sd = &ent.SalaryDetails{} // a director paid by fees alone
 	}
 	switch {
 	case sd.IncomeTax == "secondary":
@@ -127,18 +133,33 @@ func (s *Service) paySummary(ctx context.Context, tenantID, employeeID uuid.UUID
 		out.Notes = append(out.Notes, "Holds a disability exemption certificate.")
 	}
 
-	res, err := s.Run(ctx, RunParams{TenantID: tenantID, Period: period, EmployeeIDs: []uuid.UUID{employeeID}, RecoverAdvances: true, FinalPayDraft: draft})
+	rep, err := s.RunAll(ctx, RunParams{TenantID: tenantID, Period: period, EmployeeIDs: []uuid.UUID{employeeID}, RecoverAdvances: true, FinalPayDraft: draft})
 	if err != nil {
 		out.State, out.Reason = PaySummaryUncomputed, strings.TrimPrefix(err.Error(), fmt.Sprintf("payroll: employee %s: ", employeeID))
 		out.addStatutory(statutory, nil)
 		return out, nil
 	}
-	if len(res) == 0 {
-		out.State, out.Reason = PaySummaryNotOnRun, "This employee is not on this month's payroll run (casual, consultant, not employed in the month, or no contract covers it)."
+	if len(rep.Lines) == 0 {
+		out.State, out.Reason = PaySummaryNotOnRun, "This employee is not on this month's payroll run: not employed in the month."
+		for _, i := range rep.LeftOut() {
+			switch i.Code {
+			case IssueNoSalary:
+				out.State = PaySummaryNoSalary
+			case IssueNotComputed:
+				out.State = PaySummaryUncomputed
+			}
+			out.Reason = i.Message
+		}
 		out.addStatutory(statutory, nil)
 		return out, nil
 	}
-	lines, r := res[0].Lines, res[0].Result
+	switch rep.Lines[0].PayType {
+	case PayTypeCasual:
+		out.Notes = append(out.Notes, "Casual worker: statutory deductions are off unless one is switched on for this person.")
+	case PayTypeConsultant:
+		out.Notes = append(out.Notes, "Consultant: withholding tax instead of the statutory deductions.")
+	}
+	lines, r := rep.Lines[0].Lines, rep.Lines[0].Result
 	gross, net := r.GrossPay, r.NetPay
 	out.Gross, out.Net = &gross, &net
 
