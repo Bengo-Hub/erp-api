@@ -328,7 +328,8 @@ func TestIntegration_Exits(t *testing.T) {
 		if ok, _ := svc.Clears(ctx, f.tenant, helper.ID, e.ID); ok {
 			t.Error("a cleared point still opens the leaver's assets")
 		}
-		if x, err = svc.Charge(ctx, f.tenant, x.Clearance[1].ID, dec("1500"), "Lost", nil); err != nil {
+		hr := uuid.New()
+		if x, err = svc.Charge(ctx, f.tenant, x.Clearance[1].ID, dec("1500"), "Lost", &hr); err != nil {
 			t.Fatal(err)
 		}
 		if x.ClearanceDone != 2 {
@@ -340,13 +341,14 @@ func TestIntegration_Exits(t *testing.T) {
 		if _, err := svc.RemovePoint(ctx, f.tenant, x.Clearance[1].ID); err == nil {
 			t.Error("a charged point was removed")
 		}
-		// Payroll settles the balances once HR confirmed the final pay, also when nothing is added to it.
+		// The charge is approved by whoever raised it, so it comes off the pay of the month like every
+		// approved loss, and the confirmed final pay does not take it a second time.
 		charged := func() int {
 			slip := f.run(t, day(2026, 11, 1))[e.ID]
 			return client.PayslipLine.Query().Where(payslipline.PayslipID(*slip.PayslipID), payslipline.CashAmount(dec("1500"))).CountX(ctx)
 		}
-		if n := charged(); n != 0 {
-			t.Errorf("charged %d times before the final pay is confirmed", n)
+		if n := charged(); n != 1 {
+			t.Errorf("charged %d times before the final pay is confirmed, want once", n)
 		}
 		if _, err := svc.Confirm(ctx, f.tenant, x.ID, PayInput{}, nil); err != nil {
 			t.Fatal(err)
@@ -361,6 +363,25 @@ func TestIntegration_Exits(t *testing.T) {
 		x, err = svc.Update(ctx, f.tenant, x.ID, Input{Kind: finalpay.KindTermination, LastWorkingDay: day(2026, 11, 30)})
 		if want := len(checklists.DefaultExit().For(finalpay.KindTermination)); err != nil || x.ClearanceTotal != want {
 			t.Errorf("after the change: %+v %v, want %d points", x, err, want)
+		}
+	})
+
+	t.Run("nobody approves a charge on their own exit", func(t *testing.T) {
+		f := company()
+		e := f.hire(t, "Hawa", "40000", day(2025, 1, 1))
+		x, err := svc.Open(ctx, f.tenant, Input{EmployeeID: e.ID, Kind: finalpay.KindResignation, LastWorkingDay: day(2026, 11, 30)}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hr := uuid.New()
+		for i, by := range []*uuid.UUID{&hr, e.UserID} {
+			if x, err = svc.Charge(ctx, f.tenant, x.Clearance[i].ID, dec("900"), "", by); err != nil {
+				t.Fatal(err)
+			}
+			charge := client.LossAndDamage.GetX(ctx, *x.Clearance[i].ChargeID)
+			if want := by == &hr; charge.Approved != want {
+				t.Errorf("charge %d approved = %v, want %v", i, charge.Approved, want)
+			}
 		}
 	})
 }

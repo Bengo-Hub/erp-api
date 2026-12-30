@@ -33,7 +33,8 @@ last month is paid. The `terminated` field of `PUT /hrm/employees/{id}` stays fo
 1. HR opens the exit, or the person resigns under My Dashboard and HR accepts it with the last working day.
 2. The clearance list is copied from the company's exit checklist. Each point has a responsible person, who
    signs it off from their own dashboard. A charge for something not returned becomes a normal loss and
-   damage record (needs `hrm.payroll.manage`), so payroll recovers it.
+   damage record (needs `hrm.payroll.manage`). It is approved by the person who raises it, so payroll takes
+   it off the next pay. A charge on one's own exit waits for somebody else's approval.
 3. HR checks and confirms the final pay (section 3).
 4. The person stays on staff until the last working day has passed. An hourly job then marks them as left and
    closes the exit. Other services learn it from `erp.employee.upserted` with `terminated` and

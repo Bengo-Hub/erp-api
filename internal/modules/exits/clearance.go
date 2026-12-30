@@ -262,7 +262,8 @@ func (s *Service) AnswerPoint(ctx context.Context, tenantID, id, employeeID uuid
 }
 
 // Charge raises a loss and damage record for something that was not returned. Payroll recovers it
-// from the last pay, within the legal limit on deductions.
+// from the next pay, at the latest the last one, within the legal limit on deductions. Whoever raises
+// it may approve such records too, so it is approved at once, except a charge on their own exit.
 func (s *Service) Charge(ctx context.Context, tenantID, id uuid.UUID, amount decimal.Decimal, note string, by *uuid.UUID) (*Detail, error) {
 	p, x, err := s.loadPoint(ctx, tenantID, id)
 	if err != nil {
@@ -290,7 +291,15 @@ func (s *Service) Charge(ctx context.Context, tenantID, id uuid.UUID, amount dec
 	if note = strings.TrimSpace(note); note != "" {
 		desc += ". " + note
 	}
-	charge, err := s.pay.CreateLossDamage(ctx, tenantID, payroll.RecoverableInput{EmployeeID: x.EmployeeID, Amount: amount, Description: desc, IssueDate: &issued})
+	people, err := s.emp.People(ctx, tenantID, x.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	approver := by
+	if own := people[x.EmployeeID].UserID; by != nil && own != nil && *own == *by {
+		approver = nil
+	}
+	charge, err := s.pay.CreateLossDamage(ctx, tenantID, payroll.RecoverableInput{EmployeeID: x.EmployeeID, Amount: amount, Description: desc, IssueDate: &issued, ApprovedBy: approver})
 	if err != nil {
 		return nil, fmt.Errorf("exits: charge: %w", err)
 	}
