@@ -186,23 +186,32 @@ func (h *ApprovalsHandler) DeleteWorkflow(w http.ResponseWriter, r *http.Request
 
 // ---- Requests ----
 
+// requestViewer is the caller, and whether they may see only what waits for them: somebody named as an
+// approver needs no permission for that.
+func requestViewer(scope RequestScope) (approvals.Viewer, bool) {
+	return approvals.Viewer{User: scope.UserID, Decides: hasPermission(scope, permApprovalDecide)}, !hasPermission(scope, permApprovalView)
+}
+
+// ListRequests takes module, status and mine=true (what waits for the caller's decision).
 func (h *ApprovalsHandler) ListRequests(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permApprovalView) {
+	if !ok {
 		return
 	}
-	rows, err := h.svc.ListRequests(r.Context(), scope.TenantID, r.URL.Query().Get("module"), r.URL.Query().Get("status"))
+	who, onlyMine := requestViewer(scope)
+	p, q := pagination.Parse(r), r.URL.Query()
+	rows, total, err := h.svc.ListRequests(r.Context(), scope.TenantID, who, approvals.RequestFilter{
+		Module: q.Get("module"), Status: q.Get("status"), Mine: onlyMine || q.Get("mine") == "true"}, p.Limit, p.Offset)
 	if err != nil {
-		h.log.Error("list requests", zap.Error(err))
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list approval requests")
+		writeServiceError(w, h.log, err, "list approval requests")
 		return
 	}
-	writePagedSlice(w, rows, pagination.Parse(r))
+	writePaginated(w, rows, total, p)
 }
 
 func (h *ApprovalsHandler) GetRequest(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permApprovalView) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -210,12 +219,17 @@ func (h *ApprovalsHandler) GetRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
 		return
 	}
-	row, err := h.svc.GetRequest(r.Context(), scope.TenantID, id)
+	who, onlyMine := requestViewer(scope)
+	rows, _, err := h.svc.ListRequests(r.Context(), scope.TenantID, who, approvals.RequestFilter{ID: &id, Mine: onlyMine}, 1, 0)
 	if err != nil {
+		writeServiceError(w, h.log, err, "read the approval request")
+		return
+	}
+	if len(rows) == 0 {
 		writeError(w, http.StatusNotFound, "not_found", "approval request not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, row)
+	writeJSON(w, http.StatusOK, rows[0])
 }
 
 type decisionBody struct {
@@ -224,12 +238,21 @@ type decisionBody struct {
 
 func (h *ApprovalsHandler) decide(w http.ResponseWriter, r *http.Request, approve, escalate bool) {
 	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permApprovalDecide) {
+	if !ok {
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	// The person a step names may decide it without the permission to decide everything.
+	named, err := h.svc.WaitsFor(r.Context(), scope.TenantID, id, scope.UserID)
+	if err != nil {
+		writeServiceError(w, h.log, err, "check the approver")
+		return
+	}
+	if !named && !requirePermission(w, scope, permApprovalDecide) {
 		return
 	}
 	// Nobody approves (or escalates past) their own leave request.

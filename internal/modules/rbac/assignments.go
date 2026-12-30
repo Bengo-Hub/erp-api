@@ -88,12 +88,12 @@ func (s *Service) HasAdminRole(ctx context.Context, tenantID, userID uuid.UUID) 
 	return s.orm.Role.Query().Where(role.IDIn(ids...), role.TenantIDIsNil(), role.RoleCode(wildcardRoleCode)).Exist(ctx)
 }
 
-// Holders lists the auth users whose ERP roles grant a permission in the tenant now, for telling
-// them that work waits. Somebody who holds everything only through their sign-in token (a superuser)
-// is not in it.
+// Holders lists the auth users who hold a role, or whose ERP roles grant a permission, in the tenant
+// now, for telling them that work waits. Somebody who holds everything only through their sign-in
+// token (a superuser) is not in it.
 func (s *Service) Holders(ctx context.Context, tenantID uuid.UUID, code string) ([]string, error) {
 	roles, err := s.orm.Role.Query().Where(role.Or(role.TenantID(tenantID), role.TenantIDIsNil()),
-		role.HasPermissionsWith(permission.PermissionCode(code))).IDs(ctx)
+		role.Or(role.RoleCode(code), role.HasPermissionsWith(permission.PermissionCode(code)))).IDs(ctx)
 	if err != nil || len(roles) == 0 {
 		return nil, err
 	}

@@ -157,6 +157,8 @@ type ServicesConfig struct {
 	// SubscriptionsURL is the subscriptions-api base URL (pricingapi per reference hosts) for the
 	// per-feature entitlement check that gates premium features (e.g. staff_fund_from_salary).
 	SubscriptionsURL string `envconfig:"SUBSCRIPTION_BASE_URL" default:"https://pricingapi.codevertexafrica.com"`
+	// UIURL is the ERP web app, for the links in the notices people get.
+	UIURL string `envconfig:"ERP_UI_URL" default:"https://erp.codevertexafrica.com"`
 }
 
 // Load gathers configuration from environment variables and an optional .env file.

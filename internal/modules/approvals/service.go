@@ -15,8 +15,6 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalstepaction"
-	"github.com/Bengo-Hub/erp-api/internal/ent/approvalworkflow"
-	"github.com/Bengo-Hub/erp-api/internal/ent/approvalworkflowstep"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 )
@@ -85,24 +83,9 @@ type SubmitInput struct {
 // workflow with steps exists, it returns (nil, nil) so callers can fall back to a direct
 // single-approver decision (preserves behaviour for tenants that haven't configured chains).
 func (s *Service) Submit(ctx context.Context, tenantID uuid.UUID, in SubmitInput) (*ent.ApprovalRequest, error) {
-	wf, err := s.orm.ApprovalWorkflow.Query().
-		Where(
-			approvalworkflow.TenantID(tenantID),
-			approvalworkflow.ModuleEQ(approvalworkflow.Module(in.Module)),
-			approvalworkflow.IsActive(true),
-		).
-		WithSteps(func(q *ent.ApprovalWorkflowStepQuery) {
-			q.Order(ent.Asc(approvalworkflowstep.FieldSequence))
-		}).
-		First(ctx)
-	if ent.IsNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("approvals: load workflow: %w", err)
-	}
-	if len(wf.Edges.Steps) == 0 {
-		return nil, nil
+	wf, err := s.activeWorkflow(ctx, tenantID, in.Module)
+	if err != nil || wf == nil {
+		return nil, err
 	}
 
 	tx, err := s.orm.Tx(ctx)

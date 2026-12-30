@@ -1,12 +1,15 @@
-// Package staffpurchase owns the ERP side of POS staff-credit: it turns a POS staff purchase (goods
-// taken on credit/layaway funded from salary) into a StaffPurchaseDeduction recoverable that payroll
-// recovers over installments. Called S2S by pos-api, keyed on the shared auth user id.
+// Package staffpurchase keeps what employees buy from the company and pay from their salary. A sale at
+// the till on credit or layaway arrives from pos-api, keyed on the shared auth user id; HR writes
+// down the others (entries.go). Payroll takes each one off the pay from its month on.
 package staffpurchase
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -52,6 +55,7 @@ type CreateInput struct {
 	InstallmentsTotal int
 	EmployeeEmail     string
 	EmployeeName      string
+	Description       string // what was bought, for the payslip
 }
 
 // Result is returned to pos-api.
@@ -109,6 +113,8 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 		SetOrigin(origin).
 		SetPosReference(in.POSReference).
 		SetSourceKey(in.SourceKey).
+		SetDescription(shorten(in.Description)).
+		SetPurchasedOn(day(time.Now().UTC())).
 		SetPrincipal(in.Principal).
 		SetInstallmentAmount(install).
 		SetInstallmentsTotal(in.InstallmentsTotal).
@@ -135,6 +141,15 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 	return s.toResult(row), nil
 }
 
+// shorten cuts a description from the till to the length the payslip has room for.
+func shorten(text string) string {
+	r := []rune(strings.TrimSpace(text))
+	if len(r) > maxDescription {
+		return strings.TrimSpace(string(r[:maxDescription-3])) + "..."
+	}
+	return string(r)
+}
+
 func (s *Service) toResult(r *ent.StaffPurchaseDeduction) *Result {
 	return &Result{
 		ID:          r.ID,
@@ -147,6 +162,7 @@ func (s *Service) toResult(r *ent.StaffPurchaseDeduction) *Result {
 // StatusRow summarises one employee's outstanding staff-purchase balance for the reconcile view.
 type StatusRow struct {
 	EmployeeID     uuid.UUID       `json:"employee_id"`
+	EmployeeName   string          `json:"employee_name"`
 	EmployeeNumber string          `json:"employee_number"`
 	OpenCount      int             `json:"open_count"`
 	Principal      decimal.Decimal `json:"principal"`
@@ -154,31 +170,50 @@ type StatusRow struct {
 	Outstanding    decimal.Decimal `json:"outstanding"`
 }
 
-// SyncStatus returns per-employee staff-purchase summaries (open balances + recovery progress).
+// SyncStatus returns per-employee staff-purchase summaries (open balances + recovery progress), the
+// largest balance first.
 func (s *Service) SyncStatus(ctx context.Context, tenantID uuid.UUID) ([]StatusRow, error) {
-	rows, err := s.orm.StaffPurchaseDeduction.Query().
-		Where(staffpurchasededuction.TenantID(tenantID)).
-		All(ctx)
-	if err != nil {
-		return nil, err
+	var sums []struct {
+		EmployeeID uuid.UUID       `json:"employee_id"`
+		IsActive   bool            `json:"is_active"`
+		N          int             `json:"n"`
+		Principal  decimal.Decimal `json:"principal"`
+		Recovered  decimal.Decimal `json:"recovered"`
 	}
-	byEmp := map[uuid.UUID]*StatusRow{}
-	for _, r := range rows {
+	err := s.orm.StaffPurchaseDeduction.Query().Where(staffpurchasededuction.TenantID(tenantID)).
+		GroupBy(staffpurchasededuction.FieldEmployeeID, staffpurchasededuction.FieldIsActive).
+		Aggregate(ent.As(ent.Count(), "n"), ent.As(ent.Sum(staffpurchasededuction.FieldPrincipal), "principal"),
+			ent.As(ent.Sum(staffpurchasededuction.FieldAmountRecovered), "recovered")).Scan(ctx, &sums)
+	if err != nil {
+		return nil, fmt.Errorf("staffpurchase: balances: %w", err)
+	}
+	byEmp, ids := map[uuid.UUID]*StatusRow{}, []uuid.UUID{}
+	for _, r := range sums {
 		sr := byEmp[r.EmployeeID]
 		if sr == nil {
 			sr = &StatusRow{EmployeeID: r.EmployeeID}
-			byEmp[r.EmployeeID] = sr
+			byEmp[r.EmployeeID], ids = sr, append(ids, r.EmployeeID)
 		}
-		sr.Principal = sr.Principal.Add(r.Principal)
-		sr.Recovered = sr.Recovered.Add(r.AmountRecovered)
+		sr.Principal, sr.Recovered = sr.Principal.Add(r.Principal), sr.Recovered.Add(r.Recovered)
 		if r.IsActive {
-			sr.OpenCount++
+			sr.OpenCount += r.N
 		}
 	}
+	names, err := s.employees.People(ctx, tenantID, ids...)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]StatusRow, 0, len(byEmp))
-	for _, sr := range byEmp {
+	for id, sr := range byEmp {
+		sr.EmployeeName, sr.EmployeeNumber = names[id].Name, names[id].EmployeeNumber
 		sr.Outstanding = sr.Principal.Sub(sr.Recovered)
 		out = append(out, *sr)
 	}
+	sort.Slice(out, func(i, j int) bool {
+		if c := out[i].Outstanding.Cmp(out[j].Outstanding); c != 0 {
+			return c > 0
+		}
+		return out[i].EmployeeName < out[j].EmployeeName
+	})
 	return out, nil
 }

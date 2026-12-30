@@ -2,44 +2,133 @@ package approvals
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
+	"github.com/Bengo-Hub/erp-api/internal/ent/approvalstepaction"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 )
 
-// outboxEmitter publishes approval lifecycle events to the transactional outbox. Approval
-// events are surfaced as erp.notification.requested so notifications-api fans them out to
-// approvers/requesters (integrations.md §1). Best-effort: callers ignore the error.
-type outboxEmitter struct {
-	pub *events.Publisher
+// Holders lists the login ids of the people a role or permission was given to.
+type Holders interface {
+	Holders(ctx context.Context, tenantID uuid.UUID, code string) ([]string, error)
 }
 
-// NewOutboxEmitter builds an Emitter backed by the outbox Publisher (source "erp").
-func NewOutboxEmitter(pub *events.Publisher) Emitter {
-	return &outboxEmitter{pub: pub}
+// noticeEmitter tells the approver of the step that is waiting, and the person who asked once it is
+// decided. Callers ignore the error.
+type noticeEmitter struct {
+	orm     *ent.Client
+	notices *events.Notifications
+	holders Holders
 }
 
-func (e *outboxEmitter) EmitApprovalEvent(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest, eventType string) error {
-	if e == nil || e.pub == nil || req == nil {
+// NewNoticeEmitter builds an Emitter over the shared notice sender.
+func NewNoticeEmitter(orm *ent.Client, n *events.Notifications, h Holders) Emitter {
+	return &noticeEmitter{orm: orm, notices: n, holders: h}
+}
+
+var moduleNames = map[string]string{
+	"payroll":                   "Payroll",
+	"leave_request":             "Leave request",
+	"contract":                  "Contract",
+	"appraisal":                 "Appraisal",
+	"performance_review":        "Performance review",
+	"recruitment_offer":         "Job offer",
+	"attendance_regularisation": "Attendance correction",
+	"overtime_request":          "Overtime request",
+	"general":                   "Request",
+}
+
+func (e *noticeEmitter) EmitApprovalEvent(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest, eventType string) error {
+	if e == nil || req == nil {
 		return nil
 	}
-	payload := map[string]any{
-		"title":             "Approval " + req.Status.String(),
-		"message":           "Approval " + eventType + " for " + req.Module.String(),
-		"notification_type": eventType,
-		"channels":          []string{"in_app", "email"},
-		"data": map[string]any{
-			"approval_request_id": req.ID.String(),
-			"module":              req.Module.String(),
-			"object_id":           req.ObjectID.String(),
-			"status":              req.Status.String(),
-			"current_sequence":    req.CurrentSequence,
-		},
+	name := moduleNames[string(req.Module)]
+	what := req.ObjectReference
+	if what == "" {
+		what = name
 	}
-	if req.RequesterEmployeeID != nil {
-		payload["user_id"] = req.RequesterEmployeeID.String()
+	n := events.NotificationRequest{NotificationType: eventType, Page: "/approvals?request=" + req.ID.String(), Data: map[string]any{
+		"approval_request_id": req.ID.String(),
+		"module":              string(req.Module),
+		"object_id":           req.ObjectID.String(),
+		"status":              string(req.Status),
+		"current_sequence":    req.CurrentSequence,
+	}}
+	var people []string
+	switch req.Status {
+	case approvalrequest.StatusPending:
+		var err error
+		if people, err = e.approvers(ctx, tenantID, req); err != nil {
+			return err
+		}
+		n.Title, n.Message = name+" waiting for your approval", what+" is waiting for you to review and approve."
+	case approvalrequest.StatusCancelled:
+		var err error
+		if people, err = e.approvers(ctx, tenantID, req); err != nil {
+			return err
+		}
+		n.Title, n.Message = name+" withdrawn", what+" was withdrawn, so it no longer needs your approval."
+	default:
+		if req.Module == approvalrequest.ModuleLeaveRequest {
+			return nil // the leave module tells the employee itself
+		}
+		if req.SubmittedBy != nil {
+			people = append(people, req.SubmittedBy.String())
+		}
+		if req.RequesterEmployeeID != nil {
+			people = append(people, req.RequesterEmployeeID.String())
+		}
+		n.Title = name + " " + string(req.Status)
+		n.Message = what + " was " + string(req.Status) + e.comment(ctx, tenantID, req) + "."
 	}
-	return e.pub.Publish(ctx, tenantID, req.ID, "notification.requested", payload)
+	return e.notices.TellEach(ctx, tenantID, req.ID.String(), people, n)
+}
+
+// approvers are the people who can decide the waiting step: the person it names, else everybody who
+// holds its role, without the one who asked.
+func (e *noticeEmitter) approvers(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) ([]string, error) {
+	step, err := e.orm.ApprovalStepAction.Query().Where(approvalstepaction.TenantID(tenantID), approvalstepaction.RequestID(req.ID),
+		approvalstepaction.Sequence(req.CurrentSequence)).First(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("approvals: notice: %w", err)
+	}
+	if step.ApproverEmployeeID != nil {
+		return []string{step.ApproverEmployeeID.String()}, nil
+	}
+	if e.holders == nil {
+		return nil, nil
+	}
+	code := step.ApproverRole
+	if code == "" {
+		code = "approvals.decide"
+	}
+	all, err := e.holders.Holders(ctx, tenantID, code)
+	if err != nil {
+		return nil, fmt.Errorf("approvals: notice: %w", err)
+	}
+	out := make([]string, 0, len(all))
+	for _, id := range all {
+		if req.SubmittedBy == nil || id != req.SubmittedBy.String() {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// comment is what the approver wrote with the last decision.
+func (e *noticeEmitter) comment(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) string {
+	last, err := e.orm.ApprovalStepAction.Query().Where(approvalstepaction.TenantID(tenantID), approvalstepaction.RequestID(req.ID),
+		approvalstepaction.ActedAtNotNil()).Order(ent.Desc(approvalstepaction.FieldSequence)).First(ctx)
+	if err != nil {
+		return ""
+	}
+	if c := strings.TrimRight(strings.TrimSpace(last.Comment), "."); c != "" {
+		return ": " + c
+	}
+	return ""
 }

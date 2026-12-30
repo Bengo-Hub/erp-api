@@ -279,6 +279,8 @@ func run() error {
 	notifyPublisher := events.NewPublisher(orm, cfg.Events.SourceService)
 	employeesSvc := employees.NewService(orm).WithSystemTenant(platformTenant).
 		WithStaffRoles(docTemplatesSvc.EffectiveStaffRoles)
+	// Notices and e-mails of every module, with the person's address and links to this company's pages.
+	notices := events.NewNotifications(notifyPublisher).WithDirectory(employeesSvc, cfg.Services.UIURL)
 	handlers.SetEmployeeResolver(employeesSvc.EmployeeIDForExternalUser) // ESS self-scoping (?mine=true)
 	employeesHandler := handlers.NewEmployeesHandler(log, employeesSvc).WithStaffSync(staffSync)
 	orgSettingsSvc := orgsettings.NewService(orm).WithSystemTenant(platformTenant)
@@ -333,7 +335,7 @@ func run() error {
 	payrollJobs := payroll.NewJobRunner(jobsCtx, payrollSvc, log.Named("payroll.jobs"))
 	payrollJobs.StartSweeper()
 	payrollHandler := handlers.NewPayrollHandler(log, payrollSvc, payrollDisburser).
-		WithMedia(mediaStore).WithLookups(lookupsClient).WithJobs(payrollJobs)
+		WithMedia(mediaStore).WithLookups(lookupsClient).WithJobs(payrollJobs).WithPeople(employeesSvc)
 	payrollSettingsHandler := handlers.NewPayrollSettingsHandler(log, payrollSettingsSvc, orm)
 	if treasuryClient.Enabled() {
 		listRates := func(ctx context.Context) ([]treasury.StatutoryRate, error) {
@@ -343,7 +345,7 @@ func run() error {
 		// Daily pull of treasury's approved statutory rates (also run on every deploy).
 		payrollsettings.NewTreasuryRatesCron(payrollSettingsSvc, listRates, log, 24*time.Hour).Start(ctx)
 	}
-	leaveSvc := leave.NewService(orm, leave.NewOutboxNotifier(notifyPublisher)).WithSystemTenant(systemTenant)
+	leaveSvc := leave.NewService(orm, leave.NewOutboxNotifier(notices)).WithSystemTenant(systemTenant)
 	leaveHandler := handlers.NewLeaveHandler(log, leaveSvc)
 	attendanceSvc := attendance.NewService(orm).WithPublisher(notifyPublisher).WithLogger(log.Named("attendance")).WithSystemTenant(systemTenant)
 	leaveSvc.SetCalendar(attendanceSvc) // counts the working days of leave requests
@@ -361,7 +363,7 @@ func run() error {
 	employeesHandler.WithAttendance(attendanceSvc) // PUT /hrm/employees/{id}/device-pin
 	// ZKTeco PUSH (ADMS) endpoints for biometric terminals: public, keyed by device serial.
 	iclockHandler := handlers.NewICLockHandler(log, attendanceSvc)
-	recruitmentSvc := recruitment.NewService(orm).WithSystemTenant(systemTenant).WithNotifier(events.NewNotifications(notifyPublisher))
+	recruitmentSvc := recruitment.NewService(orm).WithSystemTenant(systemTenant).WithNotifier(notices)
 	recruitmentHandler := handlers.NewRecruitmentHandler(log, recruitmentSvc, mediaStore)
 	careersHandler := handlers.NewCareersHandler(log, recruitmentSvc) // PUBLIC careers portal
 	trainingHandler := handlers.NewTrainingHandler(log, training.NewService(orm))
@@ -374,7 +376,7 @@ func run() error {
 	checklistsSvc := checklists.NewService(orm, systemTenant)
 	checklistsHandler := handlers.NewChecklistsHandler(log, checklistsSvc)
 	exitsSvc := exits.NewService(orm, exits.Deps{Employees: employeesSvc, Payroll: payrollSvc, Rates: payrollSettingsSvc,
-		Leave: leaveSvc, Checklists: checklistsSvc, Zones: attendanceSvc, Notify: events.NewNotifications(notifyPublisher)})
+		Leave: leaveSvc, Checklists: checklistsSvc, Zones: attendanceSvc, Notify: notices})
 	exitsSvc.StartCloseJob(ctx, log)
 	employeesHandler.WithExits(exitsSvc)
 	exitsHandler := handlers.NewExitsHandler(log, exitsSvc, docTemplatesSvc, employeesSvc, brandingClient)
@@ -405,7 +407,7 @@ func run() error {
 	if _, err := signatures.SubscribeInvalidation(natsConn, log); err != nil {
 		log.Warn("signature invalidation subscription failed; cached signatures refresh on their TTL", zap.Error(err))
 	}
-	approvalsSvc := approvals.NewService(orm, approvals.NewOutboxEmitter(notifyPublisher)).
+	approvalsSvc := approvals.NewService(orm, approvals.NewNoticeEmitter(orm, notices, rbacService)).
 		WithSignatures(signatureSvc)
 	approvalsHandler := handlers.NewApprovalsHandler(log, approvalsSvc)
 	leaveSvc.SetApprovals(approvalsSvc)
@@ -432,9 +434,9 @@ func run() error {
 	recruitmentSvc.WithStaffNumbers(docSeq) // employees created on hire
 	grievancesHandler := handlers.NewGrievancesHandler(log, grievances.NewService(orm, systemTenant, grievances.Deps{
 		Employees: employeesSvc, Numbers: docSeq, Holders: rbacService, Zones: attendanceSvc,
-		Notify: events.NewNotifications(notifyPublisher), ManagePermission: handlers.PermGrievanceManage}))
+		Notify: notices, ManagePermission: handlers.PermGrievanceManage}))
 	documentsHandler := handlers.NewDocumentsHandler(log, orm, brandingClient, payrollSvc, docService, docSeq).
-		WithNotifications(events.NewNotifications(notifyPublisher)).
+		WithNotifications(notices).
 		WithTreasury(treasuryClient).
 		WithSignatures(approvalsSvc, signatureSvc)
 	reportsHandler.SetDocuments(documentsHandler) // enable /reports/{type}/export

@@ -63,6 +63,32 @@ type RequestScope struct {
 	Ctx context.Context
 }
 
+// resolveTenant resolves the target tenant: from the JWT tenant claim, or, for service (X-API-Key)
+// and platform owner callers, from the X-Tenant-ID header.
+func resolveTenant(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	claims, ok := authclient.ClaimsFromContext(r.Context())
+	if !ok || claims == nil {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "missing claims")
+		return uuid.Nil, false
+	}
+	var tenantID uuid.UUID
+	if tp, err := claims.TenantUUID(); err == nil && tp != nil {
+		tenantID = *tp
+	}
+	if claims.TrustedService() || claims.IsPlatformOwner {
+		if hv := r.Header.Get("X-Tenant-ID"); hv != "" {
+			if id, err := uuid.Parse(hv); err == nil && id != uuid.Nil {
+				tenantID = id
+			}
+		}
+	}
+	if tenantID == uuid.Nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "tenant id required (X-Tenant-ID for S2S)")
+		return uuid.Nil, false
+	}
+	return tenantID, true
+}
+
 // scopeFromRequest resolves the tenant scope or writes a 401/400 and returns ok=false.
 // It enforces that a tenant id is present — no handler may run without tenant isolation.
 func scopeFromRequest(w http.ResponseWriter, r *http.Request) (RequestScope, bool) {

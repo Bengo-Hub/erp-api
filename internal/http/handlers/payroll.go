@@ -16,6 +16,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
+	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/lookups"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
 )
@@ -38,7 +39,11 @@ type PayrollHandler struct {
 	media     *media.Store
 	lookups   *lookups.Client
 	jobs      *payroll.JobRunner
+	people    events.Directory
 }
+
+// WithPeople lets the approver setting tell whether a notice reaches the approver.
+func (h *PayrollHandler) WithPeople(d events.Directory) *PayrollHandler { h.people = d; return h }
 
 // WithJobs runs "process" as a background job with streamed progress. Optional: without it the
 // run happens inside the request, as before.
@@ -72,6 +77,8 @@ func (h *PayrollHandler) RegisterRoutes(r chi.Router) {
 		pr.Post("/process-with-formulas", h.Process)
 		pr.Get("/task_status", h.TaskStatus)
 		pr.Get("/run-status", h.RunStatus)
+		pr.Get("/approver", h.PayrollApprover) // payroll_approver.go
+		pr.Put("/approver", h.SetPayrollApprover)
 		// Background runs: history, state and a progress stream (Server-Sent Events).
 		h.registerRunRoutes(pr)
 		// /hrm/payroll/email-payslips is served by DocumentsHandler (it owns PDF rendering).

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,10 +12,12 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipline"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
 // A payroll run (one period, optionally one outlet) is approved through the approvals engine
@@ -39,15 +42,97 @@ type ApprovalEngine interface {
 	SubmitWithFallback(ctx context.Context, tenantID uuid.UUID, in approvals.SubmitInput, fallbackRole string) (*ent.ApprovalRequest, error)
 	FindRequestForObject(ctx context.Context, tenantID uuid.UUID, module string, objectID uuid.UUID) (*ent.ApprovalRequest, error)
 	Cancel(ctx context.Context, tenantID, requestID uuid.UUID) (*ent.ApprovalRequest, error)
+	SoleApprover(ctx context.Context, tenantID uuid.UUID, module string) (approvals.SoleApprover, error)
+	SetSoleApprover(ctx context.Context, tenantID uuid.UUID, step approvals.SoleStep, employeeID *uuid.UUID) error
+	OnlyNamedApprover(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest, actor *uuid.UUID) error
 	RegisterHook(module string, h approvals.Hook)
+	RegisterGuard(module string, g approvals.Guard)
+	RegisterPage(module string, p approvals.PageOf)
 }
 
-// SetApprovals wires the approvals engine and registers the hook that applies a run decision.
+// SetApprovals wires the approvals engine: only the person a step names approves a run, and the
+// hook applies the decision to its payslips.
 func (s *Service) SetApprovals(a ApprovalEngine) {
 	s.approvals = a
 	if a != nil {
 		a.RegisterHook(ModulePayroll, s.applyRunDecision)
+		a.RegisterGuard(ModulePayroll, a.OnlyNamedApprover)
+		a.RegisterPage(ModulePayroll, runPage)
 	}
+}
+
+// Approver is who approves the company's payroll. Without anybody named, everybody who manages
+// payroll may, except that Chain names a longer approval chain that decides instead.
+type Approver struct {
+	EmployeeID *uuid.UUID `json:"employee_id"`
+	Name       string     `json:"employee_name"`
+	Chain      string     `json:"chain"`
+}
+
+// GetApprover reads who approves the company's payroll.
+func (s *Service) GetApprover(ctx context.Context, tenantID uuid.UUID) (Approver, error) {
+	if s.approvals == nil {
+		return Approver{}, ErrApprovalsUnavailable
+	}
+	a, err := s.approvals.SoleApprover(ctx, tenantID, ModulePayroll)
+	if err != nil {
+		return Approver{}, err
+	}
+	out := Approver{EmployeeID: a.EmployeeID, Chain: a.Chain}
+	if a.EmployeeID != nil {
+		out.Name, _ = s.EmployeeLabel(ctx, tenantID, *a.EmployeeID)
+	}
+	return out, nil
+}
+
+// SetApprover names the person who approves the company's payroll, nil for nobody in particular. A
+// run that waits already goes to them.
+func (s *Service) SetApprover(ctx context.Context, tenantID uuid.UUID, employeeID *uuid.UUID) error {
+	if s.approvals == nil {
+		return ErrApprovalsUnavailable
+	}
+	if employeeID != nil {
+		e, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.ID(*employeeID), employee.Deleted(false)).Only(ctx)
+		if ent.IsNotFound(err) {
+			return refuse.Because("This person is not on the staff list.")
+		}
+		if err != nil {
+			return fmt.Errorf("payroll: load approver: %w", err)
+		}
+		if e.Terminated {
+			return refuse.Because("%s has left the company.", e.FirstName)
+		}
+		if e.UserID == nil {
+			return refuse.Because("%s has no login, so they could not open the payroll to approve it. Give them one first.", e.FirstName)
+		}
+	}
+	return s.approvals.SetSoleApprover(ctx, tenantID, approvals.SoleStep{Module: ModulePayroll, Name: "Payroll approval",
+		FallbackRole: payrollFallbackApproverRole}, employeeID)
+}
+
+// runMonth is how a run's month stands in the reference of its approval ("Payroll Dec 2026, ...").
+const runMonth = "Jan 2006"
+
+func runReference(period time.Time, outlet string, payslips int) string {
+	ref := "Payroll " + period.Format(runMonth)
+	if outlet != "" {
+		ref += " (" + outlet + ")"
+	}
+	if payslips == 1 {
+		return ref + ", 1 payslip"
+	}
+	return fmt.Sprintf("%s, %d payslips", ref, payslips)
+}
+
+// runPage opens the payslips of the month a request is about.
+func runPage(req *ent.ApprovalRequest) string {
+	month := strings.TrimPrefix(req.ObjectReference, "Payroll ")
+	if len(month) >= len(runMonth) {
+		if p, err := time.Parse(runMonth, month[:len(runMonth)]); err == nil {
+			return "/payroll/process?month=" + p.Format("2006-01")
+		}
+	}
+	return "/payroll/process"
 }
 
 // RunApprovalObjectID is the approvals object id of a payroll run (period + outlet scope).
@@ -117,13 +202,15 @@ func (s *Service) SubmitRunForApproval(ctx context.Context, tenantID uuid.UUID, 
 	if _, err := s.orm.Payslip.Update().Where(scope...).SetApprovalStatus("pending").ClearBatchRef().Save(ctx); err != nil {
 		return RunApproval{}, fmt.Errorf("payroll: mark run pending: %w", err)
 	}
-	ref := "Payroll " + period.Format("Jan 2006")
+	outlet := ""
 	if outletID != uuid.Nil {
-		ref += " (outlet " + outletID.String()[:8] + ")"
+		if o, err := s.orm.AuthOutlet.Get(ctx, outletID); err == nil {
+			outlet = o.Name
+		}
 	}
 	req, err := s.approvals.SubmitWithFallback(ctx, tenantID, approvals.SubmitInput{
 		Module: ModulePayroll, ObjectID: objectID,
-		ObjectReference: fmt.Sprintf("%s, %d payslips", ref, total),
+		ObjectReference: runReference(period, outlet, total),
 		SubmittedBy:     submittedBy,
 	}, payrollFallbackApproverRole)
 	if err != nil {

@@ -19,60 +19,15 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeloan"
 	"github.com/Bengo-Hub/erp-api/internal/ent/loantype"
-	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
 	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
+	"github.com/Bengo-Hub/erp-api/internal/modules/recoveries"
 )
 
 // ---- Employee loans ----
 
-// loanUse says how far payroll is with a loan.
-type loanUse struct {
-	Recovered bool // a posted payroll took an installment
-	OnDraft   bool // a payslip that is not posted yet has an installment
-}
-
-func (h *PayrollSettingsHandler) loanUses(ctx context.Context, tenantID uuid.UUID, ids ...uuid.UUID) (map[uuid.UUID]loanUse, error) {
-	out := map[uuid.UUID]loanUse{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	lines, err := h.orm.RecoveryLine.Query().Where(recoveryline.TenantID(tenantID),
-		recoveryline.RecoverableTypeEQ(recoveryline.RecoverableTypeLoan), recoveryline.RecoverableIDIn(ids...)).
-		Select(recoveryline.FieldID, recoveryline.FieldRecoverableID, recoveryline.FieldPayslipID, recoveryline.FieldApplied).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	drafts := map[uuid.UUID][]uuid.UUID{} // payslip -> loans
-	slips := []uuid.UUID{}
-	for _, l := range lines {
-		if l.Applied {
-			u := out[l.RecoverableID]
-			u.Recovered = true
-			out[l.RecoverableID] = u
-			continue
-		}
-		if len(drafts[l.PayslipID]) == 0 {
-			slips = append(slips, l.PayslipID)
-		}
-		drafts[l.PayslipID] = append(drafts[l.PayslipID], l.RecoverableID)
-	}
-	if len(slips) == 0 {
-		return out, nil
-	}
-	// A deleted payslip keeps its lines, but it recovers nothing.
-	open, err := h.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.IDIn(slips...), payslip.DeleteStatus(false)).IDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range open {
-		for _, loan := range drafts[id] {
-			u := out[loan]
-			u.OnDraft = true
-			out[loan] = u
-		}
-	}
-	return out, nil
+func (h *PayrollSettingsHandler) loanUses(ctx context.Context, tenantID uuid.UUID, ids ...uuid.UUID) (map[uuid.UUID]recoveries.Use, error) {
+	return recoveries.Uses(ctx, h.orm, tenantID, recoveryline.RecoverableTypeLoan, ids...)
 }
 
 // loanViews serialises loans with their figures, the name of their type and how far payroll is.
@@ -111,7 +66,7 @@ func (h *PayrollSettingsHandler) loanViews(ctx context.Context, tenantID uuid.UU
 	return out, nil
 }
 
-func loanView(l *ent.EmployeeLoan, use loanUse) map[string]any {
+func loanView(l *ent.EmployeeLoan, use recoveries.Use) map[string]any {
 	b := loans.Of(l)
 	v := map[string]any{
 		"id":                  l.ID,
@@ -208,12 +163,8 @@ func (h *PayrollSettingsHandler) ListLoans(w http.ResponseWriter, r *http.Reques
 	writePaginated(w, out, total, p)
 }
 
-// loanFromRequest loads the loan of the path.
-func (h *PayrollSettingsHandler) loanFromRequest(w http.ResponseWriter, r *http.Request, perm string) (*ent.EmployeeLoan, bool) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, perm) {
-		return nil, false
-	}
+// loanFromRequest loads the loan of the path. The caller has checked the permission.
+func (h *PayrollSettingsHandler) loanFromRequest(w http.ResponseWriter, r *http.Request, scope RequestScope) (*ent.EmployeeLoan, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
@@ -232,7 +183,11 @@ func (h *PayrollSettingsHandler) loanFromRequest(w http.ResponseWriter, r *http.
 }
 
 func (h *PayrollSettingsHandler) GetLoan(w http.ResponseWriter, r *http.Request) {
-	if l, ok := h.loanFromRequest(w, r, permPayrollView); ok {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollView) {
+		return
+	}
+	if l, ok := h.loanFromRequest(w, r, scope); ok {
 		h.writeLoan(w, r, http.StatusOK, l)
 	}
 }
@@ -468,7 +423,11 @@ func (h *PayrollSettingsHandler) CreateLoan(w http.ResponseWriter, r *http.Reque
 // included. Afterwards the amount, the terms and the employee stay, because the books already carry
 // them; the installment, the loan type and stopping or starting the recovery stay open.
 func (h *PayrollSettingsHandler) UpdateLoan(w http.ResponseWriter, r *http.Request) {
-	l, ok := h.loanFromRequest(w, r, permPayrollManage)
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollManage) {
+		return
+	}
+	l, ok := h.loanFromRequest(w, r, scope)
 	if !ok {
 		return
 	}
@@ -556,7 +515,11 @@ func sameDay(a, b *time.Time) bool {
 
 // DeleteLoan removes a loan that was issued by mistake. One with recoveries keeps its history.
 func (h *PayrollSettingsHandler) DeleteLoan(w http.ResponseWriter, r *http.Request) {
-	l, ok := h.loanFromRequest(w, r, permPayrollManage)
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollManage) {
+		return
+	}
+	l, ok := h.loanFromRequest(w, r, scope)
 	if !ok {
 		return
 	}

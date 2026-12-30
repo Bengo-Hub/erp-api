@@ -51,7 +51,11 @@ func TestIntegration_RunInputsBatch(t *testing.T) {
 		SetDamageAmount(d("1200")).SetRepayOptionID(ro.ID).SaveX(ctx)
 	sp := client.StaffPurchaseDeduction.Create().SetTenantID(tenant).SetEmployeeID(b.ID).SetIsActive(true).
 		SetOrigin(staffpurchasededuction.OriginCreditSale).SetSourceKey("pos:1").
-		SetPrincipal(d("900")).SetAmountRecovered(d("600")).SetInstallmentAmount(d("500")).SaveX(ctx)
+		SetPrincipal(d("900")).SetAmountRecovered(d("600")).SetInstallmentAmount(d("500")).SetPurchasedOn(before).SaveX(ctx)
+	// Bought in September but HR set a later payroll month: not on this payslip.
+	client.StaffPurchaseDeduction.Create().SetTenantID(tenant).SetEmployeeID(b.ID).SetIsActive(true).
+		SetOrigin(staffpurchasededuction.OriginManual).SetSourceKey("hr:2").SetDescription("Pizza").
+		SetPrincipal(d("700")).SetInstallmentAmount(d("700")).SetPurchasedOn(sep).SetRecoverFrom(after).SaveX(ctx)
 
 	comp := client.PayrollComponent.Create().SetTenantID(tenant).SetTitle("Housing").SaveX(ctx)
 	client.EmployeeBenefit.Create().SetTenantID(tenant).SetEmployeeID(a.ID).SetComponentID(comp.ID).

@@ -646,14 +646,14 @@ func (s *Service) Certificate(ctx context.Context, tenantID, id uuid.UUID) (*Cer
 	return &Certificate{Employee: e, JobTitle: p.JobTitle, StartDate: p.DateJoined, LastDay: x.LastWorkingDay, PlaceOfWork: p.Outlet}, nil
 }
 
-// tell sends an in-app message to one login; people without a login are skipped.
+// tell sends a notice to one login; people without a login are skipped.
 func (s *Service) tell(ctx context.Context, tenantID, exitID uuid.UUID, user *uuid.UUID, title, text string) {
 	if s.notify == nil || user == nil {
 		return
 	}
 	_ = s.notify.RequestNotification(ctx, tenantID, exitID.String(), events.NotificationRequest{
 		UserID: user.String(), Title: title, Message: text, NotificationType: "employee_exit",
-		Channels: []string{"in_app"}, Data: map[string]any{"exit_id": exitID.String()},
+		Data: map[string]any{"exit_id": exitID.String()},
 	})
 }
 

@@ -143,20 +143,6 @@ func (s *Service) DeleteWorkflow(ctx context.Context, tenantID, id uuid.UUID) er
 
 // ---- Requests ----
 
-// ListRequests returns approval requests filtered by tenant (+ optional module/status).
-func (s *Service) ListRequests(ctx context.Context, tenantID uuid.UUID, module, status string) ([]*ent.ApprovalRequest, error) {
-	q := s.orm.ApprovalRequest.Query().Where(approvalrequest.TenantID(tenantID))
-	if module != "" {
-		q = q.Where(approvalrequest.ModuleEQ(approvalrequest.Module(module)))
-	}
-	if status != "" {
-		q = q.Where(approvalrequest.StatusEQ(approvalrequest.Status(status)))
-	}
-	return q.WithActions(func(aq *ent.ApprovalStepActionQuery) {
-		aq.Order(ent.Asc(approvalstepaction.FieldSequence))
-	}).Order(ent.Desc(approvalrequest.FieldCreatedAt)).All(ctx)
-}
-
 // GetRequest loads one tenant-scoped request with its step actions.
 func (s *Service) GetRequest(ctx context.Context, tenantID, id uuid.UUID) (*ent.ApprovalRequest, error) {
 	return s.orm.ApprovalRequest.Query().

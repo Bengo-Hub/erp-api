@@ -8,6 +8,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
+	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
 	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 )
 
@@ -108,6 +109,9 @@ func applyRecoveries(ctx context.Context, tx *ent.Tx, tenantID uuid.UUID, paysli
 			if _, e := upd.Save(ctx); e != nil {
 				return nil, e
 			}
+			if sp.Origin == staffpurchasededuction.OriginManual {
+				break // written down by HR: the till does not know it
+			}
 			out := outstanding
 			if out.IsNegative() {
 				out = decimal.Zero
@@ -188,6 +192,9 @@ func reverseRecoveries(ctx context.Context, tx *ent.Tx, tenantID uuid.UUID, pays
 			recovered := clampZero(sp.AmountRecovered.Sub(ln.Amount))
 			if _, e := tx.StaffPurchaseDeduction.UpdateOneID(sp.ID).SetAmountRecovered(recovered).SetStatus("active").SetIsActive(true).Save(ctx); e != nil {
 				return nil, e
+			}
+			if sp.Origin == staffpurchasededuction.OriginManual {
+				break
 			}
 			reversals = append(reversals, StaffPurchaseSettlement{
 				PurchaseID:           sp.ID,

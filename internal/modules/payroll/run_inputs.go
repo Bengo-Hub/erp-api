@@ -3,6 +3,7 @@ package payroll
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/staffpurchase"
 )
 
 // runChunk bounds each IN (...) list so a large payroll never builds an oversized query.
@@ -256,6 +258,15 @@ func (in *runInputs) installment(repayOptionID *uuid.UUID) decimal.Decimal {
 	return in.installments[*repayOptionID] // zero when the option is missing or has no installments
 }
 
+// withReason names a deduction on the payslip with what it is for, when that was written down.
+func withReason(label string, reason any) string {
+	text, _ := reason.(string)
+	if text = strings.TrimSpace(text); text == "" {
+		return label
+	}
+	return label + ": " + text
+}
+
 // buildEmployeeInput maps an employee's salary and active, effective-dated recoverables and
 // benefits (preloaded for the run) to the pure engine input. No persistence.
 func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInputs) (payrollengine.EmployeeInput, EmployeeItemized, error) {
@@ -293,10 +304,8 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 		}
 		return installment
 	}
-	issuedBy := p.Period
-	if items.LastPayslip {
-		issuedBy = employees.MonthEnd(p.Period)
-	}
+	// Money given or lost during the month comes off that month's pay.
+	issuedBy := employees.MonthEnd(p.Period)
 
 	// Loans: the month's installment, or what is left when that is less, for active loans in their
 	// months. The payment covers the month's interest first, then the loan amount.
@@ -327,7 +336,7 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 		in.Advances = append(in.Advances, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if p.RecoverAdvances || items.LastPayslip {
 			if rec := recovered(install, outstanding); rec.IsPositive() {
-				items.Advances = append(items.Advances, LabeledAmount{Label: "Salary Advance", Amount: rec})
+				items.Advances = append(items.Advances, LabeledAmount{Label: withReason("Salary Advance", a.Metadata["reason"]), Amount: rec})
 				items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "advance", ID: a.ID, Amount: rec})
 			}
 		}
@@ -342,18 +351,25 @@ func (s *Service) buildEmployeeInput(p RunParams, emp *ent.Employee, pre *runInp
 		install := due(pre.installment(ld.RepayOptionID), outstanding)
 		in.LossDamages = append(in.LossDamages, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if rec := recovered(install, outstanding); rec.IsPositive() {
-			items.LossDamages = append(items.LossDamages, LabeledAmount{Label: "Loss & Damage", Amount: rec})
+			var what any
+			if ld.Description != nil {
+				what = *ld.Description
+			}
+			items.LossDamages = append(items.LossDamages, LabeledAmount{Label: withReason("Loss & Damage", what), Amount: rec})
 			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "loss_damage", ID: ld.ID, Amount: rec})
 		}
 	}
 
-	// Staff purchases (POS credit/layaway funded from salary), recovered like other recoverables.
+	// Staff purchases, from the till or written down by HR, from their payroll month on.
 	for _, sp := range pre.staffPurchases[emp.ID] {
+		if !items.LastPayslip && staffpurchase.Month(sp).After(employees.MonthEnd(p.Period)) {
+			continue
+		}
 		outstanding := sp.Principal.Sub(sp.AmountRecovered)
 		install := due(sp.InstallmentAmount, outstanding)
 		in.StaffPurchases = append(in.StaffPurchases, payrollengine.Recoverable{Installment: install, Outstanding: outstanding})
 		if rec := recovered(install, outstanding); rec.IsPositive() {
-			items.StaffPurchases = append(items.StaffPurchases, LabeledAmount{Label: "Staff Purchase", Amount: rec})
+			items.StaffPurchases = append(items.StaffPurchases, LabeledAmount{Label: staffpurchase.Label(sp), Amount: rec})
 			items.Recoveries = append(items.Recoveries, RecoveryAlloc{Type: "staff_purchase", ID: sp.ID, Amount: rec})
 		}
 	}

@@ -18,13 +18,14 @@ import (
 type Hook func(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) error
 
 // Guard may refuse an approval or escalation made through the generic /approvals decide routes,
-// before anything is recorded. Rejections are never guarded.
-type Guard func(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) error
+// before anything is recorded. actor is the login that decides. Rejections are never guarded.
+type Guard func(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest, actor *uuid.UUID) error
 
 type hookRegistry struct {
 	mu sync.RWMutex
 	m  map[string]Hook
 	g  map[string]Guard
+	p  map[string]PageOf
 }
 
 // RegisterGuard sets the check for a module (one per module; the last one wins).
@@ -38,9 +39,9 @@ func (s *Service) RegisterGuard(module string, g Guard) {
 }
 
 // runGuard applies the module's guard to a pending request, if one is registered.
-func (s *Service) runGuard(ctx context.Context, tenantID, requestID uuid.UUID) error {
+func (s *Service) runGuard(ctx context.Context, tenantID uuid.UUID, in DecisionInput) error {
 	req, err := s.orm.ApprovalRequest.Query().
-		Where(approvalrequest.TenantID(tenantID), approvalrequest.ID(requestID)).Only(ctx)
+		Where(approvalrequest.TenantID(tenantID), approvalrequest.ID(in.RequestID)).Only(ctx)
 	if err != nil {
 		return fmt.Errorf("approvals: load request: %w", err)
 	}
@@ -50,7 +51,7 @@ func (s *Service) runGuard(ctx context.Context, tenantID, requestID uuid.UUID) e
 	if g == nil || req.Status != approvalrequest.StatusPending {
 		return nil
 	}
-	return g(ctx, tenantID, req)
+	return g(ctx, tenantID, req, in.ActedBy)
 }
 
 // RegisterHook sets the apply function for a module (one per module; the last one wins).
@@ -81,7 +82,7 @@ func (s *Service) runHook(ctx context.Context, tenantID uuid.UUID, req *ent.Appr
 // failure is reported in ApplyErr; the decision itself stays recorded.
 func (s *Service) DecideAndApply(ctx context.Context, tenantID uuid.UUID, in DecisionInput) (*Decision, error) {
 	if in.Approve || in.Escalate {
-		if err := s.runGuard(ctx, tenantID, in.RequestID); err != nil {
+		if err := s.runGuard(ctx, tenantID, in); err != nil {
 			return nil, err
 		}
 	}

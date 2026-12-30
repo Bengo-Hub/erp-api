@@ -2,21 +2,37 @@ package events
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
 
+// Directory knows how to reach a person and how a company's pages are addressed.
+type Directory interface {
+	// NoticeEmail is the e-mail address of an employee id or a login id, "" when there is none.
+	NoticeEmail(ctx context.Context, tenantID uuid.UUID, person string) string
+	TenantSlug(ctx context.Context, tenantID uuid.UUID) string
+}
+
 // Notifications wraps the outbox Publisher to emit the two notification subjects the
 // notifications-api consumes (erp_handlers.go): erp.email.requested (supports attachments,
-// e.g. payslip PDFs) and erp.notification.requested. erp-api NEVER sends email/SMS directly
-// — it only publishes these events.
+// e.g. payslip PDFs) and erp.notification.requested. erp-api never sends email or SMS itself,
+// it only publishes these events.
 type Notifications struct {
-	pub *Publisher
+	pub   *Publisher
+	dir   Directory
+	uiURL string
 }
 
 // NewNotifications builds the notifications emitter over the outbox publisher (source "erp").
 func NewNotifications(pub *Publisher) *Notifications { return &Notifications{pub: pub} }
+
+// WithDirectory lets notices reach people by their employee or login id and link to an ERP page.
+func (n *Notifications) WithDirectory(d Directory, uiURL string) *Notifications {
+	n.dir, n.uiURL = d, strings.TrimRight(uiURL, "/")
+	return n
+}
 
 // EmailRequest is the payload for erp.email.requested. Attachments are base64-encoded.
 // DeliverAt, when set (future), asks the email worker to hold delivery until then
@@ -43,10 +59,12 @@ func (n *Notifications) RequestEmail(ctx context.Context, tenantID uuid.UUID, ag
 	if n == nil || n.pub == nil {
 		return nil
 	}
-	// Match notifications-api's erp.email.requested contract exactly (recipient_list /
-	// message / html_message). The previous keys (to/body/html) were silently dropped by
-	// the consumer as "no valid recipients", so every payslip / voucher / candidate email
-	// went nowhere. req.HTML is a flag meaning "Body is HTML".
+	return n.pub.Publish(ctx, tenantID, AggregateUUID(tenantID, aggregateID), "email.requested", emailPayload(req))
+}
+
+// emailPayload uses the key names notifications-api reads (erpEmailPayload, erpAttachment). It drops
+// what it does not know without an error, so a renamed key loses the recipients or the file.
+func emailPayload(req EmailRequest) map[string]any {
 	payload := map[string]any{
 		"recipient_list": req.To,
 		"subject":        req.Subject,
@@ -59,7 +77,7 @@ func (n *Notifications) RequestEmail(ctx context.Context, tenantID uuid.UUID, ag
 		atts := make([]map[string]any, 0, len(req.Attachments))
 		for _, a := range req.Attachments {
 			atts = append(atts, map[string]any{
-				"filename": a.Filename, "content_type": a.ContentType, "content_base64": a.ContentB64,
+				"filename": a.Filename, "mimetype": a.ContentType, "content": a.ContentB64, "encoding": "base64",
 			})
 		}
 		payload["attachments"] = atts
@@ -67,17 +85,22 @@ func (n *Notifications) RequestEmail(ctx context.Context, tenantID uuid.UUID, ag
 	if req.DeliverAt != nil {
 		payload["deliver_at"] = req.DeliverAt.Format(time.RFC3339)
 	}
-	return n.pub.Publish(ctx, tenantID, AggregateUUID(tenantID, aggregateID), "email.requested", payload)
+	return payload
 }
 
 // NotificationRequest is the payload for erp.notification.requested (in-app/multi-channel).
+// UserID is an employee id or a login id, and an empty Email is looked up from it. Title is also the
+// e-mail subject. No Channels means in_app and email. Page is the ERP page the notice opens, without
+// the company's slug ("/approvals").
 type NotificationRequest struct {
-	UserID           string         `json:"user_id"`
-	Title            string         `json:"title"`
-	Message          string         `json:"message"`
-	NotificationType string         `json:"notification_type"`
-	Channels         []string       `json:"channels"`
-	Data             map[string]any `json:"data,omitempty"`
+	UserID           string
+	Email            string
+	Title            string
+	Message          string
+	NotificationType string
+	Channels         []string
+	Page             string
+	Data             map[string]any
 }
 
 // RequestNotification publishes erp.notification.requested to the outbox.
@@ -85,12 +108,68 @@ func (n *Notifications) RequestNotification(ctx context.Context, tenantID uuid.U
 	if n == nil || n.pub == nil {
 		return nil
 	}
+	if req.Email == "" && n.dir != nil && req.UserID != "" {
+		req.Email = n.dir.NoticeEmail(ctx, tenantID, req.UserID)
+	}
+	return n.pub.Publish(ctx, tenantID, AggregateUUID(tenantID, aggregateID), "notification.requested",
+		noticePayload(req, n.pageURL(ctx, tenantID, req.Page)))
+}
+
+// TellEach sends one notice to several people, once per e-mail address.
+func (n *Notifications) TellEach(ctx context.Context, tenantID uuid.UUID, aggregateID string, people []string, req NotificationRequest) error {
+	if n == nil || n.pub == nil {
+		return nil
+	}
+	told := map[string]bool{}
+	for _, p := range people {
+		one := req
+		one.UserID, one.Email = p, ""
+		if n.dir != nil {
+			one.Email = n.dir.NoticeEmail(ctx, tenantID, p)
+		}
+		key := strings.ToLower(one.Email)
+		if key == "" {
+			key = p
+		}
+		if p == "" || told[key] {
+			continue
+		}
+		told[key] = true
+		if err := n.RequestNotification(ctx, tenantID, aggregateID, one); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (n *Notifications) pageURL(ctx context.Context, tenantID uuid.UUID, page string) string {
+	if page == "" || n.uiURL == "" || n.dir == nil {
+		return ""
+	}
+	slug := n.dir.TenantSlug(ctx, tenantID)
+	if slug == "" {
+		return ""
+	}
+	return n.uiURL + "/" + slug + page
+}
+
+func noticePayload(req NotificationRequest, link string) map[string]any {
+	channels := req.Channels
+	if len(channels) == 0 {
+		channels = []string{"in_app", "email"}
+	}
 	payload := map[string]any{
 		"user_id": req.UserID, "title": req.Title, "message": req.Message,
-		"notification_type": req.NotificationType, "channels": req.Channels,
+		"notification_type": req.NotificationType, "channels": channels,
+	}
+	if req.Email != "" {
+		payload["email"] = req.Email
+	}
+	if link != "" {
+		payload["action_url"] = link
 	}
 	if req.Data != nil {
 		payload["data"] = req.Data
 	}
-	return n.pub.Publish(ctx, tenantID, AggregateUUID(tenantID, aggregateID), "notification.requested", payload)
+	return payload
 }

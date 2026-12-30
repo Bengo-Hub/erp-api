@@ -30,7 +30,7 @@ func (s *Service) SetApprovals(a Approver) {
 }
 
 // guardApproval refuses an approval the leave could not take, before it is recorded.
-func (s *Service) guardApproval(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) error {
+func (s *Service) guardApproval(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest, _ *uuid.UUID) error {
 	return s.checkApprovable(ctx, tenantID, req.ObjectID)
 }
 

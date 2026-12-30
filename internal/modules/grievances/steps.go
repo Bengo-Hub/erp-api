@@ -347,7 +347,7 @@ func (s *Service) OpenDisciplinary(ctx context.Context, tenantID, id uuid.UUID, 
 	return s.after(ctx, g.ID, p)
 }
 
-// tell sends an in-app message without any content of the grievance.
+// tell sends a notice without any content of the grievance.
 func (s *Service) tell(ctx context.Context, g *ent.Grievance, user *uuid.UUID, words string) {
 	if user != nil {
 		s.send(ctx, g, user.String(), words)
@@ -360,7 +360,7 @@ func (s *Service) send(ctx context.Context, g *ent.Grievance, user, words string
 	}
 	_ = s.notify.RequestNotification(ctx, g.TenantID, g.ID.String(), events.NotificationRequest{
 		UserID: user, Title: "Grievance", Message: words, NotificationType: "grievance",
-		Channels: []string{"in_app"}, Data: map[string]any{"grievance_id": g.ID.String()},
+		Data: map[string]any{"grievance_id": g.ID.String()},
 	})
 }
 
