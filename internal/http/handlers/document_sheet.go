@@ -32,12 +32,13 @@ func (h *DocumentsHandler) PrintSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ti := h.tenantInfo(r.Context(), scope.TenantID)
-	body, mime, err := docs.GenerateSheet(sheet, docs.SheetBrand{Name: ti.Name, Address: ti.Address, LogoURL: ti.LogoURL, PrimaryColor: ti.PrimaryColor}, format)
+	now := ti.Now()
+	body, mime, err := docs.GenerateSheet(sheet, docs.SheetBrand{Name: ti.Name, Address: ti.Address, LogoURL: ti.LogoURL, PrimaryColor: ti.PrimaryColor, Now: now}, format)
 	if err != nil {
 		writeServiceError(w, h.log, err, "prepare the print-out")
 		return
 	}
-	streamDownload(w, body, mime, sheetFileName(sheet.Title, time.Now())+"."+string(format))
+	streamDownload(w, body, mime, sheetFileName(sheet.Title, now)+"."+string(format))
 }
 
 // sheetFileName makes a file name of a title and a day: "weekly-rota-20261228".

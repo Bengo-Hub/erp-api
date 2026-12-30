@@ -17,6 +17,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/region"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
+	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs/adapters"
 	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
@@ -236,7 +237,13 @@ func (h *DocumentsHandler) tenantInfo(ctx context.Context, tenantID uuid.UUID) a
 			}
 		}
 	}
-	return adapters.FromBranding(slug, bd)
+	ti := adapters.FromBranding(slug, bd)
+	zone, err := attendance.CompanyZone(ctx, h.orm, tenantID)
+	if err != nil {
+		h.log.Warn("read the company time zone for a document", zap.Error(err), zap.Stringer("tenant_id", tenantID))
+	}
+	ti.Zone = zone
+	return ti
 }
 
 // ReportToDocumentSvc adapts + generates a report export. It is exported on
@@ -262,7 +269,7 @@ func (h *DocumentsHandler) GenerateReport(ctx context.Context, tenantID uuid.UUI
 	} else if format == docs.FormatCSV {
 		ext = "csv"
 	}
-	return body, mime, fmt.Sprintf("%s-%s.%s", filename, time.Now().Format("20060102"), ext), nil
+	return body, mime, fmt.Sprintf("%s-%s.%s", filename, ti.Now().Format("20060102"), ext), nil
 }
 
 // streamDownload writes a binary document as an attachment download.

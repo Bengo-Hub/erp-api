@@ -71,9 +71,6 @@ func (s *Service) ExpectedStarts(ctx context.Context, tenantID uuid.UUID, day ti
 
 // TenantZone is the tenant's company zone (Africa/Nairobi when unset).
 func (s *Service) TenantZone(ctx context.Context, tenantID uuid.UUID) *time.Location {
-	if z, err := s.loadZones(ctx, tenantID); err == nil {
-		return z.For()
-	}
-	loc, _ := time.LoadLocation(defaultZone)
-	return loc
+	zone, _ := CompanyZone(ctx, s.orm, tenantID)
+	return zone
 }

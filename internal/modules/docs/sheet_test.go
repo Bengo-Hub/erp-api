@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xuri/excelize/v2"
 
@@ -27,11 +28,16 @@ func rosterSheet() Sheet {
 }
 
 func TestGenerateSheet(t *testing.T) {
-	brand := SheetBrand{Name: "Demo Cafe", Address: "Main Street, Busia", PrimaryColor: "#8E2C76"}
+	company := time.FixedZone("EAT", 3*60*60)
+	brand := SheetBrand{Name: "Demo Cafe", Address: "Main Street, Busia", PrimaryColor: "#8E2C76",
+		Now: time.Date(2026, 12, 29, 22, 30, 0, 0, time.UTC).In(company)}
 
 	pdf, mime, err := GenerateSheet(rosterSheet(), brand, FormatPDF)
 	if err != nil || mime != MimePDF || !bytes.HasPrefix(pdf, []byte("%PDF")) {
 		t.Fatalf("pdf: %d bytes, %s, %v", len(pdf), mime, err)
+	}
+	if !bytes.Contains(pdf, []byte("D:20261230013000")) {
+		t.Error("the file is not dated on the company's clock (30 December, 01:30)")
 	}
 	if out := os.Getenv("SHEET_PREVIEW"); out != "" {
 		_ = os.WriteFile(out, pdf, 0o644)

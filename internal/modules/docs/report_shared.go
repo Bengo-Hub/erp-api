@@ -20,7 +20,7 @@ func reportPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 		PrimaryColor: d.TenantPrimaryColor,
 		LogoPNG:      logo,
 		LogoType:     logoType,
-		GeneratedAt:  time.Now(),
+		GeneratedAt:  orNow(d.GeneratedAt),
 	}
 	if d.DocNumber != "" {
 		r.Meta = append(r.Meta, [2]string{"Document No", d.DocNumber})
@@ -41,6 +41,14 @@ func reportPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 	r.Landscape = widest > 7
 	b, _, err := sharedreports.Generate(r, sharedreports.FormatPDF)
 	return b, err
+}
+
+// orNow is the time a document was made: the caller's, or the server's clock when it gave none.
+func orNow(at time.Time) time.Time {
+	if at.IsZero() {
+		return time.Now()
+	}
+	return at
 }
 
 // tableSection maps one table to a shared section. A column whose filled cells are all numbers is

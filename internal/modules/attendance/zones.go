@@ -18,19 +18,28 @@ type tenantZones struct {
 	outlets  map[uuid.UUID]*time.Location
 }
 
+// CompanyZone is the time zone a company works in: the one of its company settings, else
+// Africa/Nairobi. The zone is usable even when reading the settings fails.
+func CompanyZone(ctx context.Context, orm *ent.Client, tenantID uuid.UUID) (*time.Location, error) {
+	zone, _ := time.LoadLocation(defaultZone)
+	name, err := orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).
+		Select(companysettings.FieldTimezone).Limit(1).Strings(ctx)
+	if err != nil || len(name) == 0 || name[0] == "" {
+		return zone, err
+	}
+	if loc, err := time.LoadLocation(name[0]); err == nil {
+		zone = loc
+	}
+	return zone, nil
+}
+
 // loadZones reads the company zone and every outlet zone of the tenant.
 func (s *Service) loadZones(ctx context.Context, tenantID uuid.UUID) (*tenantZones, error) {
-	z := &tenantZones{outlets: map[uuid.UUID]*time.Location{}}
-	z.fallback, _ = time.LoadLocation(defaultZone)
-	cs, err := s.orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).First(ctx)
-	if err != nil && !ent.IsNotFound(err) {
+	zone, err := CompanyZone(ctx, s.orm, tenantID)
+	if err != nil {
 		return nil, err
 	}
-	if cs != nil && cs.Timezone != "" {
-		if loc, lerr := time.LoadLocation(cs.Timezone); lerr == nil {
-			z.fallback = loc
-		}
-	}
+	z := &tenantZones{fallback: zone, outlets: map[uuid.UUID]*time.Location{}}
 	outlets, err := s.orm.AuthOutlet.Query().Where(authoutlet.TenantID(tenantID)).
 		Select(authoutlet.FieldID, authoutlet.FieldTimezone).All(ctx)
 	if err != nil {

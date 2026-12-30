@@ -9,7 +9,6 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/authoutlet"
-	"github.com/Bengo-Hub/erp-api/internal/ent/companysettings"
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshift"
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshiftschedule"
 )
@@ -94,12 +93,8 @@ func LateMinutes(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, recor
 // shiftZones resolves each shift's time zone: its outlet's zone, else the company zone, else
 // Africa/Nairobi. Unknown zone names fall through to the next choice.
 func shiftZones(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, shifts []*ent.WorkShift) (func(*ent.WorkShift) *time.Location, error) {
-	fallback, _ := time.LoadLocation(defaultZone)
-	if cs, err := orm.CompanySettings.Query().Where(companysettings.TenantID(tenantID)).First(ctx); err == nil && cs.Timezone != "" {
-		if loc, lerr := time.LoadLocation(cs.Timezone); lerr == nil {
-			fallback = loc
-		}
-	} else if err != nil && !ent.IsNotFound(err) {
+	fallback, err := CompanyZone(ctx, orm, tenantID)
+	if err != nil {
 		return nil, err
 	}
 	outletIDs := map[uuid.UUID]bool{}

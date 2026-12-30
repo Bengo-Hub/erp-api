@@ -38,9 +38,10 @@ type SheetColumn struct {
 	Number bool    `json:"number"` // right aligned, and a real number in Excel
 }
 
-// SheetBrand is the company on the letterhead.
+// SheetBrand is the company on the letterhead. Now is the time on its clock.
 type SheetBrand struct {
 	Name, Address, LogoURL, PrimaryColor string
+	Now                                  time.Time
 }
 
 const (
@@ -81,7 +82,7 @@ func GenerateSheet(s Sheet, brand SheetBrand, format Format) ([]byte, string, er
 		return nil, "", err
 	}
 	r := &sharedreports.Report{
-		Title: s.Title, Subtitle: s.Subtitle, Meta: s.Meta, GeneratedAt: time.Now(),
+		Title: s.Title, Subtitle: s.Subtitle, Meta: s.Meta, GeneratedAt: orNow(brand.Now),
 		TenantName: brand.Name, Address: brand.Address, PrimaryColor: brand.PrimaryColor,
 	}
 	for _, t := range s.Tables {

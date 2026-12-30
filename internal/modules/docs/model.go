@@ -98,8 +98,9 @@ type Document struct {
 	CustomerContactPerson string
 
 	// Dates
-	DocDate    time.Time
-	ValidUntil time.Time
+	DocDate     time.Time
+	ValidUntil  time.Time
+	GeneratedAt time.Time // when the file is made, on the company's clock
 
 	// Totals
 	Subtotal       decimal.Decimal
@@ -136,10 +137,10 @@ type Document struct {
 
 	// ── Payslip-specific (rendered only for payslips) ─────────────────────────
 	// Identity block (employee number, designation, period label, payment date).
-	EmployeeNumber  string
-	EmployeeTitle   string
-	PeriodLabel     string // e.g. "April 2026"
-	PaymentDate     string // formatted disbursement date (optional)
+	EmployeeNumber string
+	EmployeeTitle  string
+	PeriodLabel    string // e.g. "April 2026"
+	PaymentDate    string // formatted disbursement date (optional)
 	// Personal-info strip (rendered under the breakdown when present).
 	EmployeeNationalID  string
 	EmployeeShif        string // SHIF / NHIF number
