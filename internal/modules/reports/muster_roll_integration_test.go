@@ -23,7 +23,7 @@ func TestIntegration_MusterRollShowsEveryItem(t *testing.T) {
 		fx.client.PayslipLine.Create().SetTenantID(fx.tenant).SetPayslipID(slip.ID).SetSection(section).SetCode(code).
 			SetLabel(label).SetCashAmount(d(cash)).SetTaxableAmount(d(taxed)).SetEmployerAmount(d(employer)).SetSortOrder(order).SaveX(ctx)
 	}
-	fx.octA.Update().SetGrossPay(d("50000")).SetNetPay(d("40900")).ExecX(ctx)
+	fx.octA.Update().SetGrossPay(d("50000")).SetNetPay(d("41900")).ExecX(ctx)
 	line(fx.octA, "earning_cash", "basic", "Basic Pay (20 days)", "48000", "48000", "0")
 	line(fx.octA, "earning_cash", "benefit", "House Allowance", "2000", "2000", "0")
 	line(fx.octA, "benefit_noncash", "benefit", "Company car", "3000", "3000", "0")
@@ -73,7 +73,7 @@ func TestIntegration_MusterRollShowsEveryItem(t *testing.T) {
 		"N.S.S.F. Employer":                      {"1200.00", "0.00", "1200.00"},
 		"Total Statutory":                        {"7000.00", "0.00", "7000.00"},
 		"Total Other Ded.":                       {"2000.00", "1600.00", "3600.00"},
-		"Net Pay":                                {"40900.00", "28400.00", "69300.00"},
+		"Net Pay":                                {"41900.00", "28400.00", "70300.00"},
 		"Per diem above the limit (not in cash)": {"150.00", "0.00", "150.00"},
 	} {
 		k := key[header]
