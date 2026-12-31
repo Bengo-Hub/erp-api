@@ -11,9 +11,17 @@ func TestPayloadsUseTheNamesTheConsumerReads(t *testing.T) {
 		t.Fatalf("attachment = %v", mail["attachments"])
 	}
 
-	notice := noticePayload(NotificationRequest{UserID: "u", Email: "a@example.com", Title: "T", Message: "M", NotificationType: "x"}, "https://erp.example.com/acme/approvals")
-	if notice["email"] != "a@example.com" || notice["action_url"] != "https://erp.example.com/acme/approvals" {
+	req := NotificationRequest{UserID: "u", Contact: Contact{Name: "Amina", Email: "a@example.com", Phone: "0712345678"}, Title: "T", Message: "M", NotificationType: "x"}
+	notice := noticePayload(req, "https://erp.example.com/acme/approvals")
+	if notice["email"] != "a@example.com" || notice["name"] != "Amina" || notice["action_url"] != "https://erp.example.com/acme/approvals" {
 		t.Fatalf("notice = %v", notice)
+	}
+	if _, ok := notice["phone"]; ok {
+		t.Fatal("a phone number only leaves the ERP for a WhatsApp notice")
+	}
+	req.Channels = WithWhatsApp
+	if both := noticePayload(req, ""); both["phone"] != "0712345678" {
+		t.Fatalf("WhatsApp notice = %v", both)
 	}
 	if ch, _ := notice["channels"].([]string); len(ch) != 2 || ch[1] != "email" {
 		t.Fatalf("a notice goes by e-mail unless told otherwise: %v", notice["channels"])

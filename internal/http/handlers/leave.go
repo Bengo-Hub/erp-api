@@ -760,7 +760,7 @@ func (h *LeaveHandler) CreateRequest(w http.ResponseWriter, r *http.Request) {
 	row, err := h.svc.CreateRequest(r.Context(), scope.TenantID, leave.CreateRequestInput{
 		EmployeeID: empID, CategoryID: catID, StartDate: start, EndDate: end,
 		StartHalfDay: body.StartHalfDay, EndHalfDay: body.EndHalfDay,
-		Reason: body.Reason, ActingUserID: &uid,
+		Reason: body.Reason, ActingUserID: &uid, Sender: senderOf(r, scope, empID, permLeaveApprove),
 	})
 	if err != nil {
 		leaveRequestError(w, "create_failed", err)
@@ -781,7 +781,7 @@ func (h *LeaveHandler) ApproveRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	// Nobody approves their own request, whatever their role.
 	if req, gerr := h.svc.Get(r.Context(), scope.TenantID, id); gerr == nil && isOwnEmployee(r, scope, req.EmployeeID) {
-		writeError(w, http.StatusForbidden, "own_request", ownLeaveMessage)
+		writeError(w, http.StatusForbidden, "own_request", ownRequestMessage)
 		return
 	}
 	uid := scope.UserID

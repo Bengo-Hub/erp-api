@@ -3,6 +3,7 @@ package payroll
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -261,6 +262,7 @@ func TestIntegration_PayrollApprover(t *testing.T) {
 		return client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SetUserID(u.ID).SaveX(ctx), u.ID
 	}
 	director, directorLogin := login("director")
+	client.ContactDetails.Create().SetTenantID(tenant).SetEmployeeID(director.ID).SetPhone("0712345678").SaveX(ctx)
 	_, hrLogin := login("hr")
 	worker := client.Employee.Create().SetTenantID(tenant).SetFirstName("Worker").SaveX(ctx)
 	client.Payslip.Create().SetTenantID(tenant).SetEmployeeID(worker.ID).SetPaymentPeriod(period).SetPayrollStatus("complete").
@@ -290,16 +292,22 @@ func TestIntegration_PayrollApprover(t *testing.T) {
 	for _, ev := range client.OutboxEvent.Query().Where(outboxevent.TenantID(tenant), outboxevent.EventType("notification.requested")).AllX(ctx) {
 		var event struct {
 			Payload struct {
-				Email string `json:"email"`
+				Name     string         `json:"name"`
+				Email    string         `json:"email"`
+				Phone    string         `json:"phone"`
+				Channels []string       `json:"channels"`
+				Data     map[string]any `json:"data"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal(ev.Payload, &event); err != nil {
 			t.Fatal(err)
 		}
-		told = told || event.Payload.Email == "director@example.com"
+		p := event.Payload
+		told = told || p.Name == "director" && p.Email == "director@example.com" && p.Phone == "0712345678" &&
+			slices.Contains(p.Channels, "whatsapp") && p.Data["reference"] == "Payroll Dec 2026, 1 payslip"
 	}
 	if !told {
-		t.Error("the approver was not told by e-mail")
+		t.Error("the approver was not told by e-mail and WhatsApp")
 	}
 
 	mine, total, err := engine.ListRequests(ctx, tenant, approvals.Viewer{User: directorLogin}, approvals.RequestFilter{Mine: true}, 10, 0)
@@ -321,6 +329,17 @@ func TestIntegration_PayrollApprover(t *testing.T) {
 	}
 	if st, err := svc.GetRunStatus(ctx, tenant, period, uuid.Nil); err != nil || st.Approved != 1 || !st.CanDisburse {
 		t.Fatalf("status = %+v, %v", st, err)
+	}
+
+	// The approver who sends a run themselves has approved it.
+	january := period.AddDate(0, 1, 0)
+	client.Payslip.Create().SetTenantID(tenant).SetEmployeeID(worker.ID).SetPaymentPeriod(january).SetPayrollStatus("complete").
+		SetGrossPay(decimal.NewFromInt(50000)).SetNetPay(decimal.NewFromInt(40000)).SaveX(ctx)
+	if ra, err := svc.SubmitRunForApproval(ctx, tenant, january, uuid.Nil, &directorLogin); err != nil || ra.Status != "approved" {
+		t.Fatalf("a run sent by its approver = %+v, %v", ra, err)
+	}
+	if st, err := svc.GetRunStatus(ctx, tenant, january, uuid.Nil); err != nil || st.Approved != 1 {
+		t.Fatalf("status of a run sent by its approver = %+v, %v", st, err)
 	}
 }
 

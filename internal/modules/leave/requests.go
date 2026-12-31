@@ -3,6 +3,7 @@ package leave
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -18,8 +19,12 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
-// moduleLeaveRequest is the approvals-engine module key for leave requests.
-const moduleLeaveRequest = "leave_request"
+const (
+	// moduleLeaveRequest is the approvals-engine module key for leave requests.
+	moduleLeaveRequest = "leave_request"
+	// fallbackApproverRole decides leave requests for companies without a workflow.
+	fallbackApproverRole = "hrm.leave.approve"
+)
 
 // DefaultRequestRangeDays bounds a leave request list without dates: requests overlapping the
 // year before and the year after today.
@@ -121,9 +126,11 @@ type CreateRequestInput struct {
 	EndHalfDay   bool
 	Reason       string
 	ActingUserID *uuid.UUID
+	Sender       approvals.Sender
 }
 
-// CreateRequest files a new pending leave request and writes the create audit log. The server
+// CreateRequest files a new leave request and writes the create audit log. It waits for its approver,
+// unless that is who files it for somebody else (approvals.Sender). The server
 // counts the days with the leave type's mode. The employee row is locked while the overlap check
 // and the insert run, so two requests filed at once cannot cover the same dates.
 func (s *Service) CreateRequest(ctx context.Context, tenantID uuid.UUID, in CreateRequestInput) (*ent.LeaveRequest, error) {
@@ -145,8 +152,9 @@ func (s *Service) CreateRequest(ctx context.Context, tenantID uuid.UUID, in Crea
 		return nil, fmt.Errorf("leave: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Employee.Query().Where(employee.TenantID(tenantID), employee.ID(in.EmployeeID)).
-		ForUpdate().Only(ctx); err != nil {
+	person, err := tx.Employee.Query().Where(employee.TenantID(tenantID), employee.ID(in.EmployeeID)).
+		ForUpdate().Only(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("leave: lock employee: %w", err)
 	}
 	if err := refuseOverlap(ctx, tx, tenantID, in.EmployeeID, in.StartDate, in.EndDate, parts); err != nil {
@@ -180,20 +188,31 @@ func (s *Service) CreateRequest(ctx context.Context, tenantID uuid.UUID, in Crea
 	row = row.Unwrap()
 	logAction(ctx, s.orm, tenantID, row.ID, leavelog.ActionCreate, "leave request filed", in.ActingUserID)
 
-	// Sprint 4: if the tenant configured a leave_request approval workflow, open an approval
-	// request so the multi-step chain drives the decision. Best-effort; the direct
-	// approve/reject path still works when no workflow exists.
-	if s.approvals != nil {
-		empID := in.EmployeeID
-		_, _ = s.approvals.Submit(ctx, tenantID, approvals.SubmitInput{
-			Module:              moduleLeaveRequest,
-			ObjectID:            row.ID,
-			ObjectReference:     "leave:" + row.ID.String(),
-			RequesterEmployeeID: &empID,
-			SubmittedBy:         in.ActingUserID,
-		})
+	// The company's chain decides, or without one whoever may approve leave. Best effort: the request
+	// is filed, and the leave page can still decide it.
+	if s.approvals == nil {
+		return row, nil
 	}
-	return row, nil
+	if _, err := s.approvals.SubmitWithFallback(ctx, tenantID, approvals.SubmitInput{
+		Module:              moduleLeaveRequest,
+		ObjectID:            row.ID,
+		ObjectReference:     approvalReference(person, row),
+		RequesterEmployeeID: &in.EmployeeID,
+		SubmittedBy:         in.ActingUserID,
+		Sender:              in.Sender,
+	}, fallbackApproverRole); err != nil || in.Sender == approvals.SenderWaits {
+		return row, nil
+	}
+	return s.Get(ctx, tenantID, row.ID)
+}
+
+// approvalReference is how an approver recognises a request in a list or a message.
+func approvalReference(person *ent.Employee, row *ent.LeaveRequest) string {
+	name := strings.TrimSpace(person.FirstName + " " + person.LastName)
+	if row.StartDate.Equal(row.EndDate) {
+		return fmt.Sprintf("Leave %s %s", name, row.StartDate.Format("2006-01-02"))
+	}
+	return fmt.Sprintf("Leave %s %s to %s", name, row.StartDate.Format("2006-01-02"), row.EndDate.Format("2006-01-02"))
 }
 
 // Approve transitions a pending request to approved, deducts the days from the balance

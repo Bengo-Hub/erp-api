@@ -52,8 +52,9 @@ func (e *noticeEmitter) EmitApprovalEvent(ctx context.Context, tenantID uuid.UUI
 	if what == "" {
 		what = name
 	}
-	n := events.NotificationRequest{NotificationType: eventType, Page: "/approvals?request=" + req.ID.String(), Data: map[string]any{
+	n := events.NotificationRequest{NotificationType: eventType, Channels: events.WithWhatsApp, Page: "/approvals?request=" + req.ID.String(), Data: map[string]any{
 		"approval_request_id": req.ID.String(),
+		"reference":           what,
 		"module":              string(req.Module),
 		"object_id":           req.ObjectID.String(),
 		"status":              string(req.Status),
@@ -77,14 +78,15 @@ func (e *noticeEmitter) EmitApprovalEvent(ctx context.Context, tenantID uuid.UUI
 		if req.Module == approvalrequest.ModuleLeaveRequest {
 			return nil // the leave module tells the employee itself
 		}
-		if req.SubmittedBy != nil {
-			people = append(people, req.SubmittedBy.String())
+		last := e.lastDecision(ctx, tenantID, req)
+		if by := req.SubmittedBy; by != nil && (last.ActedBy == nil || *last.ActedBy != *by) { // who decided knows
+			people = append(people, by.String())
 		}
 		if req.RequesterEmployeeID != nil {
 			people = append(people, req.RequesterEmployeeID.String())
 		}
 		n.Title = name + " " + string(req.Status)
-		n.Message = what + " was " + string(req.Status) + e.comment(ctx, tenantID, req) + "."
+		n.Message = what + " was " + string(req.Status) + comment(last) + "."
 	}
 	return e.notices.TellEach(ctx, tenantID, req.ID.String(), people, n)
 }
@@ -120,13 +122,18 @@ func (e *noticeEmitter) approvers(ctx context.Context, tenantID uuid.UUID, req *
 	return out, nil
 }
 
-// comment is what the approver wrote with the last decision.
-func (e *noticeEmitter) comment(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) string {
+// lastDecision is the latest decided step, an empty one when there is none.
+func (e *noticeEmitter) lastDecision(ctx context.Context, tenantID uuid.UUID, req *ent.ApprovalRequest) *ent.ApprovalStepAction {
 	last, err := e.orm.ApprovalStepAction.Query().Where(approvalstepaction.TenantID(tenantID), approvalstepaction.RequestID(req.ID),
 		approvalstepaction.ActedAtNotNil()).Order(ent.Desc(approvalstepaction.FieldSequence)).First(ctx)
 	if err != nil {
-		return ""
+		return &ent.ApprovalStepAction{}
 	}
+	return last
+}
+
+// comment is what the approver wrote with a decision, ready to follow the outcome.
+func comment(last *ent.ApprovalStepAction) string {
 	if c := strings.TrimRight(strings.TrimSpace(last.Comment), "."); c != "" {
 		return ": " + c
 	}

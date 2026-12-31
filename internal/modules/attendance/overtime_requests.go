@@ -30,6 +30,7 @@ type OvertimeInput struct {
 	Hours       decimal.Decimal
 	Reason      string
 	RequestedBy *uuid.UUID
+	Sender      approvals.Sender
 	Self        bool // filed by the employee through ESS (subject to allow_overtime_application)
 }
 
@@ -73,7 +74,7 @@ func (s *Service) CreateOvertimeRequest(ctx context.Context, tenantID uuid.UUID,
 	req, err := s.approvals.SubmitWithFallback(ctx, tenantID, approvals.SubmitInput{
 		Module: ModuleOvertime, ObjectID: row.ID,
 		ObjectReference:     fmt.Sprintf("Overtime %s %s (%s h)", employeeName(emp), date.Format("2006-01-02"), in.Hours.Round(2)),
-		RequesterEmployeeID: &emp.ID, SubmittedBy: in.RequestedBy,
+		RequesterEmployeeID: &emp.ID, SubmittedBy: in.RequestedBy, Sender: in.Sender,
 	}, fallbackApproverRole)
 	if err != nil {
 		return nil, fmt.Errorf("attendance: submit overtime request: %w", err)

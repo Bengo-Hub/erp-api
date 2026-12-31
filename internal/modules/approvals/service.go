@@ -69,13 +69,24 @@ type Decision struct {
 	ApplyErr error
 }
 
+// Sender says what sending a request counts for when the sender is also its approver.
+type Sender int
+
+const (
+	SenderWaits   Sender = iota // the request waits for a decision, whoever sent it
+	SenderIfNamed               // sending approves the steps that name the sender
+	SenderDecides               // and those that name nobody: the sender may decide requests
+)
+
 // SubmitInput requests the creation of an approval workflow instance for an object.
+// RequesterEmployeeID is the person the request is about.
 type SubmitInput struct {
 	Module              string
 	ObjectID            uuid.UUID
 	ObjectReference     string
 	RequesterEmployeeID *uuid.UUID
 	SubmittedBy         *uuid.UUID
+	Sender              Sender
 }
 
 // Submit creates an ApprovalRequest for an object using the tenant's active workflow for
@@ -136,8 +147,7 @@ func (s *Service) Submit(ctx context.Context, tenantID uuid.UUID, in SubmitInput
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("approvals: commit submit: %w", err)
 	}
-	s.fireEvent(ctx, tenantID, req, "approval.requested")
-	return req, nil
+	return s.opened(ctx, tenantID, req.Unwrap(), in)
 }
 
 // resolveApprover resolves a step's approver employee id by strategy. Best-effort: returns

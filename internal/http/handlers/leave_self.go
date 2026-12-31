@@ -12,7 +12,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/leave"
 )
 
-const ownLeaveMessage = "you cannot approve your own leave request"
+const ownRequestMessage = "you cannot approve a request about yourself; ask another approver"
 
 // isOwnEmployee reports whether an employee record belongs to the caller.
 func isOwnEmployee(r *http.Request, scope RequestScope, employeeID uuid.UUID) bool {

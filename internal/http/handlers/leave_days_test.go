@@ -334,6 +334,40 @@ func TestLeaveSelfService(t *testing.T) {
 	}
 }
 
+// TestLeaveFiledByItsApprover: a request opens an approval without any workflow, and somebody who may
+// approve leave approves it by filing it for another person, never for themselves.
+func TestLeaveFiledByItsApprover(t *testing.T) {
+	e := newLeaveEnv(t)
+	ctx := context.Background()
+	annual := e.category("Annual Leave")
+	jane := hrmEmployee(ctx, e.c, e.tenant, "Jane", "Wanjiru", "L-1")
+	boss := hrmEmployee(ctx, e.c, e.tenant, "Boss", "Otieno", "L-2")
+	path := "/hrm/leave/requests"
+	manager := e.staff(boss.ID, "hrm.leave.manage", "hrm.leave.approve", "approvals.view", "approvals.decide")
+	for login := range e.users {
+		u := e.c.CustomUser.Create().SetTenantID(e.tenant).SetExternalID(login).SetEmail("boss@example.com").SaveX(ctx)
+		e.c.Employee.UpdateOne(boss).SetUserID(u.ID).ExecX(ctx)
+	}
+
+	code, own := manager(http.MethodPost, path, fileBody("", annual, "2026-11-02", "2026-11-03"))
+	if code != http.StatusCreated || own["status"] != "pending" {
+		t.Fatalf("own leave = %d %v; want it to wait for somebody else", code, own)
+	}
+	code, filed := manager(http.MethodPost, path, fileBody(jane.ID.String(), annual, "2026-11-02", "2026-11-03"))
+	if code != http.StatusCreated || filed["status"] != "approved" {
+		t.Fatalf("leave filed for somebody else = %d %v; want it approved", code, filed)
+	}
+	code, asked := e.staff(jane.ID)(http.MethodPost, path, fileBody("", annual, "2026-11-09", "2026-11-10"))
+	if code != http.StatusCreated || asked["status"] != "pending" {
+		t.Fatalf("leave asked for by staff = %d %v", code, asked)
+	}
+	code, list := manager(http.MethodGet, "/approvals/requests?mine=true", "")
+	if total, rows := listTotal(t, list); code != http.StatusOK || total != 1 ||
+		rows[0].(map[string]any)["object_reference"] != "Leave Jane Wanjiru 2026-11-09 to 2026-11-10" {
+		t.Fatalf("waiting for the approver = %d %v", code, list)
+	}
+}
+
 // TestLeaveInheritedTypes: a tenant using the platform leave types files against them and sets a
 // count mode without copying or changing the platform row.
 func TestLeaveInheritedTypes(t *testing.T) {

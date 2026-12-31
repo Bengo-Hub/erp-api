@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 )
 
@@ -186,6 +185,19 @@ func (h *ApprovalsHandler) DeleteWorkflow(w http.ResponseWriter, r *http.Request
 
 // ---- Requests ----
 
+// senderOf is what sending a request about an employee counts for. Somebody who may decide such
+// requests approves it by sending it; nobody does so for themselves.
+func senderOf(r *http.Request, scope RequestScope, employeeID uuid.UUID, decide string) approvals.Sender {
+	switch {
+	case scope.UserID == uuid.Nil || isOwnEmployee(r, scope, employeeID):
+		return approvals.SenderWaits
+	case hasPermission(scope, decide):
+		return approvals.SenderDecides
+	default:
+		return approvals.SenderIfNamed
+	}
+}
+
 // requestViewer is the caller, and whether they may see only what waits for them: somebody named as an
 // approver needs no permission for that.
 func requestViewer(scope RequestScope) (approvals.Viewer, bool) {
@@ -255,12 +267,11 @@ func (h *ApprovalsHandler) decide(w http.ResponseWriter, r *http.Request, approv
 	if !named && !requirePermission(w, scope, permApprovalDecide) {
 		return
 	}
-	// Nobody approves (or escalates past) their own leave request.
+	// Nobody approves (or escalates past) a request about themselves.
 	if approve || escalate {
 		if req, gerr := h.svc.GetRequest(r.Context(), scope.TenantID, id); gerr == nil &&
-			req.Module == approvalrequest.ModuleLeaveRequest && req.RequesterEmployeeID != nil &&
-			isOwnEmployee(r, scope, *req.RequesterEmployeeID) {
-			writeError(w, http.StatusForbidden, "own_request", ownLeaveMessage)
+			req.RequesterEmployeeID != nil && isOwnEmployee(r, scope, *req.RequesterEmployeeID) {
+			writeError(w, http.StatusForbidden, "own_request", ownRequestMessage)
 			return
 		}
 	}

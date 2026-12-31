@@ -92,8 +92,12 @@ Subject = `{aggregate_type}.{event_type}` (for example `erp.payroll.processed`).
 
 `erp.email.requested` payload: `{subject, message, recipient_list[], html_message, from_email, cc[], bcc[],
 reply_to, attachments[{filename, content(base64), mimetype, encoding}]}`.
-`erp.notification.requested` payload: `{user_id, email, title, message, notification_type, channels[],
-data{}, image_url, action_url, email_subject, templates, context}`.
+`erp.notification.requested` payload: `{user_id, name, email, phone, title, message, notification_type,
+channels[], data{}, image_url, action_url, email_subject, templates, context}`. `phone` is sent only when
+`channels` has `whatsapp`, which approval notices ask for (`events.WithWhatsApp`). notifications-api sends
+the WhatsApp copy to a company with a plan or credits, once Meta has approved the template on its number.
+Name, address and number come from `employees.Contact`: the login's e-mail, else the one on the employee's
+file; the phone number HR keeps, else the login's.
 
 `erp.payroll.processed` payload: `{tenant_id, outlet_id, period, currency, totals:{gross, deductions, net},
 lines:[{employee_id, employee_ref, gross, net_pay, statutory:{paye, nhif, nssf, housing}}], cost_center,

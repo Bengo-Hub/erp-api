@@ -13,6 +13,7 @@ import (
 type approverView struct {
 	payroll.Approver
 	HasEmail bool `json:"has_email"`
+	HasPhone bool `json:"has_phone"` // for the WhatsApp copy
 }
 
 func (h *PayrollHandler) writeApprover(w http.ResponseWriter, r *http.Request, scope RequestScope) {
@@ -23,7 +24,8 @@ func (h *PayrollHandler) writeApprover(w http.ResponseWriter, r *http.Request, s
 	}
 	out := approverView{Approver: a}
 	if a.EmployeeID != nil && h.people != nil {
-		out.HasEmail = h.people.NoticeEmail(r.Context(), scope.TenantID, a.EmployeeID.String()) != ""
+		c := h.people.Contact(r.Context(), scope.TenantID, a.EmployeeID.String())
+		out.HasEmail, out.HasPhone = c.Email != "", c.Phone != ""
 	}
 	writeJSON(w, http.StatusOK, out)
 }

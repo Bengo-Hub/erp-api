@@ -129,6 +129,5 @@ func (s *Service) SubmitWithFallback(ctx context.Context, tenantID uuid.UUID, in
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("approvals: commit submit: %w", err)
 	}
-	s.fireEvent(ctx, tenantID, req, "approval.requested")
-	return req, nil
+	return s.opened(ctx, tenantID, req.Unwrap(), in)
 }

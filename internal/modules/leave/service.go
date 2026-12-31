@@ -42,11 +42,10 @@ type Notifier interface {
 	NotifyLeaveDecision(ctx context.Context, tenantID uuid.UUID, req *ent.LeaveRequest) error
 }
 
-// Approver is the slice of the approvals engine the leave module needs. When a tenant has
-// configured a leave_request approval workflow, leave decisions route through it (Sprint 4);
-// otherwise the leave module falls back to its direct pending->approved/rejected path.
+// Approver is the slice of the approvals engine the leave module needs. Every new request opens an
+// approval request; one filed before that is decided directly on the leave page.
 type Approver interface {
-	Submit(ctx context.Context, tenantID uuid.UUID, in approvals.SubmitInput) (*ent.ApprovalRequest, error)
+	SubmitWithFallback(ctx context.Context, tenantID uuid.UUID, in approvals.SubmitInput, fallbackRole string) (*ent.ApprovalRequest, error)
 	FindRequestForObject(ctx context.Context, tenantID uuid.UUID, module string, objectID uuid.UUID) (*ent.ApprovalRequest, error)
 	Decide(ctx context.Context, tenantID uuid.UUID, in approvals.DecisionInput) (*approvals.Decision, error)
 }

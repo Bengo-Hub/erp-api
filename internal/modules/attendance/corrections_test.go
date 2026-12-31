@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"github.com/Bengo-Hub/erp-api/internal/ent/attendanceregularisation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
+	"github.com/Bengo-Hub/erp-api/internal/ent/attendanceregularisation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/overtimerequest"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 )
@@ -43,6 +43,54 @@ func TestAppendCorrectionKeepsHistory(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Whoever may approve a correction approves it by sending it, except for their own day. Everybody
+// else's request waits.
+func TestIntegration_CorrectionSentByItsApprover(t *testing.T) {
+	client := testClient(t)
+	ctx := context.Background()
+	tenant := uuid.New()
+	apr := approvals.NewService(client, nil)
+	svc := NewService(client)
+	svc.SetApprovals(apr)
+	hire := func(name string) (uuid.UUID, uuid.UUID) {
+		u := client.CustomUser.Create().SetTenantID(tenant).SetExternalID(uuid.NewString()).SetEmail(name + "@example.com").SaveX(ctx)
+		return client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SetUserID(u.ID).SaveX(ctx).ID, u.ID
+	}
+	manager, managerLogin := hire("Manager")
+	worker, workerLogin := hire("Worker")
+	day := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+
+	for i, c := range []struct {
+		about, by uuid.UUID
+		sender    approvals.Sender
+		want      attendanceregularisation.Status
+	}{
+		{worker, managerLogin, approvals.SenderDecides, attendanceregularisation.StatusApproved},
+		{worker, workerLogin, approvals.SenderIfNamed, attendanceregularisation.StatusPending},
+		{manager, managerLogin, approvals.SenderDecides, attendanceregularisation.StatusPending},
+		{worker, managerLogin, approvals.SenderWaits, attendanceregularisation.StatusPending},
+	} {
+		date := day.AddDate(0, 0, i)
+		reg, err := svc.CreateRegularisation(ctx, tenant, RegularisationInput{EmployeeID: c.about, Date: date, CheckIn: "08:00", CheckOut: "17:00",
+			Reason: "Forgot", RequestedBy: &c.by, Sender: c.sender})
+		if err != nil || reg.Status != c.want || reg.ApprovalRequestID == nil {
+			t.Fatalf("case %d = %+v, %v; want %s", i, reg, err, c.want)
+		}
+		marked := client.AttendanceRecord.Query().Where(attendancerecord.TenantID(tenant), attendancerecord.Date(date)).ExistX(ctx)
+		if marked != (c.want == attendanceregularisation.StatusApproved) {
+			t.Errorf("case %d: the day is marked = %v", i, marked)
+		}
+	}
+	mine, total, err := apr.ListRequests(ctx, tenant, approvals.Viewer{User: managerLogin, Decides: true}, approvals.RequestFilter{Mine: true}, 10, 0)
+	if err != nil || total != 2 {
+		t.Fatalf("the manager's list = %+v, %d, %v; want the two about the worker, not the one about themselves", mine, total, err)
+	}
+
+	if _, err := svc.CreateRegularisation(ctx, tenant, RegularisationInput{EmployeeID: worker, Date: day, CheckOut: "07:00", Reason: "Typo"}); err == nil {
+		t.Error("a check-out before the recorded check-in was accepted")
+	}
+}
 
 // A regularisation approved through the generic approvals decision changes the record and keeps
 // before and after; an overtime request is decided the same way.

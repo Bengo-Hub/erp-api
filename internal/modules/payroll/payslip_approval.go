@@ -222,11 +222,12 @@ func (s *Service) SubmitRunForApproval(ctx context.Context, tenantID uuid.UUID, 
 		Module: ModulePayroll, ObjectID: objectID,
 		ObjectReference: runReference(period, outlet, total),
 		SubmittedBy:     submittedBy,
+		Sender:          approvals.SenderIfNamed, // with nobody named, a second look at the pay stays needed
 	}, payrollFallbackApproverRole)
 	if err != nil {
 		return RunApproval{}, fmt.Errorf("payroll: submit run for approval: %w", err)
 	}
-	return RunApproval{Status: "pending", RequestID: &req.ID, Count: total}, nil
+	return RunApproval{Status: string(req.Status), RequestID: &req.ID, Count: total}, nil
 }
 
 // withdrawApproval cancels the requests that wait for payslips a new run is about to change, for the

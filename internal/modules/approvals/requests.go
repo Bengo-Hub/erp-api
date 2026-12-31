@@ -128,6 +128,9 @@ func (s *Service) ListRequests(ctx context.Context, tenantID uuid.UUID, v Viewer
 	}
 	if f.Mine {
 		q = q.Where(waitsFor(own, v.Decides))
+		if own != nil {
+			q = q.Where(approvalrequest.Or(approvalrequest.RequesterEmployeeIDIsNil(), approvalrequest.RequesterEmployeeIDNEQ(*own)))
+		}
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
@@ -161,6 +164,9 @@ func (s *Service) requestView(r *ent.ApprovalRequest, own *uuid.UUID, decides bo
 			continue
 		}
 		out.WaitingFor = nameOf(people, a.ApproverEmployeeID)
+		if own != nil && r.RequesterEmployeeID != nil && *own == *r.RequesterEmployeeID {
+			continue // nobody decides a request about themselves
+		}
 		isNamed := a.ApproverEmployeeID != nil && own != nil && *own == *a.ApproverEmployeeID
 		// Payroll is the module only the person named may approve (OnlyNamedApprover).
 		out.CanDecide = isNamed || decides && (a.ApproverEmployeeID == nil || r.Module != approvalrequest.ModulePayroll)

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leavelog"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
@@ -66,8 +67,9 @@ func (s *Service) UpdateRequest(ctx context.Context, tenantID, id uuid.UUID, own
 	if req.Status != leaverequest.StatusPending {
 		return nil, ErrNotPendingEdit
 	}
-	if _, err := tx.Employee.Query().Where(employee.TenantID(tenantID), employee.ID(req.EmployeeID)).
-		ForUpdate().Only(ctx); err != nil {
+	person, err := tx.Employee.Query().Where(employee.TenantID(tenantID), employee.ID(req.EmployeeID)).
+		ForUpdate().Only(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("leave: lock employee: %w", err)
 	}
 	if err := refuseOverlap(ctx, tx, tenantID, req.EmployeeID, in.StartDate, in.EndDate, parts); err != nil {
@@ -96,6 +98,11 @@ func (s *Service) UpdateRequest(ctx context.Context, tenantID, id uuid.UUID, own
 	}
 	desc := fmt.Sprintf("leave request changed to %s to %s (%s days)", in.StartDate.Format("2006-01-02"), in.EndDate.Format("2006-01-02"), count.Days)
 	logAction(ctx, tx.Client(), tenantID, id, leavelog.ActionUpdate, desc, in.ActingUserID)
+	if err := tx.ApprovalRequest.Update().Where(approvalrequest.TenantID(tenantID), approvalrequest.ModuleEQ(approvalrequest.ModuleLeaveRequest),
+		approvalrequest.ObjectID(id), approvalrequest.StatusEQ(approvalrequest.StatusPending)).
+		SetObjectReference(approvalReference(person, row)).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("leave: rename approval request: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("leave: commit request: %w", err)
 	}

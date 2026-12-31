@@ -369,6 +369,25 @@ and 4 MB. The page turns sideways by itself when the columns need the room.
 
 ---
 
+## 5d. Who approves, and approving by sending (2026-12-31)
+
+A request goes through the company's approval chain for its module. Without a chain it has one step for
+whoever may approve it: `hrm.leave.approve` for leave, `hrm.attendance.manage` for attendance corrections
+and overtime. The approver is told by e-mail and WhatsApp, and the request is on the Approvals page.
+
+Somebody who sends a request they would approve themselves approves it by sending it
+(`internal/modules/approvals/sender.go`), so nobody is asked and the change applies at once:
+
+| Request | Approved by sending when |
+|---|---|
+| Leave, attendance correction, overtime | the step names the sender, or names nobody and the sender may approve such requests |
+| Payroll | the step names the sender. With nobody named it always waits for a second look |
+| Salary advance, loss or damage | the sender may manage payroll |
+
+Nobody approves a request about themselves, whatever their role: it waits, it is not in their own
+"Waiting for me" list, and the approve route answers 403 `own_request`. In a longer chain the sender's own
+steps are approved and the request waits at the first step that is somebody else's.
+
 ## 6. Configuration
 
 All settings are environment variables read by `internal/config/config.go`. The ones you will touch:

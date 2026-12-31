@@ -30,6 +30,23 @@ type DecisionInput struct {
 // All transitions are atomic and tenant-scoped. Returns the updated request + action and a
 // Finished flag the caller uses to apply the domain side-effect (e.g. deduct leave balance).
 func (s *Service) Decide(ctx context.Context, tenantID uuid.UUID, in DecisionInput) (*Decision, error) {
+	dec, err := s.decide(ctx, tenantID, in)
+	if err != nil {
+		return nil, err
+	}
+	event := "approval.step_approved"
+	switch dec.Request.Status {
+	case approvalrequest.StatusRejected:
+		event = "approval.rejected"
+	case approvalrequest.StatusApproved:
+		event = "approval.approved"
+	}
+	s.fireEvent(ctx, tenantID, dec.Request, event)
+	return dec, nil
+}
+
+// decide is Decide without telling anybody.
+func (s *Service) decide(ctx context.Context, tenantID uuid.UUID, in DecisionInput) (*Decision, error) {
 	// An approval is a sign-off: keep a fixed copy of the approver's saved signature. None saved
 	// (or auth-api down) approves unsigned; the PDF prints a blank line. Escalating signs nothing.
 	var sig signatures.Copy
@@ -109,15 +126,6 @@ func (s *Service) Decide(ctx context.Context, tenantID uuid.UUID, in DecisionInp
 
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("approvals: commit decision: %w", err)
-	}
-
-	switch {
-	case req.Status == approvalrequest.StatusRejected:
-		s.fireEvent(ctx, tenantID, req, "approval.rejected")
-	case req.Status == approvalrequest.StatusApproved:
-		s.fireEvent(ctx, tenantID, req, "approval.approved")
-	default:
-		s.fireEvent(ctx, tenantID, req, "approval.step_approved")
 	}
 	return &Decision{Request: req, Action: action, Finished: finished}, nil
 }

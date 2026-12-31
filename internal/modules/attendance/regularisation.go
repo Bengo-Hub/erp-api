@@ -1,6 +1,7 @@
 package attendance
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ type RegularisationInput struct {
 	CheckOut    string // "HH:MM" company time, optional
 	Reason      string
 	RequestedBy *uuid.UUID
+	Sender      approvals.Sender
 }
 
 // TimesPair is a check-in and check-out shown before a correction.
@@ -78,6 +80,10 @@ func (s *Service) CreateRegularisation(ctx context.Context, tenantID uuid.UUID, 
 	if rec != nil {
 		before = timesMap(rec.CheckIn, rec.CheckOut, string(rec.Status))
 		recID = &rec.ID
+		came, left := cmp.Or(checkIn, rec.CheckIn), cmp.Or(checkOut, rec.CheckOut)
+		if came != nil && left != nil && left.Before(*came) {
+			return nil, errors.New("check-out is before check-in; give both times")
+		}
 	}
 	row, err := s.orm.AttendanceRegularisation.Create().SetTenantID(tenantID).SetEmployeeID(emp.ID).
 		SetDate(date).SetNillableCheckIn(checkIn).SetNillableCheckOut(checkOut).SetReason(in.Reason).
@@ -88,7 +94,7 @@ func (s *Service) CreateRegularisation(ctx context.Context, tenantID uuid.UUID, 
 	req, err := s.approvals.SubmitWithFallback(ctx, tenantID, approvals.SubmitInput{
 		Module: ModuleRegularisation, ObjectID: row.ID,
 		ObjectReference:     fmt.Sprintf("Attendance correction %s %s", employeeName(emp), date.Format("2006-01-02")),
-		RequesterEmployeeID: &emp.ID, SubmittedBy: in.RequestedBy,
+		RequesterEmployeeID: &emp.ID, SubmittedBy: in.RequestedBy, Sender: in.Sender,
 	}, fallbackApproverRole)
 	if err != nil {
 		return nil, fmt.Errorf("attendance: submit regularisation: %w", err)

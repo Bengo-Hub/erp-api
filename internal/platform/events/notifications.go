@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,9 +11,14 @@ import (
 
 // Directory knows how to reach a person and how a company's pages are addressed.
 type Directory interface {
-	// NoticeEmail is the e-mail address of an employee id or a login id, "" when there is none.
-	NoticeEmail(ctx context.Context, tenantID uuid.UUID, person string) string
+	// Contact finds an employee id or a login id.
+	Contact(ctx context.Context, tenantID uuid.UUID, person string) Contact
 	TenantSlug(ctx context.Context, tenantID uuid.UUID) string
+}
+
+// Contact is how a notice reaches a person. What is not known is blank.
+type Contact struct {
+	Name, Email, Phone string
 }
 
 // Notifications wraps the outbox Publisher to emit the two notification subjects the
@@ -88,13 +94,18 @@ func emailPayload(req EmailRequest) map[string]any {
 	return payload
 }
 
+// WithWhatsApp are the channels of a notice that is too important for e-mail alone. notifications-api
+// sends the WhatsApp copy only to a company with message credits, and only for a kind of notice it has
+// an approved template for.
+var WithWhatsApp = []string{"in_app", "email", "whatsapp"}
+
 // NotificationRequest is the payload for erp.notification.requested (in-app/multi-channel).
-// UserID is an employee id or a login id, and an empty Email is looked up from it. Title is also the
-// e-mail subject. No Channels means in_app and email. Page is the ERP page the notice opens, without
-// the company's slug ("/approvals").
+// UserID is an employee id or a login id, and a Contact without an address or number is looked up from
+// it. Title is also the e-mail subject. No Channels means in_app and email. Page is the ERP page the
+// notice opens, without the company's slug ("/approvals").
 type NotificationRequest struct {
-	UserID           string
-	Email            string
+	UserID string
+	Contact
 	Title            string
 	Message          string
 	NotificationType string
@@ -108,8 +119,8 @@ func (n *Notifications) RequestNotification(ctx context.Context, tenantID uuid.U
 	if n == nil || n.pub == nil {
 		return nil
 	}
-	if req.Email == "" && n.dir != nil && req.UserID != "" {
-		req.Email = n.dir.NoticeEmail(ctx, tenantID, req.UserID)
+	if req.Contact == (Contact{}) && n.dir != nil && req.UserID != "" {
+		req.Contact = n.dir.Contact(ctx, tenantID, req.UserID)
 	}
 	return n.pub.Publish(ctx, tenantID, AggregateUUID(tenantID, aggregateID), "notification.requested",
 		noticePayload(req, n.pageURL(ctx, tenantID, req.Page)))
@@ -123,9 +134,9 @@ func (n *Notifications) TellEach(ctx context.Context, tenantID uuid.UUID, aggreg
 	told := map[string]bool{}
 	for _, p := range people {
 		one := req
-		one.UserID, one.Email = p, ""
+		one.UserID, one.Contact = p, Contact{}
 		if n.dir != nil {
-			one.Email = n.dir.NoticeEmail(ctx, tenantID, p)
+			one.Contact = n.dir.Contact(ctx, tenantID, p)
 		}
 		key := strings.ToLower(one.Email)
 		if key == "" {
@@ -162,8 +173,14 @@ func noticePayload(req NotificationRequest, link string) map[string]any {
 		"user_id": req.UserID, "title": req.Title, "message": req.Message,
 		"notification_type": req.NotificationType, "channels": channels,
 	}
+	if req.Name != "" {
+		payload["name"] = req.Name
+	}
 	if req.Email != "" {
 		payload["email"] = req.Email
+	}
+	if req.Phone != "" && slices.Contains(channels, "whatsapp") {
+		payload["phone"] = req.Phone
 	}
 	if link != "" {
 		payload["action_url"] = link
