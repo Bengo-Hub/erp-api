@@ -211,7 +211,9 @@ func (s *Service) ListBankAccounts(ctx context.Context, tenantID uuid.UUID, empl
 type BankAccountInput struct {
 	EmployeeID    uuid.UUID
 	BankName      string
+	BankCode      string // clearing code of the bank
 	BranchName    string
+	BranchCode    string // clearing code of the branch
 	AccountName   string
 	AccountNumber string
 	IsPrimary     bool
@@ -233,9 +235,30 @@ func (s *Service) CreateBankAccount(ctx context.Context, tenantID uuid.UUID, in 
 	if in.BranchName != "" {
 		b = b.SetBranchName(in.BranchName)
 	}
-	return b.Save(ctx)
+	if in.BankCode != "" {
+		b = b.SetBankCode(in.BankCode)
+	}
+	if in.BranchCode != "" {
+		b = b.SetBranchCode(in.BranchCode)
+	}
+	row, err := b.Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.asPrimary(ctx, row, in.IsPrimary)
 }
 
+// asPrimary makes a saved account the only primary one of its owner when that was asked for.
+func (s *Service) asPrimary(ctx context.Context, row *ent.EmployeeBankAccount, asked bool) (*ent.EmployeeBankAccount, error) {
+	if !asked {
+		return row, nil
+	}
+	row.IsPrimary = true
+	return row, s.SetPrimaryBankAccount(ctx, row.TenantID, row.EmployeeID, row.ID)
+}
+
+// UpdateBankAccount changes the fields that are given. A code belongs to its bank or branch, so
+// another bank or branch without a code drops the old one: money must not go to the old bank.
 func (s *Service) UpdateBankAccount(ctx context.Context, tenantID, id uuid.UUID, in BankAccountInput) (*ent.EmployeeBankAccount, error) {
 	existing, err := s.orm.EmployeeBankAccount.Query().
 		Where(employeebankaccount.ID(id), employeebankaccount.TenantID(tenantID)).Only(ctx)
@@ -243,11 +266,23 @@ func (s *Service) UpdateBankAccount(ctx context.Context, tenantID, id uuid.UUID,
 		return nil, err
 	}
 	u := existing.Update()
+	otherBank := in.BankName != "" && in.BankName != existing.BankName
+	otherBranch := otherBank || (in.BranchName != "" && in.BranchName != existing.BranchName)
 	if in.BankName != "" {
 		u = u.SetBankName(in.BankName)
 	}
 	if in.BranchName != "" {
 		u = u.SetBranchName(in.BranchName)
+	}
+	if in.BankCode != "" {
+		u = u.SetBankCode(in.BankCode)
+	} else if otherBank {
+		u = u.ClearBankCode()
+	}
+	if in.BranchCode != "" {
+		u = u.SetBranchCode(in.BranchCode)
+	} else if otherBranch {
+		u = u.ClearBranchCode()
 	}
 	if in.AccountName != "" {
 		u = u.SetAccountName(in.AccountName)
@@ -255,7 +290,11 @@ func (s *Service) UpdateBankAccount(ctx context.Context, tenantID, id uuid.UUID,
 	if in.AccountNumber != "" {
 		u = u.SetAccountNumber(in.AccountNumber)
 	}
-	return u.Save(ctx)
+	row, err := u.Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.asPrimary(ctx, row, in.IsPrimary)
 }
 
 func (s *Service) DeleteBankAccount(ctx context.Context, tenantID, id uuid.UUID) error {
