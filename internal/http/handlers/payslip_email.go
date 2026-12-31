@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 )
 
@@ -122,7 +123,7 @@ func (h *DocumentsHandler) emailOnePayslip(ctx context.Context, tenantID uuid.UU
 	if err != nil {
 		return fmt.Errorf("render pdf: %w", err)
 	}
-	greeting := strings.TrimSpace(emp.FirstName + " " + emp.LastName)
+	greeting := people.FullName(emp)
 	body := fmt.Sprintf("<p>Dear %s,</p><p>%s</p><p>Regards,<br/>Payroll</p>", greeting, message)
 
 	req := events.EmailRequest{

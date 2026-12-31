@@ -1,18 +1,23 @@
 package doctemplates
 
-// certificateOfServiceHTML is the built-in certificate a leaver gets. It holds only what the
-// Employment Act asks for (s.51): the employer, the person, the dates, the work and its place. It
-// says nothing about conduct; a reference is a separate letter the employer may refuse.
-const certificateOfServiceHTML = `<p>Date: {{date}}</p>` +
+// certificateOfServiceHTML is the built-in certificate a leaver gets. It states what section 51(2) of
+// the Employment Act lists: the employer and its address, the person, the start, the nature and usual
+// place of the work, and the end. It says nothing about conduct or performance, which section 51(3)
+// leaves to a separate reference the employer may refuse.
+const certificateOfServiceHTML = `<p>Date of issue: {{date}}</p>` +
 	`<p><b>To whom it may concern</b></p>` +
-	`<p>This is to certify that <b>{{employee_name}}</b> was employed by <b>{{company_name}}</b>, of {{company_address}}.</p>` +
-	`<ul>` +
-	`<li>Employment started on: <b>{{start_date}}</b></li>` +
-	`<li>Employment ended on: <b>{{last_day}}</b></li>` +
-	`<li>Nature of work: <b>{{role_title}}</b></li>` +
-	`<li>Usual place of work: <b>{{place_of_work}}</b></li>` +
-	`</ul>` +
-	`<p>This certificate is issued under section 51 of the Employment Act.</p>`
+	`<p>We confirm that <b>{{employee_name}}</b> worked for <b>{{company_name}}</b> from {{start_date}} to {{last_day}}, as follows:</p>` +
+	`<table>` +
+	`<tr><td>Employee</td><td><b>{{employee_name}}</b></td></tr>` +
+	`<tr><td>Staff number</td><td><b>{{staff_number}}</b></td></tr>` +
+	`<tr><td>Employer</td><td><b>{{company_name}}</b></td></tr>` +
+	`<tr><td>Employer's address</td><td><b>{{company_address}}</b></td></tr>` +
+	`<tr><td>Nature of the work</td><td><b>{{role_title}}</b></td></tr>` +
+	`<tr><td>Usual place of work</td><td><b>{{place_of_work}}</b></td></tr>` +
+	`<tr><td>Employment started</td><td><b>{{start_date}}</b></td></tr>` +
+	`<tr><td>Employment ended</td><td><b>{{last_day}}</b></td></tr>` +
+	`</table>` +
+	`<p>This certificate is given under section 51 of the Employment Act (Cap. 226) and is taken from our staff records. Anyone who wishes to confirm it is welcome to contact us at the address above.</p>`
 
 // shareholdersAgreementHTML is the built-in shareholders' agreement. Companies customise it into
 // their own charter; the platform can replace it for every company.

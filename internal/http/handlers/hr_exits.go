@@ -11,12 +11,14 @@ import (
 	"github.com/shopspring/decimal"
 	"go.uber.org/zap"
 
+	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/schema"
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/exits"
 	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
+	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 )
 
 // Exit permissions. The amounts of a final pay also need hrm.payroll.view.
@@ -30,10 +32,17 @@ type ExitsHandler struct {
 	log *zap.Logger
 	svc *exits.Service
 	doc docRenderer
+	who signers
 }
 
 func NewExitsHandler(log *zap.Logger, svc *exits.Service, tpl *doctemplates.Service, emp *employees.Service, branding *platformauth.BrandingClient) *ExitsHandler {
 	return &ExitsHandler{log: log.Named("hrm.exits"), svc: svc, doc: docRenderer{emp: emp, tpl: tpl, branding: branding}}
+}
+
+// WithSignatures puts the name and signature of whoever issues it on a certificate of service.
+func (h *ExitsHandler) WithSignatures(orm *ent.Client, s *signatures.Service) *ExitsHandler {
+	h.who = signers{log: h.log, orm: orm, signatures: s}
+	return h
 }
 
 func (h *ExitsHandler) RegisterRoutes(r chi.Router) {
@@ -492,7 +501,8 @@ func (h *ExitsHandler) Certificate(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, h.log, err, "prepare the certificate")
 		return
 	}
-	body, in, err := h.doc.certificate(r.Context(), scope.TenantID, c)
+	by := h.who.signatory(r.Context(), scope.TenantID, h.doc.emp, scope.UserID, c.HandledBy)
+	body, in, err := h.doc.certificate(r.Context(), scope.TenantID, c, by)
 	if err != nil {
 		writeServiceError(w, h.log, err, "prepare the certificate")
 		return

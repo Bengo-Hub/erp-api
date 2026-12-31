@@ -96,7 +96,7 @@ func (h *ReportsHandler) exportAttendance(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	body, mime, filename, err := h.docs.GenerateReport(r.Context(), scope.TenantID, rep, format)
+	body, mime, filename, err := h.docs.GenerateReport(r.Context(), scope.TenantID, rep, format, h.docs.signedBy(r.Context(), scope))
 	if err != nil {
 		h.log.Error("attendance report render", zap.Error(err))
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to render report")

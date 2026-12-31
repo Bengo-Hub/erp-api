@@ -19,6 +19,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Service aggregates HRM/payroll data into reports. Tenant-scoped; never crosses services.
@@ -152,20 +153,7 @@ func (s *Service) employeeMap(ctx context.Context, tenantID uuid.UUID, slips ...
 	return m, nil
 }
 
-// empName composes "First Last" with a sensible fallback.
-func empName(e *ent.Employee) string {
-	if e == nil {
-		return ""
-	}
-	name := e.FirstName
-	if e.LastName != "" {
-		if name != "" {
-			name += " "
-		}
-		name += e.LastName
-	}
-	return name
-}
+func empName(e *ent.Employee) string { return people.FullName(e) }
 
 // d is a decimal helper for zero-safe sums.
 func d() decimal.Decimal { return decimal.Zero }

@@ -20,6 +20,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/loans"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // What HR should look at before a payroll is processed. The preview shows it above the figures, and
@@ -94,7 +95,7 @@ func nothingToPay(in payrollengine.EmployeeInput, items EmployeeItemized) bool {
 }
 
 func (r *RunReport) add(e *ent.Employee, level, code, message string) {
-	i := RunIssue{EmployeeID: e.ID, EmployeeName: strings.TrimSpace(e.FirstName + " " + e.LastName), Level: level, Code: code, Message: message}
+	i := RunIssue{EmployeeID: e.ID, EmployeeName: people.FullName(e), Level: level, Code: code, Message: message}
 	if e.EmployeeNumber != nil {
 		i.EmployeeNumber = *e.EmployeeNumber
 	}

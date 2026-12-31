@@ -147,7 +147,12 @@ func (h *ReportsHandler) Export(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	body, mime, filename, err := h.docs.GenerateReport(r.Context(), scope.TenantID, rep, format)
+	sign := h.docs.signedBy(r.Context(), scope)
+	year, month := atoiDefault(r.URL.Query().Get("year"), 0), atoiDefault(r.URL.Query().Get("month"), 0)
+	if reportType == "muster-roll" && year > 0 && month > 0 {
+		sign = h.docs.signedAsRun(r.Context(), scope, time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC), optionalUUIDParam(r, "outlet_id"))
+	}
+	body, mime, filename, err := h.docs.GenerateReport(r.Context(), scope.TenantID, rep, format, sign)
 	if err != nil {
 		h.log.Error("report export render", zap.Error(err))
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to render report")

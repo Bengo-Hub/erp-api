@@ -225,3 +225,13 @@ func TestBuildDefaultTermsHTML_NoDashOrSectionSigns(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderTemplate_LeavesOutUnknownFacts(t *testing.T) {
+	body := "<table><tr><td>Staff number</td><td><b>{{staff_number}}</b></td></tr><tr><td>Employer</td><td><b>{{company_name}}</b></td></tr></table>"
+	if out := RenderTemplate(body, ContractTermsInput{CompanyName: "Acme"}); out != "<table><tr><td>Employer</td><td><b>Acme</b></td></tr></table>" {
+		t.Errorf("a row without a value stays: %s", out)
+	}
+	if out := RenderTemplate(body, ContractTermsInput{CompanyName: "Acme", StaffNumber: "ACME/2026/004"}); !strings.Contains(out, "<b>ACME/2026/004</b>") {
+		t.Errorf("the staff number is lost: %s", out)
+	}
+}

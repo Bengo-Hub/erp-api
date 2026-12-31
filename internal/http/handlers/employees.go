@@ -1197,11 +1197,6 @@ func (h *EmployeesHandler) renderer() docRenderer {
 	return docRenderer{emp: h.svc, tpl: h.templates, branding: h.branding}
 }
 
-func employeeFullName(emp *ent.Employee) string {
-	name := strings.TrimSpace(emp.FirstName + " " + emp.LastName)
-	return name
-}
-
 // GetContractTerms returns the employee's contract terms: the stored terms_html if set, else the
 // company, platform or built-in template of the type rendered for this employee.
 func (h *EmployeesHandler) GetContractTerms(w http.ResponseWriter, r *http.Request) {

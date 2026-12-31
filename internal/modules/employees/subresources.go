@@ -14,6 +14,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/nextofkin"
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshift"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // This file adds employee edit + bank-account/next-of-kin management on top of the
@@ -56,7 +57,7 @@ var ErrStartExit = errors.New("start an exit for this person instead; it marks t
 
 // Employee metadata keys HR edits. The attendance package reads attendance_mode.
 const (
-	metaMiddleName     = "middle_name"
+	metaMiddleName     = people.MetaMiddleName
 	metaAttendanceMode = "attendance_mode"
 )
 

@@ -134,7 +134,7 @@ func (s *Service) EmployeeLabels(ctx context.Context, tenantID uuid.UUID, ids []
 		return out
 	}
 	rows, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.IDIn(ids...)).
-		Select(employee.FieldID, employee.FieldFirstName, employee.FieldLastName, employee.FieldEmployeeNumber).All(ctx)
+		Select(employee.FieldID, employee.FieldFirstName, employee.FieldLastName, employee.FieldMetadata, employee.FieldEmployeeNumber).All(ctx)
 	if err != nil {
 		if s.log != nil {
 			s.log.Warn("employee names not loaded", zap.Error(err))
@@ -142,7 +142,7 @@ func (s *Service) EmployeeLabels(ctx context.Context, tenantID uuid.UUID, ids []
 		return out
 	}
 	for _, e := range rows {
-		l := PersonLabel{Name: strings.TrimSpace(e.FirstName + " " + e.LastName)}
+		l := PersonLabel{Name: people.FullName(e)}
 		if e.EmployeeNumber != nil {
 			l.Number = *e.EmployeeNumber
 		}

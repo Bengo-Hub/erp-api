@@ -24,6 +24,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 )
 
@@ -266,7 +267,7 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 		}
 		// The payslip lines and the frozen recoveries carry what the deduction limits let through.
 		capRecoveries(in, res, &items)
-		line := LineResult{EmployeeID: emp.ID, EmployeeName: strings.TrimSpace(emp.FirstName + " " + emp.LastName),
+		line := LineResult{EmployeeID: emp.ID, EmployeeName: people.FullName(emp),
 			EmployeeNumber: text(emp.EmployeeNumber), Result: res, PayType: payType, EmploymentType: kind}
 		line.sumDeductions(res, items)
 		rep.review(emp, line, pre)
