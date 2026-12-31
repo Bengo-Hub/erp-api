@@ -65,6 +65,9 @@ func (CasualPayment) Fields() []ent.Field {
 		field.UUID("approver_id", uuid.UUID{}).Optional().Nillable(),
 		field.Time("approved_at").Optional().Nillable(),
 		field.String("attachment_url").Optional().Nillable(),
+		// metadata: worker_email of somebody without a staff record; repeat ("monthly"), repeat_until and
+		// repeated_from of a payment that comes back every month.
+		field.JSON("metadata", map[string]any{}).Optional(),
 		field.Bool("delete_status").Default(false),
 		field.Time("created_at").Default(time.Now).Immutable(),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now),

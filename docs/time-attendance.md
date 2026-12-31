@@ -91,8 +91,8 @@ The monthly pay follows the month sheet for every company unless it chose a fixe
 |---|---|---|
 | `basis` | `attendance`, `fixed` | `attendance` |
 | `day_rate` | `calendar_days`, `working_days`, `fixed_days` with `days_per_month` (20 to 31) | `calendar_days` |
-| `half_day_percent` | what a half day takes off, 0 to 100 | 50 |
-| `empty_days` | days without any mark: `paid` with a warning, `unpaid`, `block` stops the run | `paid` |
+| `half_day_percent` | what a half day still pays, 0 to 100 | 50 |
+| `empty_days` | days without any mark: `paid` with a warning, `unpaid`, `block` leaves the person out of the run until they are filled in | `paid` |
 
 - A day marked absent, approved unpaid leave and half days come off the basic pay. Allowances stay whole. Days off,
   holidays and paid leave cost nothing.

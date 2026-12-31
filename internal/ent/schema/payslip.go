@@ -70,6 +70,7 @@ func (Payslip) Fields() []ent.Field {
 
 		// Disburse idempotency.
 		field.String("batch_ref").Optional().Nillable().Comment("Disburse batch reference (set on disburse)"),
+		field.String("number").Optional().Comment("Document number, drawn the first time the payslip is printed or sent"),
 
 		// KRA filing metadata.
 		field.String("kra_paye_reference").Optional().Nillable(),
