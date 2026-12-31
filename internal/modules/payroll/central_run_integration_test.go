@@ -10,7 +10,9 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/approvalrequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
 	"github.com/Bengo-Hub/erp-api/internal/ent/staffpurchasededuction"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
@@ -101,6 +103,112 @@ func TestIntegration_CentralRun(t *testing.T) {
 	}
 }
 
+// A run started again while the first one waits for approval changes the same payslips, takes the old
+// request back and can be sent for approval again. Somebody no longer paid loses the payslip.
+func TestIntegration_RerunAsksAgain(t *testing.T) {
+	client := testClient(t)
+	ctx := context.Background()
+	set := payrollsettings.NewService(client, uuid.New())
+	seedPlatformPayroll(t, ctx, client, set)
+	svc := NewService(client, set)
+	engine := approvals.NewService(client, nil)
+	svc.SetApprovals(engine)
+	tenant, first, second := uuid.New(), uuid.New(), uuid.New()
+	dec := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	hire := func(name, kind string) *ent.Employee {
+		e := client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SaveX(ctx)
+		client.HRDetails.Create().SetTenantID(tenant).SetEmployeeID(e.ID).SetEmploymentType(kind).SaveX(ctx)
+		client.SalaryDetails.Create().SetTenantID(tenant).SetEmployeeID(e.ID).SetMonthlySalary(decimal.NewFromInt(30000)).SaveX(ctx)
+		return e
+	}
+	staff, leaving, casual := hire("Staff", "permanent"), hire("Leaving", "permanent"), hire("Casual", "casual")
+	run := func(p RunParams) {
+		t.Helper()
+		p.TenantID, p.Period, p.Persist = tenant, dec, true
+		if _, err := svc.RunAll(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slip := func(e *ent.Employee) *ent.Payslip {
+		s, err := client.Payslip.Query().Where(payslip.EmployeeID(e.ID), payslip.DeleteStatus(false)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			t.Fatal(err)
+		}
+		return s
+	}
+	submit := func() uuid.UUID {
+		t.Helper()
+		ra, err := svc.SubmitRunForApproval(ctx, tenant, dec, uuid.Nil, &first)
+		if err != nil || ra.Status != "pending" || ra.RequestID == nil {
+			t.Fatalf("submit = %+v, %v", ra, err)
+		}
+		return *ra.RequestID
+	}
+
+	run(RunParams{EmploymentType: "permanent", CreatedBy: first})
+	before, asked := slip(staff), submit()
+	if again := submit(); again != asked {
+		t.Error("submitting an unchanged run twice asks the approver twice")
+	}
+
+	client.Employee.UpdateOne(leaving).SetIsDirector(true).SetMetadata(map[string]any{"paid_through_payroll": "no"}).ExecX(ctx)
+	run(RunParams{CreatedBy: second})
+	if r := client.ApprovalRequest.GetX(ctx, asked); r.Status != approvalrequest.StatusCancelled {
+		t.Errorf("the request for the old figures = %s, want cancelled", r.Status)
+	}
+	after := slip(staff)
+	if after.ID != before.ID || after.ApprovalStatus != "draft" || after.CreatedBy == nil || *after.CreatedBy != second {
+		t.Errorf("payslip after the second run = %s, %s, by %v; want %s as a draft of the second person", after.ID, after.ApprovalStatus, after.CreatedBy, before.ID)
+	}
+	if slip(leaving) != nil {
+		t.Error("somebody taken off the payroll still has a payslip")
+	}
+	if slip(casual) == nil {
+		t.Error("the casual worker has no payslip")
+	}
+	if st, err := svc.GetRunStatus(ctx, tenant, dec, uuid.Nil); err != nil || !st.CanSubmit || st.Payslips != 2 {
+		t.Fatalf("status = %+v, %v; want two payslips to submit", st, err)
+	}
+	if anew := submit(); anew == asked {
+		t.Error("the changed run was not sent for approval again")
+	}
+
+	// A run of one group leaves the others' payslips alone.
+	run(RunParams{EmploymentType: "casual", CreatedBy: second})
+	if slip(staff) == nil {
+		t.Error("a run of the casual workers removed a payslip of the staff")
+	}
+}
+
+// Somebody paid for a piece of work needs no employee record, and a payment in the books stays as it is.
+func TestIntegration_CasualPaymentByName(t *testing.T) {
+	client := testClient(t)
+	ctx := context.Background()
+	svc, tenant := NewService(client, nil), uuid.New()
+	in := CasualPaymentInput{WageType: "lump_sum", Rate: decimal.NewFromInt(3500)}
+	if _, err := svc.CreateCasualPayment(ctx, tenant, in); err == nil {
+		t.Fatal("a payment to nobody was saved")
+	}
+	in.WorkerName, in.TaskDescription = "Demo Collector", "Rubbish collection"
+	c, err := svc.CreateCasualPayment(ctx, tenant, in)
+	if err != nil || !c.Amount.Equal(in.Rate) {
+		t.Fatalf("payment by name = %+v, %v", c, err)
+	}
+	in.WorkerPhone, in.Quantity, in.Rate = "0700000000", decimal.NewFromInt(1), decimal.NewFromInt(4000)
+	if c, err = svc.UpdateCasualPayment(ctx, tenant, c.ID, in); err != nil || c.WorkerPhone != in.WorkerPhone || !c.Amount.Equal(in.Rate) {
+		t.Fatalf("change = %+v, %v", c, err)
+	}
+	if _, err := svc.ApproveCasualPayment(ctx, tenant, c.ID, uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateCasualPayment(ctx, tenant, c.ID, in); err == nil {
+		t.Error("an approved payment was changed")
+	}
+	if err := svc.DeleteCasualPayment(ctx, tenant, c.ID); err == nil {
+		t.Error("an approved payment was deleted")
+	}
+}
+
 // Only the person the company named approves the payroll. They are told by e-mail, a run that waits
 // already goes to them, and nobody else's approval counts.
 func TestIntegration_PayrollApprover(t *testing.T) {
@@ -160,7 +268,7 @@ func TestIntegration_PayrollApprover(t *testing.T) {
 	}
 
 	mine, total, err := engine.ListRequests(ctx, tenant, approvals.Viewer{User: directorLogin}, approvals.RequestFilter{Mine: true}, 10, 0)
-	if err != nil || total != 1 || !mine[0].CanDecide || mine[0].WaitingFor != "director" || mine[0].Page != "/payroll/process?month=2026-12" {
+	if err != nil || total != 1 || !mine[0].CanDecide || mine[0].WaitingFor != "director" || mine[0].Page != "/payroll/process?month=2026-12&step=approve" {
 		t.Fatalf("the approver's list = %+v, %d, %v", mine, total, err)
 	}
 	theirs, _, err := engine.ListRequests(ctx, tenant, approvals.Viewer{User: hrLogin, Decides: true}, approvals.RequestFilter{}, 10, 0)

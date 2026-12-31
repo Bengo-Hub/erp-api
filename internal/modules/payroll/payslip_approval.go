@@ -129,7 +129,7 @@ func runPage(req *ent.ApprovalRequest) string {
 	month := strings.TrimPrefix(req.ObjectReference, "Payroll ")
 	if len(month) >= len(runMonth) {
 		if p, err := time.Parse(runMonth, month[:len(runMonth)]); err == nil {
-			return "/payroll/process?month=" + p.Format("2006-01")
+			return "/payroll/process?month=" + p.Format("2006-01") + "&step=approve"
 		}
 	}
 	return "/payroll/process"
@@ -184,7 +184,17 @@ func (s *Service) SubmitRunForApproval(ctx context.Context, tenantID uuid.UUID, 
 		return RunApproval{}, fmt.Errorf("payroll: load run approval: %w", err)
 	}
 	if latest != nil && latest.Status == approvalrequest.StatusPending {
-		return RunApproval{Status: "pending", RequestID: &latest.ID, Count: total}, nil
+		changed, err := s.orm.Payslip.Query().Where(scope...).Where(payslip.ApprovalStatusIn("draft", "rejected")).Exist(ctx)
+		if err != nil {
+			return RunApproval{}, fmt.Errorf("payroll: check submitted run: %w", err)
+		}
+		if !changed {
+			return RunApproval{Status: "pending", RequestID: &latest.ID, Count: total}, nil
+		}
+		// The approver was asked about other figures or other people than the run has now.
+		if _, err := s.approvals.Cancel(ctx, tenantID, latest.ID); err != nil {
+			return RunApproval{}, fmt.Errorf("payroll: replace run approval: %w", err)
+		}
 	}
 	open, err := s.orm.Payslip.Query().Where(scope...).Where(payslip.ApprovalStatusNEQ("approved")).Count(ctx)
 	if err != nil {
@@ -217,6 +227,65 @@ func (s *Service) SubmitRunForApproval(ctx context.Context, tenantID uuid.UUID, 
 		return RunApproval{}, fmt.Errorf("payroll: submit run for approval: %w", err)
 	}
 	return RunApproval{Status: "pending", RequestID: &req.ID, Count: total}, nil
+}
+
+// withdrawApproval cancels the requests that wait for payslips a new run is about to change, for the
+// whole company and for each outlet the run touches, so nobody approves figures that are gone.
+func (s *Service) withdrawApproval(ctx context.Context, p RunParams, emps []*ent.Employee) error {
+	if s.approvals == nil || len(emps) == 0 {
+		return nil
+	}
+	outlets := map[uuid.UUID]bool{uuid.Nil: true, p.OutletID: true}
+	for _, e := range emps {
+		if e.OutletID != nil {
+			outlets[*e.OutletID] = true
+		}
+	}
+	for outlet := range outlets {
+		req, err := s.approvals.FindRequestForObject(ctx, p.TenantID, ModulePayroll, RunApprovalObjectID(p.TenantID, p.Period, outlet))
+		if ent.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("payroll: load run approval: %w", err)
+		}
+		if req.Status != approvalrequest.StatusPending {
+			continue
+		}
+		if _, err := s.approvals.Cancel(ctx, p.TenantID, req.ID); err != nil {
+			return fmt.Errorf("payroll: withdraw run approval: %w", err)
+		}
+	}
+	return nil
+}
+
+// dropLeftBehind removes the unposted payslips of people an earlier run of the month paid and this one
+// does not: they left the payroll, or their pay cannot be worked out any more. A run narrowed to a
+// group or a department says nothing about the others, so it removes nobody.
+func (s *Service) dropLeftBehind(ctx context.Context, p RunParams, lines []LineResult) error {
+	if p.EmploymentType != "" || p.DepartmentID != uuid.Nil || p.RegionID != uuid.Nil || p.ProjectID != uuid.Nil {
+		return nil
+	}
+	kept := make([]uuid.UUID, 0, len(lines))
+	for _, l := range lines {
+		if l.PayslipID != nil {
+			kept = append(kept, *l.PayslipID)
+		}
+	}
+	q := s.orm.Payslip.Query().Where(runScope(p.TenantID, p.Period, p.OutletID)...).Where(payslip.IDNotIn(kept...))
+	if len(p.EmployeeIDs) > 0 {
+		q = q.Where(payslip.EmployeeIDIn(p.EmployeeIDs...))
+	}
+	ids, err := q.IDs(ctx)
+	if err != nil {
+		return fmt.Errorf("payroll: payslips left behind: %w", err)
+	}
+	for _, id := range ids {
+		if err := s.SoftDeletePayslip(ctx, p.TenantID, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RejectRun sends an unposted run back for correction: its payslips become rejected and a
@@ -407,7 +476,8 @@ func (s *Service) GetRunStatus(ctx context.Context, tenantID uuid.UUID, period t
 			st.ApprovalRequestID, st.RequestStatus = &req.ID, string(req.Status)
 		}
 	}
-	st.CanSubmit = st.Draft+st.Rejected > 0
+	// Payslips can still be marked as waiting after a run withdrew their request and did not finish.
+	st.CanSubmit = st.Draft+st.Rejected > 0 || (st.Pending > 0 && st.RequestStatus == string(approvalrequest.StatusCancelled))
 	// Disburse posts newly approved payslips, or retries a posted batch that is not fully paid.
 	st.CanDisburse = st.Approved > 0 || st.Posted > 0
 	// Only a posted batch with nothing paid yet can be reversed.

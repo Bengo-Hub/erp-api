@@ -51,6 +51,34 @@ func fullPayslip(extra int) *Document {
 	return d
 }
 
+// Long names, addresses and numbers carry on below their line instead of being cut, and the box grows.
+func TestPayslipDetailsWrap(t *testing.T) {
+	d := fullPayslip(0)
+	p, _ := testPainter(t)
+	usual := p.drawParties(d, 40)
+
+	d.EmployeeShif, d.EmployeeNssf = "CR000000000000-0", "00000000000-LONG"
+	d.CustomerAddress = "Plot 000, a building with a long name, near the main bus park, Demo Street, Busia"
+	d.BankDetails.BankName = "The Co-operative Demo Bank of Kenya and Western Region Savings Society Limited"
+	p, _ = testPainter(t)
+	p.pdf.SetCompression(false)
+	if end := p.drawParties(d, 40); end <= usual {
+		t.Errorf("the box ends at %.1f with long values, want more than %.1f", end, usual)
+	}
+	var out bytes.Buffer
+	if err := p.pdf.Output(&out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{d.EmployeeShif, d.EmployeeNssf, "Society", "Limited", "Main", "Street", "Demo", "Busia"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is not on the payslip", want)
+		}
+	}
+	if strings.Contains(out.String(), "...") {
+		t.Error("a value is cut")
+	}
+}
+
 // Every item stays on the payslip in every format, however many there are, and no block is cut by the
 // end of a page.
 func TestPayslipShowsEveryItem(t *testing.T) {

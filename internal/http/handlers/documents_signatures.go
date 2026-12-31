@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/customuser"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
@@ -36,10 +37,19 @@ func (h *DocumentsHandler) applySignoff(ctx context.Context, tenantID, userID uu
 	doc.ApprovedBySignature = h.signatures.ForRecord(ctx, tenantID, userID, sig)
 }
 
-// applyPayslipSignoff signs an approved payslip with the final approver of its payroll run. A run
-// is approved company-wide or for one outlet, so both scopes are checked.
+// applyPayslipSignoff names whoever ran the payroll on the "Prepared By" line and signs an approved
+// payslip with the final approver of its run. A run is approved company-wide or for one outlet, so
+// both scopes are checked.
 func (h *DocumentsHandler) applyPayslipSignoff(ctx context.Context, tenantID uuid.UUID, ps *ent.Payslip, doc *docs.Document) {
-	if h.approvals == nil || ps == nil || ps.PaymentPeriod == nil || ps.ApprovalStatus != "approved" {
+	if ps == nil || doc == nil {
+		return
+	}
+	if ps.CreatedBy != nil {
+		if name := h.userDisplayName(ctx, tenantID, *ps.CreatedBy); name != "" {
+			doc.PreparedBy = name
+		}
+	}
+	if h.approvals == nil || ps.PaymentPeriod == nil || ps.ApprovalStatus != "approved" {
 		return
 	}
 	period := ps.PaymentPeriod.UTC()
@@ -66,13 +76,29 @@ func (h *DocumentsHandler) applyVoucherSignoff(ctx context.Context, tenantID uui
 	h.applySignoff(ctx, tenantID, *v.ApproverID, signatures.FromMetadata(v.Metadata), doc)
 }
 
-// userDisplayName is the employee name of an SSO user in the tenant, or "" when unknown.
+// userDisplayName is the name of an SSO user in the tenant: the one HR keeps for them, else the one on
+// their login, "" when neither is known.
 func (h *DocumentsHandler) userDisplayName(ctx context.Context, tenantID, userID uuid.UUID) string {
-	emp, err := h.orm.Employee.Query().
-		Where(employee.TenantID(tenantID), employee.UserID(userID)).
-		First(ctx)
-	if err != nil || emp == nil {
-		return ""
+	logins, err := h.orm.CustomUser.Query().
+		Where(customuser.Or(customuser.ID(userID), customuser.ExternalID(userID.String()))).All(ctx)
+	if err != nil {
+		h.log.Warn("name of a login", zap.Error(err))
 	}
-	return strings.TrimSpace(emp.FirstName + " " + emp.LastName)
+	ids := []uuid.UUID{userID}
+	for _, u := range logins {
+		ids = append(ids, u.ID)
+	}
+	emp, err := h.orm.Employee.Query().
+		Where(employee.TenantID(tenantID), employee.UserIDIn(ids...)).
+		Order(ent.Asc(employee.FieldDeleted)). // the record in use before a removed one
+		First(ctx)
+	if err == nil {
+		return strings.TrimSpace(emp.FirstName + " " + emp.LastName)
+	}
+	for _, u := range logins {
+		if name := strings.TrimSpace(u.FirstName + " " + u.LastName); name != "" {
+			return name
+		}
+	}
+	return ""
 }

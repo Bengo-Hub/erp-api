@@ -109,7 +109,7 @@ func TestIntegration_AttendanceReports(t *testing.T) {
 	}
 
 	an, err := svc.AttendanceAnalytics(ctx, tenant, day, nil, nil)
-	if err != nil || an.Today.Present != 1 || an.Today.Late != 1 || an.Devices.Total != 1 || len(an.Trend30d) != 1 {
+	if err != nil || an.Today.Present != 1 || an.Today.Unplanned != 1 || an.Today.Expected != 0 || an.Today.Late != 1 || an.Devices.Total != 1 || len(an.Trend30d) != 1 {
 		t.Fatalf("analytics %+v err %v", an, err)
 	}
 }

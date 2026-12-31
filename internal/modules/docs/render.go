@@ -119,13 +119,11 @@ func (p *painter) drawMetaAndCompany(d *Document, ruleY float64) float64 {
 	y := ruleY + 6.0
 
 	const companyW = 117.0 - leftX - 8.0
-	p.text(leftX, y, ifEmpty(d.TenantName, "—"), "B", 15, p.pal.navy)
-	ly := y + 6.4
+	ly := p.textWrapped(leftX, y, companyW, 6.4, ifEmpty(d.TenantName, "—"), "B", 15, p.pal.navy)
 	if d.Tagline != "" {
-		p.text(leftX, ly, d.Tagline, "I", 9, p.pal.blue)
-		ly += 4.6
+		ly = p.textWrapped(leftX, ly, companyW, 4.0, d.Tagline, "I", 9, p.pal.blue) + 0.6
 	} else {
-		ly = y + 10.8
+		ly += 4.4
 	}
 	if addr := companyAddressText(d); addr != "" {
 		ly = p.multiCell(leftX, ly, companyW, 4.4, addr, "", 9, p.pal.grey) + 0.8
@@ -174,42 +172,38 @@ func (p *painter) drawMetaAndCompany(d *Document, ruleY float64) float64 {
 	return maxF(y+mbH, ly)
 }
 
-// drawParties renders the two side-by-side party boxes. Returns the y below them.
+// drawParties renders the two side-by-side party boxes, as tall as the longer one needs. Returns the y
+// below them.
 func (p *painter) drawParties(d *Document, py float64) float64 {
-	boxH := 34.0
+	const minH, padBottom = 34.0, 1.5
 	bw := (contentW - 6.0) / 2
 	bx2 := leftX + bw + 6.0
 
 	fromLabel, toLabel := partyLabels(d.Type)
 
 	// Left box: the subject (employee on a payslip) — name, contact + tax PIN.
-	p.box(leftX, py, bw, boxH)
 	p.text(leftX+3, py+3.0, fromLabel, "B", 8, p.pal.blue)
-	endY := p.multiCell(leftX+3, py+6.5, bw-6, 4.0, ifEmpty(d.CustomerName, "—"), "B", 10.5, p.pal.navy)
-	cy := endY + 1.0
-	for _, ln := range customerAddressLines(d) {
-		p.text(leftX+3, cy, ln, "", 9, p.pal.grey)
-		cy += 4.0
-	}
-	for _, ln := range partyContactLines(d) {
-		p.text(leftX+3, cy, ln, "", 9, p.pal.grey)
-		cy += 4.0
+	cy := p.multiCell(leftX+3, py+6.5, bw-6, 4.0, ifEmpty(d.CustomerName, "—"), "B", 10.5, p.pal.navy) + 1.0
+	for _, ln := range append(customerAddressLines(d), partyContactLines(d)...) {
+		cy = p.textWrapped(leftX+3, cy, bw-6, 4.0, ln, "", 9, p.pal.grey)
 	}
 
 	// Right box: how the salary is paid and the statutory numbers on a payslip, which already names the
 	// company above; the issuer (the tenant) on other documents.
-	p.box(bx2, py, bw, boxH)
 	p.text(bx2+3, py+3.0, toLabel, "B", 8, p.pal.blue)
+	var ry float64
 	if d.Type == DocTypePayslip {
-		p.drawPayDetails(d, bx2+3, py+8.0, bw-6)
-		return py + boxH
-	}
-	ry := p.multiCell(bx2+3, py+6.5, bw-6, 4.0, ifEmpty(d.TenantName, "—"), "B", 10.5, p.pal.navy) + 1.0
-	for _, ln := range issuerContactLines(d) {
-		p.text(bx2+3, ry, ln, "", 9, p.pal.grey)
-		ry += 4.0
+		ry = p.drawPayDetails(d, bx2+3, py+8.0, bw-6)
+	} else {
+		ry = p.multiCell(bx2+3, py+6.5, bw-6, 4.0, ifEmpty(d.TenantName, "—"), "B", 10.5, p.pal.navy) + 1.0
+		for _, ln := range issuerContactLines(d) {
+			ry = p.textWrapped(bx2+3, ry, bw-6, 4.0, ln, "", 9, p.pal.grey)
+		}
 	}
 
+	boxH := maxF(minH, maxF(cy, ry)+padBottom-py)
+	p.box(leftX, py, bw, boxH)
+	p.box(bx2, py, bw, boxH)
 	return py + boxH
 }
 

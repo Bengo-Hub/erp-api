@@ -11,6 +11,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
@@ -124,8 +125,9 @@ func (s *Service) CreateCasualPayment(ctx context.Context, tenantID uuid.UUID, i
 	if mode == "" {
 		mode = "direct_payout"
 	}
-	if mode == "direct_payout" && in.EmployeeID == nil {
-		return nil, fmt.Errorf("a casual employee is required for a direct payout")
+	// Somebody paid for a piece of work (rubbish collection, a repair) needs no employee record.
+	if mode == "direct_payout" && in.EmployeeID == nil && in.WorkerName == "" {
+		return nil, refuse.Because("Choose the casual employee, or write the name of the person paid.")
 	}
 	if mode == "reimburse_engager" && in.WorkerName == "" {
 		return nil, fmt.Errorf("worker_name is required for a reimbursement")
@@ -178,13 +180,26 @@ func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 	if err != nil {
 		return nil, err
 	}
+	if booked(existing) {
+		return nil, errCasualBooked
+	}
 	if err := s.checkCasualRefs(ctx, tenantID, in); err != nil {
 		return nil, err
 	}
 	u := existing.Update().
+		SetNillableWorkDate(in.WorkDate).
 		SetQuantity(in.Quantity).
 		SetRate(in.Rate).
 		SetAmount(in.amount())
+	if in.WorkerName != "" {
+		u = u.SetWorkerName(in.WorkerName)
+	}
+	if in.WorkerIDNumber != "" {
+		u = u.SetWorkerIDNumber(in.WorkerIDNumber)
+	}
+	if in.WorkerPhone != "" {
+		u = u.SetWorkerPhone(in.WorkerPhone)
+	}
 	if in.WageType != "" {
 		u = u.SetWageType(casualpayment.WageType(in.WageType))
 	}
@@ -212,16 +227,24 @@ func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 	return u.Save(ctx)
 }
 
-// DeleteCasualPayment soft-deletes a record.
+// booked reports whether treasury already has the cost of a payment.
+func booked(c *ent.CasualPayment) bool {
+	return c.Status == casualpayment.StatusApproved || c.Status == casualpayment.StatusPaid
+}
+
+var errCasualBooked = refuse.Because("This payment is approved and in the books, so it cannot be changed or deleted.")
+
+// DeleteCasualPayment soft-deletes a record that is not in the books yet.
 func (s *Service) DeleteCasualPayment(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.CasualPayment.Update().
-		Where(casualpayment.ID(id), casualpayment.TenantID(tenantID)).
-		SetDeleteStatus(true).Save(ctx)
+	existing, err := s.GetCasualPayment(ctx, tenantID, id)
 	if err != nil {
-		return fmt.Errorf("casual payment: delete: %w", err)
+		return fmt.Errorf("casual payment: %w", err)
 	}
-	if n == 0 {
-		return fmt.Errorf("casual payment: record not found")
+	if booked(existing) {
+		return errCasualBooked
+	}
+	if err := existing.Update().SetDeleteStatus(true).Exec(ctx); err != nil {
+		return fmt.Errorf("casual payment: delete: %w", err)
 	}
 	return nil
 }
@@ -234,7 +257,7 @@ func (s *Service) ApproveCasualPayment(ctx context.Context, tenantID, id, approv
 	if err != nil {
 		return nil, err
 	}
-	if existing.Status == casualpayment.StatusApproved || existing.Status == casualpayment.StatusPaid {
+	if booked(existing) {
 		return existing, nil // idempotent
 	}
 	updated, err := existing.Update().

@@ -16,9 +16,12 @@ import (
 type AttendanceAnalytics struct {
 	Date  string `json:"date"`
 	Today struct {
+		// Expected leaves out people on approved leave, unless they came in all the same.
 		Expected int `json:"expected"`
 		Present  int `json:"present"`
-		Late     int `json:"late"`
+		// Unplanned counts the people present who were not expected: no shift that day.
+		Unplanned int `json:"unplanned"`
+		Late      int `json:"late"`
 		Absent   int `json:"absent"`
 		// NotInYet counts people expected today whose shift start plus grace has not passed.
 		NotInYet         int `json:"not_in_yet"`
@@ -123,8 +126,6 @@ FROM employees e `+deptJoinSQL+` WHERE `+f.employeeScope(a)+` AND e.terminated =
 	if err != nil {
 		return nil, fmt.Errorf("analytics expected: %w", err)
 	}
-	out.Today.Expected = len(expected)
-
 	next := day.AddDate(0, 0, 1)
 	leaveRows, err := s.queryMaps(ctx, `SELECT DISTINCT l.employee_id::text AS id FROM leave_requests l
 WHERE l.tenant_id = $1 AND l.status = 'approved' AND l.start_date < $2 AND l.end_date >= $3 AND l.employee_id = ANY($4)`,
@@ -177,10 +178,17 @@ WHERE r.tenant_id = $1 AND r.date >= $2 AND r.date < $3 AND e.id = ANY($4)`, ten
 	// passed (whether or not auto-absent ran yet), otherwise not in yet. Past days have no
 	// "not in yet". Department figures use the same rule so both views agree.
 	now := time.Now()
+	out.Today.Unplanned = out.Today.Present
 	for id, due := range expected {
-		if present[id.String()] || onLeave[id.String()] {
+		if present[id.String()] {
+			out.Today.Expected++
+			out.Today.Unplanned--
 			continue
 		}
+		if onLeave[id.String()] {
+			continue
+		}
+		out.Today.Expected++
 		if !due.IsZero() && now.Before(due) {
 			out.Today.NotInYet++
 			continue

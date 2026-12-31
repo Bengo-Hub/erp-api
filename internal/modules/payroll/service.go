@@ -201,6 +201,11 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.Persist {
+		if err := s.withdrawApproval(ctx, p, emps); err != nil {
+			return nil, err
+		}
+	}
 	if p.OnProgress != nil {
 		p.OnProgress(0, len(emps))
 	}
@@ -313,6 +318,11 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 		}
 	}
 	rep.Lines = out
+	if p.Persist {
+		if err := s.dropLeftBehind(ctx, p, out); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.reviewRun(ctx, p, emps, pre, rep); err != nil {
 		return nil, err
 	}
@@ -560,8 +570,12 @@ func (s *Service) persistPayslip(ctx context.Context, p RunParams, emp *ent.Empl
 		return existing.ID, errPayslipLocked
 	}
 
-	// New figures need a new approval.
-	row, uerr := existing.Update().
+	// New figures need a new approval, and whoever ran them prepared them.
+	u := existing.Update()
+	if p.CreatedBy != uuid.Nil {
+		u = u.SetCreatedBy(p.CreatedBy)
+	}
+	row, uerr := u.
 		SetPayType(payType).
 		SetApprovalStatus("draft").
 		SetPayrollStatus("complete").

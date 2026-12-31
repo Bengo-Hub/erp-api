@@ -80,22 +80,22 @@ func (p *painter) drawAmountPair(d *Document, top float64, left, right AmountLis
 }
 
 // drawPayDetails writes how the salary is paid and the person's statutory numbers into the box beside
-// their name. What is not known is left out.
-func (p *painter) drawPayDetails(d *Document, x, y, w float64) {
-	const rowH, labelW = 4.9, 19.0
-	put := func(x, w float64, label, value string) {
+// their name. What is not known is left out, and a value too long for its line carries on below it.
+// Returns the y below the last line.
+func (p *painter) drawPayDetails(d *Document, x, y, w float64) float64 {
+	const rowH, lineH, labelW = 4.9, 3.5, 19.0
+	put := func(x, w float64, label, value string) float64 {
 		p.text(x, y, label, "B", 7.5, p.pal.muted)
-		p.pdf.SetFont("Helvetica", "", 8)
-		for r := []rune(value); p.pdf.GetStringWidth(p.tr(value)) > w-labelW-1; r = r[:len(r)-1] {
-			value = string(r[:len(r)-1]) + "..." // too long for its place: better short than over its neighbour
-		}
-		p.text(x+labelW, y, value, "", 8, p.pal.navy)
+		return p.textWrapped(x+labelW, y, w-labelW, lineH, value, "", 8, p.pal.navy) + rowH - lineH
 	}
 	line := func(label, value string) {
 		if value != "" {
-			put(x, w, label, value)
-			y += rowH
+			y = put(x, w, label, value)
 		}
+	}
+	fitsHalf := func(value string) bool {
+		p.pdf.SetFont("Helvetica", "", 8)
+		return len(p.splitText(p.tr(value), w/2-labelW)) < 2
 	}
 	paid := []string{d.EmployeePaymentMode}
 	if d.BankDetails != nil {
@@ -108,13 +108,19 @@ func (p *painter) drawPayDetails(d *Document, x, y, w float64) {
 	numbers := slices.DeleteFunc([][2]string{
 		{"National ID", d.EmployeeNationalID}, {"SHIF", d.EmployeeShif}, {"NSSF", d.EmployeeNssf}, {"Region", d.EmployeeRegion},
 	}, func(n [2]string) bool { return n[1] == "" })
-	for i, n := range numbers {
-		put(x+float64(i%2)*w/2, w/2, n[0], n[1])
-		if i%2 == 1 || i == len(numbers)-1 {
-			y += rowH
+	// Two numbers share a line when both fit their half of it.
+	for i := 0; i < len(numbers); i++ {
+		n := numbers[i]
+		if i+1 < len(numbers) && fitsHalf(n[1]) && fitsHalf(numbers[i+1][1]) {
+			put(x+w/2, w/2, numbers[i+1][0], numbers[i+1][1])
+			y = put(x, w/2, n[0], n[1])
+			i++
+			continue
 		}
+		line(n[0], n[1])
 	}
 	line("Department", d.EmployeeDepartment)
+	return y
 }
 
 // Amount card geometry (mm), shared by drawAmountCard and its measurement.

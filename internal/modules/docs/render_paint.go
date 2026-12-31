@@ -65,6 +65,22 @@ func (p *painter) text(x, y float64, s, font string, sz float64, c rgb) {
 	p.pdf.Text(x, y+sz*0.3528*0.82, p.tr(s))
 }
 
+// textWrapped draws text over as many lines as it needs at width w, the first one where text would put
+// it. Returns the y below the last line.
+func (p *painter) textWrapped(x, y, w, lineH float64, s, font string, sz float64, c rgb) float64 {
+	p.pdf.SetFont("Helvetica", font, sz)
+	p.setText(c)
+	for _, line := range p.splitText(p.tr(s), w) {
+		raw := make([]byte, 0, len(line)) // splitText gives a rune for each byte of the font's encoding
+		for _, r := range line {
+			raw = append(raw, byte(r))
+		}
+		p.pdf.Text(x, y+sz*0.3528*0.82, string(raw))
+		y += lineH
+	}
+	return y
+}
+
 // textR draws a right-aligned string ending at rx.
 func (p *painter) textR(rx, y float64, s, font string, sz float64, c rgb) {
 	p.pdf.SetFont("Helvetica", font, sz)
