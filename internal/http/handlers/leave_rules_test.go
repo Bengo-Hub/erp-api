@@ -72,7 +72,9 @@ func TestLeaveBalanceRule(t *testing.T) {
 		t.Fatalf("other year: %d %v", code, r)
 	}
 
-	// Unpaid allows with a warning, even at zero.
+	// Unpaid allows with a warning, even when HR granted zero days.
+	e.c.LeaveEntitlement.Create().SetTenantID(e.tenant).SetEmployeeID(jane.ID).SetCategoryID(unpaid).SetYear(2026).
+		SetDaysEntitled(decimal.Zero).SaveX(ctx)
 	e.balance(jane.ID, unpaid, 2026, 0, 0)
 	code, b = js(http.MethodGet, previewPath(jane.ID, unpaid, "2026-11-16", "2026-11-20"), "")
 	if code != http.StatusOK || b["refused"] != false || b["balance_rule"] != "allow" || b["balance_message"] == nil {
