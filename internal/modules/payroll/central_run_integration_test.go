@@ -209,6 +209,41 @@ func TestIntegration_CasualPaymentByName(t *testing.T) {
 	}
 }
 
+// An edit saves the whole form, so a payment moved to somebody else no longer goes to the first
+// person. What the form does not show stays.
+func TestIntegration_CasualPaymentMoved(t *testing.T) {
+	client := testClient(t)
+	ctx := context.Background()
+	svc, tenant := NewService(client, nil), uuid.New()
+	worker := client.Employee.Create().SetTenantID(tenant).SetFirstName("Demo").SaveX(ctx)
+	float := client.Advance.Create().SetTenantID(tenant).SetEmployeeID(worker.ID).SaveX(ctx)
+	one, day := decimal.NewFromInt(1), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	in := CasualPaymentInput{EmployeeID: &worker.ID, ImprestAdvanceID: &float.ID, Quantity: one, Rate: one, PayrollMonth: &day, PaymentOption: "bank_transfer"}
+	c, err := svc.CreateCasualPayment(ctx, tenant, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := CasualPaymentInput{WorkerName: " Demo Collector ", WorkerPhone: "0700000000", Quantity: one, Rate: one, PayrollMonth: &day}
+	c, err = svc.UpdateCasualPayment(ctx, tenant, c.ID, named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c = client.CasualPayment.GetX(ctx, c.ID); c.EmployeeID != nil || c.WorkerName != "Demo Collector" || c.PaymentOption != "" || c.PayrollMonth == nil {
+		t.Errorf("moved to a named person = %+v", c)
+	}
+	if c.ImprestAdvanceID == nil || *c.ImprestAdvanceID != float.ID {
+		t.Error("the edit lost the advance the payment was made from")
+	}
+	refund := CasualPaymentInput{SettlementMode: "reimburse_engager", WorkerName: "Demo Collector", EngagedByEmployeeID: &worker.ID, Quantity: one, Rate: one}
+	if c, err = svc.UpdateCasualPayment(ctx, tenant, c.ID, refund); err != nil || c.EngagedByEmployeeID == nil || c.SettlementMode != "reimburse_engager" {
+		t.Errorf("made a refund = %+v, %v", c, err)
+	}
+	refund.Rate = decimal.Zero
+	if _, err = svc.UpdateCasualPayment(ctx, tenant, c.ID, refund); err == nil {
+		t.Error("a payment of nothing was saved")
+	}
+}
+
 // Only the person the company named approves the payroll. They are told by e-mail, a run that waits
 // already goes to them, and nobody else's approval counts.
 func TestIntegration_PayrollApprover(t *testing.T) {

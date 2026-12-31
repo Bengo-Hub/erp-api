@@ -3,6 +3,7 @@ package payroll
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -121,60 +122,68 @@ func (s *Service) checkCasualRefs(ctx context.Context, tenantID uuid.UUID, in Ca
 
 // CreateCasualPayment creates a casual payment (status=pending), computing amount = quantity × rate.
 func (s *Service) CreateCasualPayment(ctx context.Context, tenantID uuid.UUID, in CasualPaymentInput) (*ent.CasualPayment, error) {
-	mode := in.SettlementMode
-	if mode == "" {
-		mode = "direct_payout"
+	if in.SettlementMode == "" {
+		in.SettlementMode = "direct_payout"
 	}
-	// Somebody paid for a piece of work (rubbish collection, a repair) needs no employee record.
-	if mode == "direct_payout" && in.EmployeeID == nil && in.WorkerName == "" {
-		return nil, refuse.Because("Choose the casual employee, or write the name of the person paid.")
-	}
-	if mode == "reimburse_engager" && in.WorkerName == "" {
-		return nil, fmt.Errorf("worker_name is required for a reimbursement")
-	}
-	amount := in.amount()
-	if amount.IsZero() {
-		return nil, fmt.Errorf("quantity × rate must be greater than zero")
-	}
-	if err := s.checkCasualRefs(ctx, tenantID, in); err != nil {
+	if err := s.checkCasual(ctx, tenantID, &in); err != nil {
 		return nil, err
 	}
-	c := s.orm.CasualPayment.Create().
-		SetTenantID(tenantID).
-		SetSettlementMode(casualpayment.SettlementMode(mode)).
-		SetNillableEmployeeID(in.EmployeeID).
-		SetNillableEngagedByEmployeeID(in.EngagedByEmployeeID).
-		SetNillableImprestAdvanceID(in.ImprestAdvanceID).
-		SetNillableProjectID(in.ProjectID).
-		SetNillableCostCenterID(in.CostCenterID).
-		SetNillableWorkDate(in.WorkDate).
-		SetNillablePaymentDate(in.PaymentDate).
-		SetNillablePayrollMonth(in.PayrollMonth).
-		SetQuantity(in.Quantity).
-		SetRate(in.Rate).
-		SetAmount(amount)
-	if in.WageType != "" {
-		c = c.SetWageType(casualpayment.WageType(in.WageType))
-	}
-	if in.WorkerName != "" {
-		c = c.SetWorkerName(in.WorkerName)
-	}
-	if in.WorkerIDNumber != "" {
-		c = c.SetWorkerIDNumber(in.WorkerIDNumber)
-	}
-	if in.WorkerPhone != "" {
-		c = c.SetWorkerPhone(in.WorkerPhone)
-	}
-	if in.TaskDescription != "" {
-		c = c.SetTaskDescription(in.TaskDescription)
-	}
-	if in.PaymentOption != "" {
-		c = c.SetPaymentOption(in.PaymentOption)
-	}
+	c := s.orm.CasualPayment.Create().SetTenantID(tenantID)
+	in.fill(c.Mutation())
 	return c.Save(ctx)
 }
 
-// UpdateCasualPayment edits a record (recomputing amount from quantity × rate).
+// checkCasual refuses a payment to nobody or of nothing.
+func (s *Service) checkCasual(ctx context.Context, tenantID uuid.UUID, in *CasualPaymentInput) error {
+	in.WorkerName, in.WorkerPhone, in.WorkerIDNumber = strings.TrimSpace(in.WorkerName), strings.TrimSpace(in.WorkerPhone), strings.TrimSpace(in.WorkerIDNumber)
+	switch {
+	// Somebody paid for a piece of work (rubbish collection, a repair) needs no employee record.
+	case in.SettlementMode == "direct_payout" && in.EmployeeID == nil && in.WorkerName == "":
+		return refuse.Because("Choose the casual employee, or write the name of the person paid.")
+	case in.SettlementMode == "reimburse_engager" && in.WorkerName == "":
+		return refuse.Because("Write the name of the worker who was paid.")
+	case !in.amount().IsPositive():
+		return refuse.Because("The amount must be more than zero.")
+	}
+	return s.checkCasualRefs(ctx, tenantID, *in)
+}
+
+// fill writes a payment. What a form leaves blank is cleared, so a payment that moves from an
+// employee to a named person no longer goes to the employee. The advance it was paid from, the cost
+// centre and the day of the work are not on every form, so they only change when they are given.
+func (in *CasualPaymentInput) fill(m *ent.CasualPaymentMutation) {
+	m.SetSettlementMode(casualpayment.SettlementMode(in.SettlementMode))
+	if in.WageType != "" {
+		m.SetWageType(casualpayment.WageType(in.WageType))
+	}
+	m.SetQuantity(in.Quantity)
+	m.SetRate(in.Rate)
+	m.SetAmount(in.amount())
+	m.SetWorkerName(in.WorkerName)
+	m.SetWorkerPhone(in.WorkerPhone)
+	m.SetWorkerIDNumber(in.WorkerIDNumber)
+	m.SetTaskDescription(in.TaskDescription)
+	m.SetPaymentOption(in.PaymentOption)
+	setOrClear(in.EmployeeID, m.SetEmployeeID, m.ClearEmployeeID)
+	setOrClear(in.EngagedByEmployeeID, m.SetEngagedByEmployeeID, m.ClearEngagedByEmployeeID)
+	setOrClear(in.ProjectID, m.SetProjectID, m.ClearProjectID)
+	setOrClear(in.PayrollMonth, m.SetPayrollMonth, m.ClearPayrollMonth)
+	setOrClear(in.PaymentDate, m.SetPaymentDate, m.ClearPaymentDate)
+	keep := func() {}
+	setOrClear(in.ImprestAdvanceID, m.SetImprestAdvanceID, keep)
+	setOrClear(in.CostCenterID, m.SetCostCenterID, keep)
+	setOrClear(in.WorkDate, m.SetWorkDate, keep)
+}
+
+func setOrClear[T any](v *T, set func(T), clear func()) {
+	if v == nil {
+		clear()
+		return
+	}
+	set(*v)
+}
+
+// UpdateCasualPayment saves an edited record and works out the amount again.
 func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUID, in CasualPaymentInput) (*ent.CasualPayment, error) {
 	existing, err := s.GetCasualPayment(ctx, tenantID, id)
 	if err != nil {
@@ -183,47 +192,14 @@ func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 	if booked(existing) {
 		return nil, errCasualBooked
 	}
-	if err := s.checkCasualRefs(ctx, tenantID, in); err != nil {
+	if in.SettlementMode == "" {
+		in.SettlementMode = existing.SettlementMode.String()
+	}
+	if err := s.checkCasual(ctx, tenantID, &in); err != nil {
 		return nil, err
 	}
-	u := existing.Update().
-		SetNillableWorkDate(in.WorkDate).
-		SetQuantity(in.Quantity).
-		SetRate(in.Rate).
-		SetAmount(in.amount())
-	if in.WorkerName != "" {
-		u = u.SetWorkerName(in.WorkerName)
-	}
-	if in.WorkerIDNumber != "" {
-		u = u.SetWorkerIDNumber(in.WorkerIDNumber)
-	}
-	if in.WorkerPhone != "" {
-		u = u.SetWorkerPhone(in.WorkerPhone)
-	}
-	if in.WageType != "" {
-		u = u.SetWageType(casualpayment.WageType(in.WageType))
-	}
-	if in.TaskDescription != "" {
-		u = u.SetTaskDescription(in.TaskDescription)
-	}
-	if in.PaymentOption != "" {
-		u = u.SetPaymentOption(in.PaymentOption)
-	}
-	if in.ProjectID != nil {
-		u = u.SetProjectID(*in.ProjectID)
-	}
-	if in.CostCenterID != nil {
-		u = u.SetCostCenterID(*in.CostCenterID)
-	}
-	if in.EmployeeID != nil {
-		u = u.SetEmployeeID(*in.EmployeeID)
-	}
-	if in.PayrollMonth != nil {
-		u = u.SetPayrollMonth(*in.PayrollMonth)
-	}
-	if in.PaymentDate != nil {
-		u = u.SetPaymentDate(*in.PaymentDate)
-	}
+	u := existing.Update()
+	in.fill(u.Mutation())
 	return u.Save(ctx)
 }
 

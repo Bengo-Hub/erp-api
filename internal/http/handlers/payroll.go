@@ -1405,7 +1405,8 @@ func (b casualPaymentBody) toInput() payroll.CasualPaymentInput {
 func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UUID, c *ent.CasualPayment) map[string]any {
 	v := map[string]any{
 		"id": c.ID, "settlement_mode": string(c.SettlementMode), "wage_type": string(c.WageType),
-		"worker_name": c.WorkerName, "quantity": c.Quantity.String(), "rate": c.Rate.StringFixed(2),
+		"worker_name": c.WorkerName, "worker_phone": c.WorkerPhone, "worker_id_number": c.WorkerIDNumber,
+		"quantity": c.Quantity.String(), "rate": c.Rate.StringFixed(2),
 		"amount": c.Amount.StringFixed(2), "payment_option": c.PaymentOption,
 		"task_description": c.TaskDescription, "status": string(c.Status),
 		"created_at": c.CreatedAt.Format(time.RFC3339),
@@ -1424,6 +1425,9 @@ func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UU
 	}
 	if c.CostCenterID != nil {
 		v["cost_center_id"] = c.CostCenterID
+	}
+	if c.EngagedByEmployeeID != nil {
+		v["engaged_by_employee_id"] = c.EngagedByEmployeeID
 	}
 	if c.EmployeeID != nil {
 		v["employee_id"] = c.EmployeeID
