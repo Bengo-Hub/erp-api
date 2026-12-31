@@ -20,8 +20,8 @@ func (PayEmail) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("id", uuid.UUID{}).Default(uuid.New).Immutable(),
 		field.UUID("tenant_id", uuid.UUID{}).Comment("Owning tenant"),
-		field.String("kind").Comment("payslip | final_payslip | consultant_voucher | casual_payment | exit_documents"),
-		field.UUID("object_id", uuid.UUID{}).Comment("The payslip, voucher, casual payment or exit it is about"),
+		field.String("kind").Comment("payslip | final_payslip | consultant_voucher | casual_payment | exit_documents | tax_card | tax_reminder"),
+		field.UUID("object_id", uuid.UUID{}).Comment("The payslip, voucher, casual payment, exit or tax card it is about"),
 		field.UUID("employee_id", uuid.UUID{}).Optional().Nillable().Comment("Empty for somebody without a staff record"),
 		field.Time("period").Comment("First day of the month it belongs to"),
 		field.String("recipient_name").Optional(),
