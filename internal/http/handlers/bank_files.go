@@ -22,18 +22,26 @@ const previewLines = 20
 // salaries, casual work, consultants and advances. They hold account numbers, so everything here
 // needs the right to manage payroll.
 type BankFilesHandler struct {
-	log *zap.Logger
-	svc *bankpay.Service
+	log       *zap.Logger
+	svc       *bankpay.Service
+	downloads chi.Middlewares
 }
 
 func NewBankFilesHandler(log *zap.Logger, svc *bankpay.Service) *BankFilesHandler {
 	return &BankFilesHandler{log: log.Named("hrm.bankfiles"), svc: svc}
 }
 
+// LimitDownloads puts a stricter rate limit on the download only. The preview asks again on every
+// change of a filter, so it stays on the budget of the company.
+func (h *BankFilesHandler) LimitDownloads(limit func(http.Handler) http.Handler) *BankFilesHandler {
+	h.downloads = append(h.downloads, limit)
+	return h
+}
+
 func (h *BankFilesHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/hrm/bank-files/accounts", h.Accounts)
 	r.Post("/hrm/bank-files/preview", h.Preview)
-	r.Post("/hrm/bank-files/download", h.Download)
+	r.With(h.downloads...).Post("/hrm/bank-files/download", h.Download)
 	r.Post("/hrm/bank-files/sample", h.Sample)
 
 	manage := func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permPayrollManage) }
