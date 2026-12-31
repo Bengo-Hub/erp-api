@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,7 +20,6 @@ import (
 	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
-	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
 )
 
@@ -318,70 +316,4 @@ func (h *DocumentsHandler) ConsultantVoucherPDF(w http.ResponseWriter, r *http.R
 		return
 	}
 	streamDownload(w, body, mime, v.DocNumber+".pdf")
-}
-
-type emailVouchersBody struct {
-	IDs     []string `json:"ids"`
-	Message string   `json:"message"`
-}
-
-// EmailConsultantVouchers emails the selected vouchers (PDF attached) to each consultant.
-func (h *DocumentsHandler) EmailConsultantVouchers(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollManage) {
-		return
-	}
-	if h.notify == nil {
-		writeError(w, http.StatusServiceUnavailable, "unavailable", "email delivery is not configured")
-		return
-	}
-	var b emailVouchersBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return
-	}
-	sent, skipped := 0, 0
-	for _, idStr := range b.IDs {
-		id, err := uuid.Parse(idStr)
-		if err != nil {
-			skipped++
-			continue
-		}
-		v, err := h.payroll.GetConsultantVoucher(r.Context(), scope.TenantID, id)
-		if err != nil {
-			skipped++
-			continue
-		}
-		emp, eerr := h.payroll.GetEmployee(r.Context(), scope.TenantID, v.EmployeeID)
-		if eerr != nil || emp == nil || strings.TrimSpace(emp.Email) == "" {
-			skipped++
-			continue
-		}
-		pdf, mime, gerr := h.docs.Generate(h.voucherDocument(r.Context(), scope.TenantID, v), docs.FormatPDF)
-		if gerr != nil {
-			skipped++
-			continue
-		}
-		msg := strings.TrimSpace(b.Message)
-		if msg == "" {
-			msg = "Please find attached your payment voucher."
-		}
-		body := fmt.Sprintf("<p>Dear %s,</p><p>%s</p><p>Regards,<br/>Accounts Payable</p>", people.FullName(emp), msg)
-		req := events.EmailRequest{
-			To:      []string{emp.Email},
-			Subject: "Payment Voucher " + v.DocNumber,
-			Body:    body,
-			HTML:    true,
-			Attachments: []events.EmailAttachment{{
-				Filename: v.DocNumber + ".pdf", ContentType: mime, ContentB64: base64.StdEncoding.EncodeToString(pdf),
-			}},
-		}
-		if err := h.notify.RequestEmail(r.Context(), scope.TenantID, v.ID.String(), req); err != nil {
-			skipped++
-			continue
-		}
-		_ = h.payroll.SetConsultantVoucherEmailStatus(r.Context(), scope.TenantID, id, "Sent")
-		sent++
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "queued", "queued": sent, "skipped": skipped})
 }

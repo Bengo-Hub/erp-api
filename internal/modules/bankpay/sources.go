@@ -96,7 +96,7 @@ func payrollDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Que
 // payment can also be to somebody without a staff record, who is only named on the payment.
 func casualDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Query) ([]Due, error) {
 	find := orm.CasualPayment.Query().Where(casualpayment.TenantID(tenantID), casualpayment.DeleteStatus(false),
-		inMonth(q.Month, casualpayment.FieldPayrollMonth, casualpayment.FieldPaymentDate, casualpayment.FieldWorkDate, casualpayment.FieldCreatedAt))
+		InMonth(q.Month, casualpayment.FieldPayrollMonth, casualpayment.FieldPaymentDate, casualpayment.FieldWorkDate, casualpayment.FieldCreatedAt))
 	if q.People.Any() {
 		find = find.Where(casualpayment.Or(
 			casualpayment.And(casualpayment.SettlementModeEQ(casualpayment.SettlementModeDirectPayout), q.People.On(tenantID, casualpayment.FieldEmployeeID)),
@@ -141,7 +141,7 @@ func casualDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Quer
 func voucherDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Query) ([]Due, error) {
 	rows, err := orm.ConsultantVoucher.Query().Where(consultantvoucher.TenantID(tenantID), consultantvoucher.DeleteStatus(false),
 		q.People.On(tenantID, consultantvoucher.FieldEmployeeID),
-		inMonth(q.Month, consultantvoucher.FieldPeriod, consultantvoucher.FieldCreatedAt)).All(ctx)
+		InMonth(q.Month, consultantvoucher.FieldPeriod, consultantvoucher.FieldCreatedAt)).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("bank file: consultant vouchers: %w", err)
 	}
@@ -165,7 +165,7 @@ func voucherDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Que
 // out, but one that is being repaid was.
 func advanceDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Query) ([]Due, error) {
 	rows, err := orm.Advance.Query().Where(advance.TenantID(tenantID), q.People.On(tenantID, advance.FieldEmployeeID),
-		inMonth(q.Month, advance.FieldIssueDate, advance.FieldCreatedAt),
+		InMonth(q.Month, advance.FieldIssueDate, advance.FieldCreatedAt),
 		advance.Or(advance.Approved(true), advance.IsActive(true))).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("bank file: advances: %w", err)
@@ -184,8 +184,8 @@ func advanceDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Que
 	return out, nil
 }
 
-// inMonth keeps the rows whose first filled date falls in the month.
-func inMonth(month time.Time, columns ...string) func(*entsql.Selector) {
+// InMonth keeps the rows whose first filled date falls in the month.
+func InMonth(month time.Time, columns ...string) func(*entsql.Selector) {
 	return func(s *entsql.Selector) {
 		day := "COALESCE("
 		for i, c := range columns {

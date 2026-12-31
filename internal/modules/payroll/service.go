@@ -40,6 +40,20 @@ type Service struct {
 	log       *zap.Logger
 	budgets   BudgetChecker
 	approvals ApprovalEngine // run approval (payslip_approval.go)
+	approved  PapersApproved // optional
+}
+
+// PapersApproved hears which papers about pay (payrollsettings.PaperPayslip and so on) were just approved
+// and may go to the people they belong to. It handles its own errors.
+type PapersApproved func(ctx context.Context, tenantID uuid.UUID, paper string, ids ...uuid.UUID)
+
+// OnApproved sets who hears about approved papers.
+func (s *Service) OnApproved(f PapersApproved) { s.approved = f }
+
+func (s *Service) tellApproved(ctx context.Context, tenantID uuid.UUID, paper string, ids ...uuid.UUID) {
+	if s.approved != nil && len(ids) > 0 {
+		s.approved(ctx, tenantID, paper, ids...)
+	}
 }
 
 func NewService(orm *ent.Client, settings *payrollsettings.Service) *Service {

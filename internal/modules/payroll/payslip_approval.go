@@ -17,6 +17,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipline"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
@@ -369,12 +370,17 @@ func (s *Service) applyRunDecision(ctx context.Context, tenantID uuid.UUID, req 
 			if RunApprovalObjectID(tenantID, period, outlet) != req.ObjectID {
 				continue
 			}
-			_, err := s.orm.Payslip.Update().
-				Where(runScope(tenantID, period, outlet)...).
-				Where(payslip.ApprovalStatus("pending")).
-				SetApprovalStatus(status).Save(ctx)
+			ids, err := s.orm.Payslip.Query().Where(runScope(tenantID, period, outlet)...).
+				Where(payslip.ApprovalStatus("pending")).IDs(ctx)
 			if err != nil {
 				return fmt.Errorf("apply payroll run decision: %w", err)
+			}
+			if err := s.orm.Payslip.Update().Where(payslip.TenantID(tenantID), payslip.IDIn(ids...), payslip.ApprovalStatus("pending")).
+				SetApprovalStatus(status).Exec(ctx); err != nil {
+				return fmt.Errorf("apply payroll run decision: %w", err)
+			}
+			if status == "approved" {
+				s.tellApproved(ctx, tenantID, payrollsettings.PaperPayslip, ids...)
 			}
 			return nil
 		}

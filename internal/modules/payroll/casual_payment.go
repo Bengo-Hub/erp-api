@@ -12,6 +12,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
@@ -268,6 +269,7 @@ func (s *Service) ApproveCasualPayment(ctx context.Context, tenantID, id, approv
 	if err != nil {
 		return nil, fmt.Errorf("casual payment: approve: %w", err)
 	}
+	s.tellApproved(ctx, tenantID, payrollsettings.PaperCasual, updated.ID)
 	if s.publisher != nil {
 		// worker_name: informal worker name (reimburse mode) or the casual employee's name
 		// (direct_payout) — treasury labels the GL line with it.

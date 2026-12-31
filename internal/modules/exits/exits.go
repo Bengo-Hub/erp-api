@@ -42,8 +42,12 @@ type Service struct {
 	leave  *leave.Service
 	lists  *checklists.Service
 	zones  Zoner
-	notify *events.Notifications // optional
+	notify *events.Notifications                                 // optional
+	closed func(ctx context.Context, tenantID, exitID uuid.UUID) // optional
 }
+
+// OnClosed sets who hears that somebody's employment has ended, so their documents can go to them.
+func (s *Service) OnClosed(f func(ctx context.Context, tenantID, exitID uuid.UUID)) { s.closed = f }
 
 // Deps are the modules an exit works with.
 type Deps struct {

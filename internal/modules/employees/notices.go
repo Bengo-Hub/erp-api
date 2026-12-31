@@ -3,6 +3,7 @@ package employees
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -52,6 +53,57 @@ func (s *Service) Contact(ctx context.Context, tenantID uuid.UUID, person string
 	c.Email = cmp.Or(c.Email, realEmail(textOf(file.PersonalEmail)))
 	c.Phone = cmp.Or(textOf(file.Phone), textOf(file.AlternatePhone), c.Phone)
 	return c
+}
+
+// Addresses is where the letters of several employees go: the address on the employee's file, else the
+// private one, else the login's. Somebody without any is left out.
+func (s *Service) Addresses(ctx context.Context, tenantID uuid.UUID, ids ...uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	staff, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.IDIn(ids...)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("employees: addresses: %w", err)
+	}
+	files, err := s.orm.ContactDetails.Query().Where(contactdetails.TenantID(tenantID), contactdetails.EmployeeIDIn(ids...)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("employees: private addresses: %w", err)
+	}
+	private := map[uuid.UUID]string{}
+	for _, f := range files {
+		private[f.EmployeeID] = cmp.Or(private[f.EmployeeID], realEmail(textOf(f.PersonalEmail)))
+	}
+	logins := map[uuid.UUID]uuid.UUID{} // login, employee
+	for _, e := range staff {
+		if mail := cmp.Or(realEmail(e.Email), private[e.ID]); mail != "" {
+			out[e.ID] = mail
+		} else if e.UserID != nil {
+			logins[*e.UserID] = e.ID
+		}
+	}
+	if len(logins) == 0 {
+		return out, nil
+	}
+	var own []uuid.UUID
+	var sso []string
+	for id := range logins {
+		own, sso = append(own, id), append(sso, id.String())
+	}
+	users, err := s.orm.CustomUser.Query().Where(customuser.Or(customuser.IDIn(own...), customuser.ExternalIDIn(sso...)), customuser.IsActive(true)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("employees: login addresses: %w", err)
+	}
+	for _, u := range users {
+		emp, ok := logins[u.ID]
+		if id, err := uuid.Parse(u.ExternalID); !ok && err == nil {
+			emp, ok = logins[id]
+		}
+		if mail := realEmail(u.Email); ok && mail != "" {
+			out[emp] = mail
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) activeLogin(ctx context.Context, id uuid.UUID) *ent.CustomUser {

@@ -12,6 +12,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/appsetting"
 	"github.com/Bengo-Hub/erp-api/internal/ent/consultantvoucher"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
@@ -218,6 +219,7 @@ func (s *Service) ApproveConsultantVoucherSigned(ctx context.Context, tenantID, 
 	if err != nil {
 		return nil, fmt.Errorf("consultant voucher: approve: %w", err)
 	}
+	s.tellApproved(ctx, tenantID, payrollsettings.PaperVoucher, updated.ID)
 	if s.publisher != nil {
 		period := ""
 		if updated.Period != nil {
@@ -270,13 +272,5 @@ func (s *Service) MarkConsultantVoucherPaid(ctx context.Context, tenantID, id uu
 	_, err := s.orm.ConsultantVoucher.Update().
 		Where(consultantvoucher.ID(id), consultantvoucher.TenantID(tenantID)).
 		SetStatus(consultantvoucher.StatusPaid).SetPublished(true).Save(ctx)
-	return err
-}
-
-// SetConsultantVoucherEmailStatus records the email delivery status (e.g. "Sent").
-func (s *Service) SetConsultantVoucherEmailStatus(ctx context.Context, tenantID, id uuid.UUID, status string) error {
-	_, err := s.orm.ConsultantVoucher.Update().
-		Where(consultantvoucher.ID(id), consultantvoucher.TenantID(tenantID)).
-		SetEmailStatus(status).Save(ctx)
 	return err
 }

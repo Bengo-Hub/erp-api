@@ -79,6 +79,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/shared/logger"
 
 	_ "github.com/Bengo-Hub/erp-api/internal/http/docs" // generated OpenAPI/Swagger spec (swag init)
+	"github.com/Bengo-Hub/erp-api/internal/modules/payemails"
 )
 
 // @title           ERP API
@@ -380,7 +381,6 @@ func run() error {
 	checklistsHandler := handlers.NewChecklistsHandler(log, checklistsSvc)
 	exitsSvc := exits.NewService(orm, exits.Deps{Employees: employeesSvc, Payroll: payrollSvc, Rates: payrollSettingsSvc,
 		Leave: leaveSvc, Checklists: checklistsSvc, Zones: attendanceSvc, Notify: notices})
-	exitsSvc.StartCloseJob(ctx, log)
 	employeesHandler.WithExits(exitsSvc)
 	exitsHandler := handlers.NewExitsHandler(log, exitsSvc, docTemplatesSvc, employeesSvc, brandingClient)
 	workforceHandler := handlers.NewWorkforceHandler(log, workforce.NewService(orm, employeesSvc), treasuryClient)
@@ -439,10 +439,27 @@ func run() error {
 		Employees: employeesSvc, Numbers: docSeq, Holders: rbacService, Zones: attendanceSvc,
 		Notify: notices, ManagePermission: handlers.PermGrievanceManage}))
 	documentsHandler := handlers.NewDocumentsHandler(log, orm, brandingClient, payrollSvc, docService, docSeq).
-		WithNotifications(notices).
 		WithTreasury(treasuryClient).
 		WithSignatures(approvalsSvc, signatureSvc)
 	exitsHandler.WithSignatures(orm, signatureSvc)
+
+	// E-mails about pay: scheduled when papers are approved or somebody leaves, sent by a job, their
+	// outcome reported back by notifications-api. Finance approving the payout lets them go at once.
+	payEmailsSvc := payemails.NewService(orm, log, employeesSvc, payrollSettingsSvc,
+		handlers.NewPayEmailFiles(documentsHandler, exitsHandler), cfg.Events.SourceService)
+	payrollSvc.OnApproved(payEmailsSvc.Approved)
+	exitsSvc.OnClosed(func(ctx context.Context, tenantID, exitID uuid.UUID) {
+		payEmailsSvc.Approved(ctx, tenantID, payemails.KindExit, exitID)
+	})
+	exitsSvc.StartCloseJob(ctx, log)
+	documentsHandler.WithPayEmails(payEmailsSvc)
+	payEmailsHandler := handlers.NewPayEmailsHandler(log, orm, payEmailsSvc)
+	payEmailsSvc.Start(ctx)
+	if natsConn != nil {
+		if err := consumers.NewPayEmailConsumer(log, payEmailsSvc, eventslib.NewIdempotencyStore(sqlDB)).Start(ctx, natsConn); err != nil {
+			log.Warn("pay e-mails consumer start failed", zap.Error(err))
+		}
+	}
 	reportsHandler.SetDocuments(documentsHandler) // enable /reports/{type}/export
 
 	// Sprint 4: slim business config (company settings + document numbering).
@@ -597,6 +614,7 @@ func run() error {
 				tasksHandler.RegisterRoutes(erp)
 				reportsHandler.RegisterRoutes(erp)
 				documentsHandler.RegisterRoutes(erp)
+				payEmailsHandler.RegisterRoutes(erp)
 				businessHandler.RegisterRoutes(erp)
 				docTemplatesHandler.RegisterRoutes(erp) // inherited pay policy + document templates
 				docSharesHandler.RegisterRoutes(erp)    // share links for contracts and documents

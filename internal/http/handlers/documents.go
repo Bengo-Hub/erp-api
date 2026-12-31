@@ -14,6 +14,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/department"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
+	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/region"
 	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
@@ -22,10 +23,10 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs/adapters"
 	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payemails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/reports"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
-	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
 )
@@ -39,11 +40,11 @@ type DocumentsHandler struct {
 	payroll  *payroll.Service
 	docs     *docs.DocumentService
 	seq      *docseq.Service
-	notify   *events.Notifications
 	treasury *treasury.Client
 	// Approver signatures on "Approved By" lines (documents_signatures.go). Both optional.
 	approvals  *approvals.Service
 	signatures *signatures.Service
+	mail       *payemails.Service // optional
 }
 
 func NewDocumentsHandler(
@@ -64,10 +65,9 @@ func NewDocumentsHandler(
 	}
 }
 
-// WithNotifications wires the outbox email emitter so payslips can be emailed (with the PDF
-// attached) via erp.email.requested. Optional — nil disables the email endpoint.
-func (h *DocumentsHandler) WithNotifications(n *events.Notifications) *DocumentsHandler {
-	h.notify = n
+// WithPayEmails lets payslips and vouchers be e-mailed from the older routes.
+func (h *DocumentsHandler) WithPayEmails(m *payemails.Service) *DocumentsHandler {
+	h.mail = m
 	return h
 }
 
@@ -201,12 +201,7 @@ func (h *DocumentsHandler) payslipInput(ctx context.Context, tenantID uuid.UUID,
 	if ps.Published && ps.UpdatedAt.Year() > 1 {
 		in.PaymentDate = ps.UpdatedAt.Format("02 Jan 2006")
 	}
-	// Document number: prefer a stored batch ref, else allocate a PAY sequence number.
-	if num, err := h.seq.GenerateNumber(ctx, tenantID, docseq.DocTypePayslip); err == nil {
-		in.DocNumber = num
-	} else {
-		in.DocNumber = "PAY-" + ps.ID.String()[:8]
-	}
+	in.DocNumber = h.payslipNumber(ctx, tenantID, ps)
 	// How the salary is paid, as set on the salary of that month, and the bank account it goes to.
 	month := ps.CreatedAt
 	if ps.PaymentPeriod != nil {
@@ -233,6 +228,24 @@ func (h *DocumentsHandler) payslipInput(ctx context.Context, tenantID uuid.UUID,
 		}
 	}
 	return in
+}
+
+// payslipNumber is the number printed on a payslip. It is drawn the first time and kept, so the copy in
+// somebody's mailbox and the one HR prints next year carry the same number.
+func (h *DocumentsHandler) payslipNumber(ctx context.Context, tenantID uuid.UUID, ps *ent.Payslip) string {
+	if ps.Number != "" {
+		return ps.Number
+	}
+	num, err := h.seq.GenerateNumber(ctx, tenantID, docseq.DocTypePayslip)
+	if err != nil {
+		h.log.Warn("number for a payslip", zap.Error(err), zap.Stringer("payslip_id", ps.ID))
+		return "PAY-" + ps.ID.String()[:8]
+	}
+	if err := h.orm.Payslip.Update().Where(payslip.TenantID(tenantID), payslip.ID(ps.ID)).SetNumber(num).Exec(ctx); err != nil {
+		h.log.Warn("keep the number of a payslip", zap.Error(err), zap.Stringer("payslip_id", ps.ID))
+	}
+	ps.Number = num
+	return num
 }
 
 // tenantInfo resolves the tenant slug from the local AuthTenant shadow, fetches auth-api

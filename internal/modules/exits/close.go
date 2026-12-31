@@ -71,6 +71,9 @@ func (s *Service) close(ctx context.Context, x *ent.EmployeeExit) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("exits: commit: %w", err)
 	}
+	if s.closed != nil {
+		s.closed(ctx, x.TenantID, x.ID)
+	}
 	return nil
 }
 

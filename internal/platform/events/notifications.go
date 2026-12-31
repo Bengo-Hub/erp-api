@@ -50,6 +50,35 @@ type EmailRequest struct {
 	HTML        bool              `json:"html"`
 	Attachments []EmailAttachment `json:"attachments,omitempty"`
 	DeliverAt   *time.Time        `json:"deliver_at,omitempty"`
+	// Letter lays the Body out as a letter of the company.
+	Letter *Letter `json:"letter,omitempty"`
+	// About names the record the e-mail belongs to. What became of the e-mail then comes back on
+	// notifications.delivery.status with the same reference.
+	About *Reference `json:"about,omitempty"`
+}
+
+// Letter is what stands around the text of an e-mail in the company's name.
+type Letter struct {
+	Heading  string   `json:"heading,omitempty"`
+	Greeting string   `json:"greeting,omitempty"`
+	Facts    []Fact   `json:"facts,omitempty"`
+	Files    []string `json:"files,omitempty"` // names the attached files for the reader
+	Closing  string   `json:"closing,omitempty"`
+	SignName string   `json:"sign_name,omitempty"`
+	SignRole string   `json:"sign_role,omitempty"`
+	Note     string   `json:"note,omitempty"`
+}
+
+// Fact is one line of the box with details in a letter.
+type Fact struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// Reference names a record of the ERP.
+type Reference struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
 }
 
 // EmailAttachment is a base64-encoded file attachment (e.g. a payslip PDF).
@@ -90,6 +119,12 @@ func emailPayload(req EmailRequest) map[string]any {
 	}
 	if req.DeliverAt != nil {
 		payload["deliver_at"] = req.DeliverAt.Format(time.RFC3339)
+	}
+	if req.Letter != nil {
+		payload["data"] = req.Letter
+	}
+	if req.About != nil {
+		payload["reference"] = req.About
 	}
 	return payload
 }
