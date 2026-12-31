@@ -418,7 +418,9 @@ func bankAccountView(a *ent.EmployeeBankAccount) map[string]any {
 		"employee":       a.EmployeeID,
 		"employee_id":    a.EmployeeID,
 		"bank_name":      a.BankName,
+		"bank_code":      a.BankCode,
 		"branch_name":    a.BranchName,
+		"branch_code":    a.BranchCode,
 		"account_name":   a.AccountName,
 		"account_number": a.AccountNumber,
 		"is_primary":     a.IsPrimary,
@@ -450,7 +452,9 @@ type bankAccountBody struct {
 	Employee      string `json:"employee"`
 	EmployeeID    string `json:"employee_id"`
 	BankName      string `json:"bank_name"`
+	BankCode      string `json:"bank_code"`
 	BranchName    string `json:"branch_name"`
+	BranchCode    string `json:"branch_code"`
 	AccountName   string `json:"account_name"`
 	AccountNumber string `json:"account_number"`
 	IsPrimary     bool   `json:"is_primary"`
@@ -476,7 +480,7 @@ func (h *EmployeesHandler) CreateBankAccount(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	row, err := h.svc.CreateBankAccount(r.Context(), scope.TenantID, employees.BankAccountInput{
-		EmployeeID: empID, BankName: b.BankName, BranchName: b.BranchName,
+		EmployeeID: empID, BankName: b.BankName, BankCode: b.BankCode, BranchName: b.BranchName, BranchCode: b.BranchCode,
 		AccountName: b.AccountName, AccountNumber: b.AccountNumber, IsPrimary: b.IsPrimary,
 	})
 	if err != nil {
@@ -502,8 +506,8 @@ func (h *EmployeesHandler) UpdateBankAccount(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	row, err := h.svc.UpdateBankAccount(r.Context(), scope.TenantID, id, employees.BankAccountInput{
-		BankName: b.BankName, BranchName: b.BranchName,
-		AccountName: b.AccountName, AccountNumber: b.AccountNumber,
+		BankName: b.BankName, BankCode: b.BankCode, BranchName: b.BranchName, BranchCode: b.BranchCode,
+		AccountName: b.AccountName, AccountNumber: b.AccountNumber, IsPrimary: b.IsPrimary,
 	})
 	if ent.IsNotFound(err) {
 		writeError(w, http.StatusNotFound, "not_found", "bank account not found")
