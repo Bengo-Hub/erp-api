@@ -15,6 +15,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipline"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
 
 func TestIntegration_AttendanceDeductions(t *testing.T) {
@@ -66,7 +67,12 @@ func TestIntegration_AttendanceDeductions(t *testing.T) {
 	client.AttendanceRecord.Create().SetTenantID(tenant).SetEmployeeID(a.ID).SetDate(sep.AddDate(0, 1, 0)).
 		SetStatus(attendancerecord.StatusAbsent).SaveX(ctx)
 
-	svc := NewService(client, nil)
+	// Absences wait for HR only in a company with a fixed pay. September 2026 has 22 working days.
+	set := payrollsettings.NewService(client, uuid.New())
+	if _, err := set.SaveAttendancePay(ctx, tenant, []byte(`{"basis":"fixed","day_rate":"working_days"}`)); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(client, set)
 	sum, err := svc.ComputeAttendanceDeductions(ctx, tenant, sep)
 	if err != nil {
 		t.Fatal(err)

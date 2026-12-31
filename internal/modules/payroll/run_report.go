@@ -49,6 +49,9 @@ const (
 	IssueItemOff        = "component_off"      // given to the person, but switched off for the company
 	IssueItemEmpty      = "component_no_value" // given to the person without an amount or a rate
 	IssueLimited        = "deduction_limited"  // the legal limits or the net pay left stopped a deduction
+	IssueEmptyDays      = "empty_days"         // planned days nobody clocked in or filled in
+	IssueNoStartDate    = "no_start_date"      // a new record without the date joined is paid the full month
+	IssueSamePerson     = "same_person"        // two records on the run look like one person
 )
 
 // RunIssue is one thing to look at for one person.
@@ -305,8 +308,59 @@ func (s *Service) reviewRun(ctx context.Context, p RunParams, emps []*ent.Employ
 		if sum := elsewhere[e.ID]; sum.IsPositive() {
 			rep.check(e, IssuePaidElsewhere, fmt.Sprintf("Payments of %s for this month are already recorded under Casual Payments or Consultants. Make sure the same work is not paid twice.", sum.StringFixed(2)))
 		}
+		// The record is as new as the month, so the person may have started during it.
+		if paid[e.ID] && !pre.employment[e.ID].joined && e.CreatedAt.After(first.AddDate(0, 0, 1)) {
+			rep.check(e, IssueNoStartDate, "No start date is set, so the full month is paid. Set the date joined if this person started during the month.")
+		}
 	}
+	rep.samePerson(emps, paid, pre)
 	return s.oldPayslips(ctx, p, paid, rep)
+}
+
+// samePerson names records that are paid side by side and look like one person: the same names in any
+// order, or the same payout phone.
+func (r *RunReport) samePerson(emps []*ent.Employee, paid map[uuid.UUID]bool, pre *runInputs) {
+	seen := map[string]*ent.Employee{}
+	for _, e := range emps {
+		if !paid[e.ID] {
+			continue
+		}
+		names := strings.Fields(strings.ToLower(e.FirstName + " " + e.LastName))
+		sort.Strings(names)
+		marks := []struct{ key, why string }{{"name " + strings.Join(names, " "), "the same name"}}
+		if len(names) < 2 {
+			marks = nil // one name says too little
+		}
+		if sal := employees.SalaryInForce(pre.salaries[e.ID], employees.MonthEnd(pre.period)); sal != nil {
+			if phone := lastDigits(sal.PayoutPhone, 9); phone != "" {
+				marks = append(marks, struct{ key, why string }{"phone " + phone, "the same payout phone"})
+			}
+		}
+		for _, m := range marks {
+			other := seen[m.key]
+			if other == nil {
+				seen[m.key] = e
+				continue
+			}
+			r.check(e, IssueSamePerson, fmt.Sprintf("Has %s as %s, who is on this run too. If it is one person with two records, remove one record so the pay does not go out twice.",
+				m.why, strings.TrimSpace(other.FirstName+" "+other.LastName+" "+text(other.EmployeeNumber))))
+			break
+		}
+	}
+}
+
+// lastDigits is the end of a phone number without spaces or a country code; "" when it is shorter.
+func lastDigits(phone string, n int) string {
+	digits := strings.Map(func(c rune) rune {
+		if c < '0' || c > '9' {
+			return -1
+		}
+		return c
+	}, phone)
+	if len(digits) < n {
+		return ""
+	}
+	return digits[len(digits)-n:]
 }
 
 // oldPayslips names people who have a payslip for the month from an earlier run and are not on this

@@ -83,14 +83,15 @@ func (s inheritedSetting[T]) answer(w http.ResponseWriter, rec inherited.Record[
 	writeJSON(w, http.StatusOK, rec)
 }
 
-// registerFinalPay mounts the rates of a leaver's final pay under the payroll settings.
-func registerFinalPay(r chi.Router, log *zap.Logger, svc *payrollsettings.Service) {
-	inheritedSetting[finalpay.Settings]{log: log, what: "the final pay rates", system: svc.SystemTenant(),
-		view: func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permPayrollView) },
-		manage: func(w http.ResponseWriter, s RequestScope) bool {
-			return requirePermission(w, s, permPayrollManage)
-		},
+// registerPayRules mounts the pay rules a company inherits under the payroll settings: the rates of a
+// leaver's final pay and how attendance changes the monthly pay.
+func registerPayRules(r chi.Router, log *zap.Logger, svc *payrollsettings.Service) {
+	view := func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permPayrollView) }
+	manage := func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permPayrollManage) }
+	inheritedSetting[finalpay.Settings]{log: log, what: "the final pay rates", system: svc.SystemTenant(), view: view, manage: manage,
 		load: svc.FinalPay, save: svc.SaveFinalPay, reset: svc.ResetFinalPay}.register(r, "/final-pay")
+	inheritedSetting[payrollsettings.AttendancePay]{log: log, what: "pay by attendance", system: svc.SystemTenant(), view: view, manage: manage,
+		load: svc.AttendancePay, save: svc.SaveAttendancePay, reset: svc.ResetAttendancePay}.register(r, "/attendance-pay")
 }
 
 // ChecklistsHandler serves /api/v1/hrm/checklists: the lists for joiners and leavers.

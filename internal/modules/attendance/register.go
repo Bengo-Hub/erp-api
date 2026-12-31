@@ -119,30 +119,19 @@ func (s *Service) MonthRegister(ctx context.Context, tenantID uuid.UUID, month t
 	if len(ids) == 0 {
 		return out, nil
 	}
-	offs, err := s.orm.OffDay.Query().Where(offday.TenantID(tenantID), offday.EmployeeIDIn(ids...),
-		offday.DateGTE(from), offday.DateLT(to)).All(ctx)
+	facts, err := s.readMonth(ctx, tenantID, ids, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("attendance: register days off: %w", err)
+		return nil, err
 	}
-	for _, o := range offs {
+	for _, o := range facts.off {
 		rows[o.EmployeeID].Days[dateOnly(o.Date).Format(time.DateOnly)] = RegisterDay{Mark: MarkOff}
 	}
-	leaves, err := s.orm.LeaveRequest.Query().Where(leaverequest.TenantID(tenantID), leaverequest.EmployeeIDIn(ids...),
-		leaverequest.StatusEQ(leaverequest.StatusApproved), leaverequest.StartDateLT(to), leaverequest.EndDateGTE(from)).All(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("attendance: register leave: %w", err)
-	}
-	for _, l := range leaves {
+	for _, l := range facts.leave {
 		for d := maxTime(dateOnly(l.StartDate), from); d.Before(to) && !d.After(dateOnly(l.EndDate)); d = d.AddDate(0, 0, 1) {
 			rows[l.EmployeeID].Days[d.Format(time.DateOnly)] = RegisterDay{Mark: MarkLeave}
 		}
 	}
-	recs, err := s.orm.AttendanceRecord.Query().Where(attendancerecord.TenantID(tenantID),
-		attendancerecord.EmployeeIDIn(ids...), attendancerecord.DateGTE(from), attendancerecord.DateLT(to)).All(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("attendance: register records: %w", err)
-	}
-	for _, r := range recs {
+	for _, r := range facts.records {
 		rows[r.EmployeeID].Days[dateOnly(r.Date).Format(time.DateOnly)] = RegisterDay{
 			Mark: markOf(r.Status), In: r.CheckIn, Out: r.CheckOut, Late: metaInt(r.Metadata, "late_minutes"), Clocked: r.CheckIn != nil}
 	}
@@ -156,6 +145,30 @@ func (s *Service) MonthRegister(ctx context.Context, tenantID uuid.UUID, month t
 		return strings.ToLower(out.Rows[i].Name) < strings.ToLower(out.Rows[j].Name)
 	})
 	return out, nil
+}
+
+// monthFacts is what is recorded for people in [from, to): days off, approved leave that touches it
+// and attendance.
+type monthFacts struct {
+	off     []*ent.OffDay
+	leave   []*ent.LeaveRequest
+	records []*ent.AttendanceRecord
+}
+
+func (s *Service) readMonth(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID, from, to time.Time) (f monthFacts, err error) {
+	if f.off, err = s.orm.OffDay.Query().Where(offday.TenantID(tenantID), offday.EmployeeIDIn(ids...),
+		offday.DateGTE(from), offday.DateLT(to)).All(ctx); err != nil {
+		return f, fmt.Errorf("attendance: days off: %w", err)
+	}
+	if f.leave, err = s.orm.LeaveRequest.Query().Where(leaverequest.TenantID(tenantID), leaverequest.EmployeeIDIn(ids...),
+		leaverequest.StatusEQ(leaverequest.StatusApproved), leaverequest.StartDateLT(to), leaverequest.EndDateGTE(from)).All(ctx); err != nil {
+		return f, fmt.Errorf("attendance: leave: %w", err)
+	}
+	if f.records, err = s.orm.AttendanceRecord.Query().Where(attendancerecord.TenantID(tenantID),
+		attendancerecord.EmployeeIDIn(ids...), attendancerecord.DateGTE(from), attendancerecord.DateLT(to)).All(ctx); err != nil {
+		return f, fmt.Errorf("attendance: records: %w", err)
+	}
+	return f, nil
 }
 
 func maxTime(a, b time.Time) time.Time {

@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/attendancededuction"
 	"github.com/Bengo-Hub/erp-api/internal/ent/contract"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeprojectallocation"
@@ -50,6 +51,14 @@ func NewService(orm *ent.Client, settings *payrollsettings.Service) *Service {
 func (s *Service) WithPublisher(p *events.Publisher) *Service {
 	s.publisher = p
 	return s
+}
+
+// paySettings are the payroll settings; a service built without them reads the company's own rows.
+func (s *Service) paySettings() *payrollsettings.Service {
+	if s.settings != nil {
+		return s.settings
+	}
+	return payrollsettings.NewService(s.orm, uuid.Nil)
 }
 
 // RunParams controls a payroll run.
@@ -187,7 +196,13 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 			return nil, fmt.Errorf("payroll: levy bases: %w", err)
 		}
 	}
-	attendance, err := s.approvedAttendanceDeductions(ctx, p.TenantID, p.Period)
+	// Absence, unpaid leave and half days come off by themselves (attendance_pay.go); late arrivals,
+	// and absence at a company with a fixed pay, once HR approved them.
+	pay, err := s.attendanceOfRun(ctx, p, emps, jobs)
+	if err != nil {
+		return nil, err
+	}
+	approved, err := s.approvedAttendanceDeductions(ctx, p.TenantID, p.Period)
 	if err != nil {
 		return nil, fmt.Errorf("payroll: attendance deductions: %w", err)
 	}
@@ -206,32 +221,42 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 			return nil, err
 		}
 	}
-	if p.OnProgress != nil {
-		p.OnProgress(0, len(emps))
+	progress := func(done int) {
+		if p.OnProgress != nil {
+			p.OnProgress(done, len(emps))
+		}
 	}
 
 	out := make([]LineResult, 0, len(emps))
 	for i, emp := range emps {
+		progress(i)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		kind := jobs[emp.ID].kind
-		payType := payTypeOf(kind)
+		job := jobs[emp.ID]
+		payType := payTypeOf(job.kind)
 		in, items, ierr := s.buildEmployeeInput(p, emp, pre)
 		if errors.Is(ierr, errNoSalary) {
 			rep.leaveOut(emp, IssueNoSalary, noSalaryMessage(payType))
-			if p.OnProgress != nil {
-				p.OnProgress(i+1, len(emps))
-			}
 			continue
 		}
 		if ierr != nil {
 			return nil, fmt.Errorf("payroll: employee %s: %w", emp.ID, ierr)
 		}
-		for _, d := range attendance[emp.ID] {
-			in.UnpaidTime = in.UnpaidTime.Add(d.Amount)
+		if pay.blocked(emp.ID) {
+			rep.leaveOut(emp, IssueEmptyDays, pay.emptyMessage(emp.ID))
+			continue
+		}
+		items.Attendance = pay.unpaidTime(emp.ID, job, items.MonthlySalary)
+		for _, d := range approved[emp.ID] {
+			if d.Kind == attendancededuction.KindAbsence && pay.follows() {
+				continue // already in the days above
+			}
 			items.Attendance = append(items.Attendance, LabeledAmount{Label: attendanceLabel(d), Amount: d.Amount})
 			items.AttendanceIDs = append(items.AttendanceIDs, d.ID)
+		}
+		for _, a := range items.Attendance {
+			in.UnpaidTime = in.UnpaidTime.Add(a.Amount)
 		}
 		earnings.apply(emp.ID, &in, &items)
 		applyClaims(claims[emp.ID], cfg.PerDiemDailyExempt, &in, &items)
@@ -243,9 +268,6 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 		in.PensionablePay = pensionableFor(p.Period, in.PensionablePay)
 		if nothingToPay(in, items) {
 			rep.leaveOut(emp, IssueNoSalary, noSalaryMessage(payType))
-			if p.OnProgress != nil {
-				p.OnProgress(i+1, len(emps))
-			}
 			continue
 		}
 		if payType == PayTypeConsultant && pre.wht != nil {
@@ -259,16 +281,16 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 		}
 		if cerr != nil {
 			rep.leaveOut(emp, IssueNotComputed, "The pay could not be worked out: "+cerr.Error())
-			if p.OnProgress != nil {
-				p.OnProgress(i+1, len(emps))
-			}
 			continue
 		}
 		// The payslip lines and the frozen recoveries carry what the deduction limits let through.
 		capRecoveries(in, res, &items)
 		line := LineResult{EmployeeID: emp.ID, EmployeeName: strings.TrimSpace(emp.FirstName + " " + emp.LastName),
-			EmployeeNumber: text(emp.EmployeeNumber), Result: res, PayType: payType, EmploymentType: kind}
+			EmployeeNumber: text(emp.EmployeeNumber), Result: res, PayType: payType, EmploymentType: job.kind}
 		line.sumDeductions(res, items)
+		if msg := pay.emptyMessage(emp.ID); msg != "" {
+			rep.check(emp, IssueEmptyDays, msg)
+		}
 		rep.review(emp, line, pre)
 		rep.reviewItems(emp, items, res, pre)
 		if !p.Persist {
@@ -280,9 +302,6 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 				// Posted or paid: leave the payslip and its lines as they are.
 				line.PayslipID = &id
 				out = append(out, line)
-				if p.OnProgress != nil {
-					p.OnProgress(i+1, len(emps))
-				}
 				continue
 			}
 			if perr != nil {
@@ -308,15 +327,13 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 			if cerr := s.linkClaimsToPayslip(ctx, p.TenantID, id, p.Period, items.ClaimIDs); cerr != nil {
 				return nil, fmt.Errorf("payroll: expense claims %s: %w", emp.ID, cerr)
 			}
-			if xerr := s.markFinalPayPaid(ctx, jobs[emp.ID].final, id); xerr != nil {
+			if xerr := s.markFinalPayPaid(ctx, job.final, id); xerr != nil {
 				return nil, fmt.Errorf("payroll: final pay %s: %w", emp.ID, xerr)
 			}
 		}
 		out = append(out, line)
-		if p.OnProgress != nil {
-			p.OnProgress(i+1, len(emps))
-		}
 	}
+	progress(len(emps))
 	rep.Lines = out
 	if p.Persist {
 		if err := s.dropLeftBehind(ctx, p, out); err != nil {

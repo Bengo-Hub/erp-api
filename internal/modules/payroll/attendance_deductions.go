@@ -17,9 +17,9 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerule"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
-	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
 	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
+	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
@@ -27,15 +27,16 @@ import (
 // deductions (AttendanceDeduction rows). Nothing reaches a payslip until HR approves a row.
 //
 // Pricing, per employee and month:
-//   - Daily rate = monthly salary / weekdays (Monday to Friday) in the month. Minute rate =
-//     daily rate / standard hours (the work-hours policy, default 8) / 60.
+//   - Daily rate = monthly salary / the days the company divides by (attendance_pay.go). Minute
+//     rate = daily rate / standard hours (the work-hours policy, default 8) / 60.
 //   - Late: the most specific active late policy (department, then branch, then tenant-wide,
 //     highest priority first). An arrival counts when it is more than late_threshold_minutes
 //     after the shift start (records marked late without a shift always count). By
 //     late_penalty_type: "warning" deducts nothing; "fixed" = value per late arrival;
 //     "percent_daily" (or "percentage") = value % of the daily rate per late arrival;
 //     "per_minute" (or "deduct_minutes") = minutes late x minute rate (x value when above 0).
-//   - Absence: days marked absent that no approved leave covers, at the daily rate. An active
+//   - Absence: only at a company with a fixed pay, because pay by attendance takes absent days off
+//     by itself. Days marked absent that no approved leave covers, at the daily rate. An active
 //     absenteeism policy whose action is not a deduction ("warning", the default) turns it off.
 
 // Absenteeism actions that mean "deduct the absent days".
@@ -86,26 +87,6 @@ type computedDeduction struct {
 	Amount      decimal.Decimal
 	Basis       string
 	RuleID      *uuid.UUID
-}
-
-// weekdaysIn counts Monday to Friday in the month.
-func weekdaysIn(month time.Time) int {
-	n := 0
-	for d := month; d.Month() == month.Month(); d = d.AddDate(0, 0, 1) {
-		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday {
-			n++
-		}
-	}
-	return n
-}
-
-// dailyRate is the monthly salary spread over the month's weekdays.
-func dailyRate(monthly decimal.Decimal, month time.Time) decimal.Decimal {
-	days := weekdaysIn(month)
-	if days == 0 || !monthly.IsPositive() {
-		return decimal.Zero
-	}
-	return monthly.Div(decimal.NewFromInt(int64(days)))
 }
 
 // priceLate prices a month's late arrivals (minutes per arrival; -1 means late with no shift to
@@ -212,7 +193,7 @@ func (s *Service) ComputeAttendanceDeductions(ctx context.Context, tenantID uuid
 	}
 	computed := map[uuid.UUID][]computedDeduction{}
 	if len(empIDs) > 0 {
-		if computed, err = s.priceMonth(ctx, tenantID, month, next, records, keys(empIDs)); err != nil {
+		if computed, err = s.priceMonth(ctx, tenantID, month, records, keys(empIDs)); err != nil {
 			return sum, err
 		}
 	}
@@ -285,7 +266,7 @@ func (s *Service) ComputeAttendanceDeductions(ctx context.Context, tenantID uuid
 
 // priceMonth loads everything the pricing needs for the month's employees in a fixed number of
 // queries and returns the deductions that come to more than zero.
-func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, next time.Time, records []*ent.AttendanceRecord, emps []uuid.UUID) (map[uuid.UUID][]computedDeduction, error) {
+func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month time.Time, records []*ent.AttendanceRecord, emps []uuid.UUID) (map[uuid.UUID][]computedDeduction, error) {
 	out := map[uuid.UUID][]computedDeduction{}
 	rules, err := s.orm.AttendanceRule.Query().Where(
 		attendancerule.TenantID(tenantID), attendancerule.IsActive(true),
@@ -306,10 +287,18 @@ func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, nex
 		}
 	}
 
-	salaries := map[uuid.UUID]decimal.Decimal{}
+	whole := make(map[uuid.UUID]attendance.DayRange, len(emps))
+	for _, id := range emps {
+		whole[id] = attendance.DayRange{From: month, To: employees.MonthEnd(month)}
+	}
+	pay, err := s.loadAttendancePay(ctx, tenantID, month, whole)
+	if err != nil {
+		return nil, err
+	}
+
+	salaries := map[uuid.UUID][]*ent.SalaryDetails{}
 	depts := map[uuid.UUID]*uuid.UUID{}
 	outlets := map[uuid.UUID]*uuid.UUID{}
-	covered := map[uuid.UUID][]*ent.LeaveRequest{}
 	for i := 0; i < len(emps); i += 1000 {
 		chunk := emps[i:min(i+1000, len(emps))]
 		sal, err := s.orm.SalaryDetails.Query().Where(
@@ -319,9 +308,7 @@ func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, nex
 			return nil, err
 		}
 		for _, sd := range sal {
-			if _, ok := salaries[sd.EmployeeID]; !ok {
-				salaries[sd.EmployeeID] = sd.MonthlySalary
-			}
+			salaries[sd.EmployeeID] = append(salaries[sd.EmployeeID], sd)
 		}
 		hr, err := s.orm.HRDetails.Query().Where(hrdetails.TenantID(tenantID), hrdetails.EmployeeIDIn(chunk...)).All(ctx)
 		if err != nil {
@@ -338,17 +325,6 @@ func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, nex
 		for _, e := range es {
 			outlets[e.ID] = e.OutletID
 		}
-		leaves, err := s.orm.LeaveRequest.Query().Where(
-			leaverequest.TenantID(tenantID), leaverequest.EmployeeIDIn(chunk...),
-			leaverequest.StatusEQ(leaverequest.StatusApproved),
-			leaverequest.StartDateLT(next), leaverequest.EndDateGTE(month),
-		).All(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, l := range leaves {
-			covered[l.EmployeeID] = append(covered[l.EmployeeID], l)
-		}
 	}
 
 	var lateRecs []*ent.AttendanceRecord
@@ -363,35 +339,23 @@ func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, nex
 	}
 
 	arrivals := map[uuid.UUID][]int{}
-	absentDays := map[uuid.UUID]map[string]bool{}
-	for _, r := range records {
-		switch r.Status {
-		case attendancerecord.StatusLate:
-			m, ok := lateMin[r.ID]
-			if !ok {
-				m = -1 // late, but no shift to measure against
-				if r.WorkShiftID != nil && r.CheckIn != nil {
-					m = 0 // measured: on time or within grace after all
-				}
+	for _, r := range lateRecs {
+		m, ok := lateMin[r.ID]
+		if !ok {
+			m = -1 // late, but no shift to measure against
+			if r.WorkShiftID != nil && r.CheckIn != nil {
+				m = 0 // measured: on time or within grace after all
 			}
-			arrivals[r.EmployeeID] = append(arrivals[r.EmployeeID], m)
-		case attendancerecord.StatusAbsent:
-			if onLeave(covered[r.EmployeeID], r.Date) {
-				continue
-			}
-			if absentDays[r.EmployeeID] == nil {
-				absentDays[r.EmployeeID] = map[string]bool{}
-			}
-			absentDays[r.EmployeeID][r.Date.Format("2006-01-02")] = true
 		}
+		arrivals[r.EmployeeID] = append(arrivals[r.EmployeeID], m)
 	}
 
 	for _, emp := range emps {
-		monthly, ok := salaries[emp]
-		if !ok {
+		sal := employees.SalaryInForce(salaries[emp], employees.MonthEnd(month))
+		if sal == nil {
 			continue // no active salary: nothing to deduct from
 		}
-		daily := dailyRate(monthly, month)
+		daily := pay.dayRate(emp, sal.MonthlySalary)
 		stdHours := decimal.NewFromInt(8)
 		if hr := pickRule(hourRules, depts[emp], outlets[emp]); hr != nil && hr.StandardWorkHours.IsPositive() {
 			stdHours = hr.StandardWorkHours
@@ -402,7 +366,7 @@ func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, nex
 				out[emp] = append(out[emp], c)
 			}
 		}
-		if days := len(absentDays[emp]); days > 0 {
+		if days := len(pay.days[emp].Absent); days > 0 && !pay.follows() {
 			var ruleID *uuid.UUID
 			if rule := pickRule(absRules, depts[emp], outlets[emp]); rule != nil {
 				if !deductingAbsenceActions[strings.ToLower(strings.TrimSpace(rule.AbsenteeismAction))] {
@@ -417,16 +381,6 @@ func (s *Service) priceMonth(ctx context.Context, tenantID uuid.UUID, month, nex
 		}
 	}
 	return out, nil
-}
-
-func onLeave(leaves []*ent.LeaveRequest, day time.Time) bool {
-	d := day.Format("2006-01-02")
-	for _, l := range leaves {
-		if d >= l.StartDate.Format("2006-01-02") && d <= l.EndDate.Format("2006-01-02") {
-			return true
-		}
-	}
-	return false
 }
 
 func keys(m map[uuid.UUID]bool) []uuid.UUID {

@@ -21,7 +21,6 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll/payrollengine"
-	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
 )
 
 // Joiners and leavers. A person who joined or left during the month is paid for the days they were
@@ -39,6 +38,9 @@ type partMonthRule struct {
 type employment struct {
 	days, total int  // days employed and days in the month, as the company counts them
 	partMonth   bool // the pay is for those days only
+	// first and last are the days of the month the person was employed from and to.
+	first, last time.Time
+	joined      bool // the date joined is on record
 	// kind is the employment type from the HR details ("" when none is set).
 	kind string
 	// final is the exit whose confirmed final pay goes on this payslip; nil otherwise.
@@ -47,16 +49,21 @@ type employment struct {
 
 // share is the part of a monthly amount that is due.
 func (e employment) share(amount decimal.Decimal) decimal.Decimal {
-	if e.total == 0 || e.days >= e.total {
-		return amount
+	if part := e.unrounded(amount); !part.Equal(amount) {
+		return part.Round(2)
 	}
-	if e.days <= 0 {
+	return amount
+}
+
+// unrounded is share before rounding, for sums that take more off the month.
+func (e employment) unrounded(amount decimal.Decimal) decimal.Decimal {
+	switch {
+	case e.notEmployed():
 		return decimal.Zero // the last working day was in an earlier month
-	}
-	if !e.partMonth {
+	case !e.partMonth || e.days >= e.total:
 		return amount
 	}
-	return amount.Mul(decimal.NewFromInt(int64(e.days))).DivRound(decimal.NewFromInt(int64(e.total)), 2)
+	return amount.Mul(decimal.NewFromInt(int64(e.days))).Div(decimal.NewFromInt(int64(e.total)))
 }
 
 // notEmployed reports a person whose last working day was before the month: only the final pay is
@@ -158,6 +165,13 @@ func (r runExits) employmentIn(emp *ent.Employee, joined *time.Time, period time
 	// A closed exit of a person who is on staff again belongs to the earlier employment.
 	if x != nil && (emp.Terminated || x.Status == employeeexit.StatusOpen) {
 		lastDay = &x.LastWorkingDay
+	}
+	job.first, job.last, job.joined = firstOfMonth(period), employees.MonthEnd(period), joined != nil
+	if joined != nil && joined.After(job.first) {
+		job.first = *joined
+	}
+	if lastDay != nil && lastDay.Before(job.last) {
+		job.last = *lastDay
 	}
 	job.partMonth = rule.mode != finalpay.PartMonthFull
 	job.days, job.total = finalpay.EmployedDays(period, joined, lastDay)
@@ -438,11 +452,7 @@ func (s *Service) partMonthRule(ctx context.Context, tenantID uuid.UUID) (partMo
 	if rule.mode != finalpay.PartMonthWorking {
 		return rule, nil
 	}
-	settings := s.settings
-	if settings == nil {
-		settings = payrollsettings.NewService(s.orm, uuid.Nil)
-	}
-	rates, err := settings.FinalPay(ctx, tenantID)
+	rates, err := s.paySettings().FinalPay(ctx, tenantID)
 	if err != nil {
 		return rule, fmt.Errorf("payroll: final pay settings: %w", err)
 	}

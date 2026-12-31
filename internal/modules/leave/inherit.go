@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/google/uuid"
@@ -159,6 +160,39 @@ func (s *Service) resolvedCategories(ctx context.Context, tenantID uuid.UUID) (r
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	return rows, customised, nil
+}
+
+// UnpaidTypes answers which leave types take the day off the pay. Leave filed under a platform type
+// that the company replaced by its own type of the same name follows the company's.
+func (s *Service) UnpaidTypes(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, _, err := s.resolvedCategories(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("leave: types: %w", err)
+	}
+	unpaid, names := map[uuid.UUID]bool{}, []string{}
+	for _, c := range rows {
+		if !c.IsPaid {
+			unpaid[c.ID] = true
+			names = append(names, NameKey(c.Name))
+		}
+	}
+	if s.systemTenant == uuid.Nil || len(names) == 0 {
+		return unpaid, nil
+	}
+	platform, err := s.orm.LeaveCategory.Query().Where(leavecategory.TenantID(s.systemTenant)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("leave: platform types: %w", err)
+	}
+	listed := map[uuid.UUID]bool{}
+	for _, c := range rows {
+		listed[c.ID] = true
+	}
+	for _, c := range platform {
+		if !listed[c.ID] && slices.Contains(names, NameKey(c.Name)) {
+			unpaid[c.ID] = true
+		}
+	}
+	return unpaid, nil
 }
 
 // withChanges returns an inherited type as the company sees it (its changes applied); an own

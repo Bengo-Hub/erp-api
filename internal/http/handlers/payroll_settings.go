@@ -96,8 +96,8 @@ func (h *PayrollSettingsHandler) RegisterRoutes(r chi.Router) {
 		pr.Post("/general-hr-settings", h.UpsertGeneralHR)
 		pr.Put("/general-hr-settings/{id}", h.UpsertGeneralHR)
 
-		// Rates of a leaver's final pay (inherited_settings.go).
-		registerFinalPay(pr, h.log, h.svc)
+		// Final pay rates and pay by attendance (inherited_settings.go).
+		registerPayRules(pr, h.log, h.svc)
 	})
 }
 

@@ -2,26 +2,12 @@ package payroll
 
 import (
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 )
-
-func TestWeekdaysAndDailyRate(t *testing.T) {
-	sep := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-	if n := weekdaysIn(sep); n != 22 {
-		t.Fatalf("weekdays in September 2026 = %d, want 22", n)
-	}
-	if r := dailyRate(decimal.NewFromInt(22000), sep); !r.Equal(decimal.NewFromInt(1000)) {
-		t.Fatalf("daily rate = %s, want 1000", r)
-	}
-	if r := dailyRate(decimal.Zero, sep); !r.IsZero() {
-		t.Fatalf("no salary gives a zero rate, got %s", r)
-	}
-}
 
 func TestPriceLate(t *testing.T) {
 	daily, hours := decimal.NewFromInt(1000), decimal.NewFromInt(8)
