@@ -40,6 +40,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/appraisals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
+	"github.com/Bengo-Hub/erp-api/internal/modules/bankpay"
 	"github.com/Bengo-Hub/erp-api/internal/modules/business"
 	"github.com/Bengo-Hub/erp-api/internal/modules/checklists"
 	"github.com/Bengo-Hub/erp-api/internal/modules/consumers"
@@ -336,6 +337,7 @@ func run() error {
 	payrollJobs.StartSweeper()
 	payrollHandler := handlers.NewPayrollHandler(log, payrollSvc, payrollDisburser).
 		WithMedia(mediaStore).WithLookups(lookupsClient).WithJobs(payrollJobs).WithPeople(employeesSvc)
+	bankFilesHandler := handlers.NewBankFilesHandler(log, bankpay.NewService(orm, systemTenant, treasuryClient, log))
 	payrollSettingsHandler := handlers.NewPayrollSettingsHandler(log, payrollSettingsSvc, orm)
 	if treasuryClient.Enabled() {
 		listRates := func(ctx context.Context) ([]treasury.StatutoryRate, error) {
@@ -604,6 +606,10 @@ func run() error {
 				erp.Group(func(s chi.Router) {
 					s.Use(rateLimiter.EndpointRateLimiter("payroll", sensitiveLimit, time.Minute))
 					payrollHandler.RegisterRoutes(s)
+				})
+				erp.Group(func(s chi.Router) {
+					s.Use(rateLimiter.EndpointRateLimiter("bank-files", sensitiveLimit, time.Minute))
+					bankFilesHandler.RegisterRoutes(s)
 				})
 				erp.Group(func(s chi.Router) {
 					s.Use(rateLimiter.EndpointRateLimiter("fx", sensitiveLimit, time.Minute))
