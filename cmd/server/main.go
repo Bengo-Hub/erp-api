@@ -607,10 +607,7 @@ func run() error {
 					s.Use(rateLimiter.EndpointRateLimiter("payroll", sensitiveLimit, time.Minute))
 					payrollHandler.RegisterRoutes(s)
 				})
-				erp.Group(func(s chi.Router) {
-					s.Use(rateLimiter.EndpointRateLimiter("bank-files", sensitiveLimit, time.Minute))
-					bankFilesHandler.RegisterRoutes(s)
-				})
+				bankFilesHandler.LimitDownloads(rateLimiter.EndpointRateLimiter("bank-files", sensitiveLimit, time.Minute)).RegisterRoutes(erp)
 				erp.Group(func(s chi.Router) {
 					s.Use(rateLimiter.EndpointRateLimiter("fx", sensitiveLimit, time.Minute))
 					fxHandler.RegisterRoutes(s)
