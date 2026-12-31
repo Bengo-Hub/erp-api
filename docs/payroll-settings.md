@@ -127,6 +127,12 @@ Monthly Contribution**; `minimum_contribution` on the formula endpoints (omitted
 **Reliefs.** Personal and insurance relief are statutory and on by default. Switching Personal
 Relief off removes it from PAYE for that tenant only.
 
+## Bank payment files
+
+The templates of the files a company uploads to its bank are inherited the same way: built in, then
+changed by the platform owner, then by the company. A company keeps only the fields it changed, in
+`app_settings` key `payroll.bank_templates`. See [bank-payment-files.md](bank-payment-files.md).
+
 ## Who can change what
 
 - Tenant payroll managers: switch components and reliefs on or off, customise and revert.

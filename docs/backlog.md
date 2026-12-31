@@ -1,6 +1,6 @@
 # ERP API Backlog
 
-**Last updated:** 2026-10-16. Built by checking `docs/build-history.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. The budgets, planning, project costing and BI plan (`.claude/plans/budgets-planning-projects-bi-2026-09-27.md`) is complete for ERP; its items are listed under Done. UI gaps live in `erp/erp-ui/docs/backlog.md`.
+**Last updated:** 2026-12-31. Built by checking `docs/build-history.md` and `docs/integrations.md` against the code on `main`. Each item names the doc it came from. The budgets, planning, project costing and BI plan (`.claude/plans/budgets-planning-projects-bi-2026-09-27.md`) is complete for ERP; its items are listed under Done. UI gaps live in `erp/erp-ui/docs/backlog.md`.
 
 ## Find, Flip, Fix
 
@@ -15,6 +15,10 @@ Before planning or building any item here, research the products people already 
 - Money, rate, day and hour columns made before 30 December 2026 have no default in the database, only in the Ent schema. A new column of that kind needs `addedMoneyField` or `addedRateField`; give the old ones a default in one calm schema change, and drop the unused table `shift_rotations` with it. Source: 2026-12-30 release.
 - Statutory reports leave out a casual worker's or consultant's payslip that carries no statutory line. Decide per report whether it should name them with zero. Source: 2026-12-31 review.
 - An attendance deduction that still waits for its review is not named on the payroll preview. Source: 2026-12-31 review.
+- There is no step to record that payslips, casual payments, consultant vouchers or advances were paid outside the system. Nothing sets a casual payment to `paid`, and an advance has no paid out state. A bank file therefore only remembers which payments were in an earlier file. Source: 2026-12-31, [bank-payment-files.md](bank-payment-files.md).
+- A person without a staff record can only be paid by M-Pesa from a bank file. A bank account needs fields for it on the casual payment. Source: 2026-12-31, [bank-payment-files.md](bank-payment-files.md).
+- An approved casual payment cannot be changed, so one that was approved without a usable phone number has to be paid by hand. Refuse the approval, or let the phone number be corrected afterwards. Source: 2026-12-31, [bank-payment-files.md](bank-payment-files.md).
+- Bank file layouts for NCBA, Equity, Co-operative, Absa, Standard Chartered, Stanbic, DTB, I&M and Family Bank. None is published. Build one in when a customer brings the layout from the bank. Source: 2026-12-31, [bank-payment-files.md](bank-payment-files.md).
 
 ## Data clean-up (needs the database owner)
 
@@ -51,6 +55,7 @@ Before planning or building any item here, research the products people already 
 
 Source: [cash control and commerce backlog](https://github.com/Bengo-Hub/codevertex-private-docs/blob/main/shared-docs-internal/backlog/2026-12-cash-control-commerce-backlog.md) (private), raised from a client proposal in December 2026. Item numbers (C1, C2 ...) match that doc.
 
+- [x] Bank payment files (2026-12-31): one file per bank for salaries, casual work, consultant vouchers and advances, with templates a company can change. KCB and the M-PESA portal are built in. The bank and branch code of an employee's account are saved now. See [bank-payment-files.md](bank-payment-files.md).
 - [x] C16 (2026-12-29): exits with clearance list, final pay on the last payslip and certificate of service; grievances; staffing plan; succession; checklists a company can change. The default staff role no longer opens other people's payslips and private records. See [people-lifecycle.md](people-lifecycle.md).
 - [x] C16 (2026-12-29): the yearly cost of the staffing plan is shown against the salary budget in treasury (C15). The figure appears once treasury-api `de6bed5d` is deployed; until then the tile says it cannot be read.
 - [x] C16 (2026-12-29): assets a person holds (inventory-api owns them) on the employee page, the exit page, for whoever signs off a clearance point and on My Dashboard.
