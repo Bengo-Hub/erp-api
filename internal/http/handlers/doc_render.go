@@ -16,7 +16,9 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/exits"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
 // docRenderer renders contracts and document templates for the authenticated routes and the
@@ -36,6 +38,7 @@ func (d docRenderer) baseInput(ctx context.Context, tenantID uuid.UUID) employee
 			if b, err := d.branding.GetBySlug(ctx, slug); err == nil && b != nil {
 				in.CompanyName = b.Name
 				in.CompanyAddress = b.Address
+				in.CompanyContact = b.Contact()
 				in.CompanyKraPin = b.KraPin
 				in.PrimaryColor = b.PrimaryColor
 				in.LogoURL = b.LogoURL
@@ -48,12 +51,15 @@ func (d docRenderer) baseInput(ctx context.Context, tenantID uuid.UUID) employee
 // employeeInput adds an employee to a render input.
 func (d docRenderer) employeeInput(ctx context.Context, tenantID uuid.UUID, emp *ent.Employee, empType, jobTitle string) employees.ContractTermsInput {
 	in := d.baseInput(ctx, tenantID)
-	in.EmployeeName = employeeFullName(emp)
+	in.EmployeeName = people.FullName(emp)
 	in.JobTitle = jobTitle
 	in.IsDirector = emp.IsDirector
 	in.IsShareholder = emp.IsShareholder
 	in.EmploymentType = empType
 	in.Salary = d.emp.ContractSalary(ctx, tenantID, emp.ID)
+	if emp.EmployeeNumber != nil {
+		in.StaffNumber = *emp.EmployeeNumber
+	}
 	return in
 }
 
@@ -100,15 +106,19 @@ func (d docRenderer) template(ctx context.Context, tenantID uuid.UUID, key strin
 	return employees.RenderTemplate(v.BodyHTML, in), in, nil
 }
 
-// certificate renders a leaver's certificate of service from the company's template.
-func (d docRenderer) certificate(ctx context.Context, tenantID uuid.UUID, c *exits.Certificate) (string, employees.ContractTermsInput, error) {
+// certificate renders a leaver's certificate of service from the company's template, signed by whoever
+// issues it. A certificate that lacks one of the facts the law asks for is refused with what is missing.
+func (d docRenderer) certificate(ctx context.Context, tenantID uuid.UUID, c *exits.Certificate, by employees.Signatory) (string, employees.ContractTermsInput, error) {
 	v, err := d.tpl.EffectiveTemplate(ctx, tenantID, doctemplates.KeyCertificateOfService)
 	if err != nil {
 		return "", employees.ContractTermsInput{}, err
 	}
 	in := d.employeeInput(ctx, tenantID, c.Employee, employees.EmploymentPermanent, c.JobTitle)
-	in.Title, in.CompanySignsOnly = v.Title, true
+	in.Title, in.CompanySignsOnly, in.Signatory = v.Title, true, by
 	in.StartDate, in.LastDay, in.PlaceOfWork = c.StartDate, &c.LastDay, c.PlaceOfWork
+	if missing := c.Missing(in.CompanyAddress); len(missing) > 0 {
+		return "", in, refuse.Because("the certificate still lacks %s. Fill it in and try again", strings.Join(missing, ", "))
+	}
 	return employees.RenderTemplate(v.BodyHTML, in), in, nil
 }
 
@@ -119,7 +129,7 @@ func exportDocument(format string, in employees.ContractTermsInput, body string)
 		b, err := employees.RenderContractPDF(in, body)
 		return b, "application/pdf", err
 	case doctemplates.FormatDOCX:
-		b, err := docs.HTMLToDOCX(in.DocumentTitle(), in.CompanyName, body)
+		b, err := docs.HTMLToDOCX(in.DocumentTitle(), in.CompanyName, body+in.SignatureHTML())
 		return b, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", err
 	}
 	return nil, "", fmt.Errorf("unsupported format %q", format)

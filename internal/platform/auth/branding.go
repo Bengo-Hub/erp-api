@@ -30,6 +30,19 @@ type Branding struct {
 	AccentColor    string `json:"accent_color"`
 	KraPin         string `json:"kra_pin"`
 	Address        string `json:"address"`
+	ContactEmail   string `json:"contact_email"`
+	ContactPhone   string `json:"contact_phone"`
+}
+
+// Contact is how to reach the company on paper: phone and e-mail, as far as they are known.
+func (b *Branding) Contact() string {
+	parts := make([]string, 0, 2)
+	for _, v := range []string{b.ContactPhone, b.ContactEmail} {
+		if v = strings.TrimSpace(v); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, "  |  ")
 }
 
 // rawTenant mirrors the auth-api by-slug payload shape: brand colours live under brand_colors
@@ -45,14 +58,18 @@ type rawTenant struct {
 		Accent    string `json:"accent"`
 	} `json:"brand_colors"`
 	Metadata struct {
-		KraPin  string `json:"kra_pin"`
-		Address string `json:"address"`
+		KraPin       string `json:"kra_pin"`
+		Address      string `json:"address"`
+		ContactEmail string `json:"contact_email"`
+		ContactPhone string `json:"contact_phone"`
 	} `json:"metadata"`
 	// Flat fallbacks.
 	PrimaryColor   string `json:"primary_color"`
 	SecondaryColor string `json:"secondary_color"`
 	KraPin         string `json:"kra_pin"`
 	Address        string `json:"address"`
+	ContactEmail   string `json:"contact_email"`
+	ContactPhone   string `json:"contact_phone"`
 }
 
 func (r rawTenant) toBranding(slug string) *Branding {
@@ -71,6 +88,8 @@ func (r rawTenant) toBranding(slug string) *Branding {
 		AccentColor:    r.BrandColors.Accent,
 		KraPin:         pick(r.Metadata.KraPin, r.KraPin),
 		Address:        pick(r.Metadata.Address, r.Address),
+		ContactEmail:   pick(r.Metadata.ContactEmail, r.ContactEmail),
+		ContactPhone:   pick(r.Metadata.ContactPhone, r.ContactPhone),
 	}
 	return b
 }

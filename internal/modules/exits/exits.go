@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -623,6 +624,23 @@ type Certificate struct {
 	StartDate   *time.Time
 	LastDay     time.Time
 	PlaceOfWork string
+	HandledBy   uuid.UUID // the login that opened the exit; uuid.Nil when unknown
+}
+
+// Missing names the facts the law wants on a certificate that are not on record, with where they are
+// filled in: the employer's address, the start and the nature of the work (Employment Act s.51(2)).
+func (c *Certificate) Missing(companyAddress string) []string {
+	var out []string
+	if c.StartDate == nil {
+		out = append(out, "the start date (employee page, Employment)")
+	}
+	if strings.TrimSpace(c.JobTitle) == "" {
+		out = append(out, "the job title (employee page, Employment)")
+	}
+	if strings.TrimSpace(companyAddress) == "" {
+		out = append(out, "the company's address (company profile)")
+	}
+	return out
 }
 
 // Certificate collects the facts the certificate of service states (Employment Act s.51).
@@ -643,7 +661,11 @@ func (s *Service) Certificate(ctx context.Context, tenantID, id uuid.UUID) (*Cer
 		return nil, err
 	}
 	p := people[x.EmployeeID]
-	return &Certificate{Employee: e, JobTitle: p.JobTitle, StartDate: p.DateJoined, LastDay: x.LastWorkingDay, PlaceOfWork: p.Outlet}, nil
+	c := &Certificate{Employee: e, JobTitle: p.JobTitle, StartDate: p.DateJoined, LastDay: x.LastWorkingDay, PlaceOfWork: p.Outlet}
+	if x.CreatedBy != nil && !x.RequestedByEmployee {
+		c.HandledBy = *x.CreatedBy
+	}
+	return c, nil
 }
 
 // tell sends a notice to one login; people without a login are skipped.

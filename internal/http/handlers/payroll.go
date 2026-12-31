@@ -17,6 +17,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/lookups"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
@@ -1470,7 +1471,7 @@ func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UU
 	if c.EmployeeID != nil {
 		v["employee_id"] = c.EmployeeID
 		if emp, err := h.svc.GetEmployee(ctx, tenantID, *c.EmployeeID); err == nil && emp != nil {
-			v["employee_name"] = strings.TrimSpace(emp.FirstName + " " + emp.LastName)
+			v["employee_name"] = people.FullName(emp)
 			v["employee_number"] = emp.EmployeeNumber
 		}
 	}

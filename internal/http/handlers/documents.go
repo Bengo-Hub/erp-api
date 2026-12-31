@@ -267,13 +267,14 @@ func (h *DocumentsHandler) tenantInfo(ctx context.Context, tenantID uuid.UUID) a
 
 // ReportToDocumentSvc adapts + generates a report export. It is exported on
 // DocumentsHandler so ReportsHandler can reuse the same branding/adapter/generate path.
-func (h *DocumentsHandler) GenerateReport(ctx context.Context, tenantID uuid.UUID, rep *reports.Report, format docs.Format) ([]byte, string, string, error) {
+func (h *DocumentsHandler) GenerateReport(ctx context.Context, tenantID uuid.UUID, rep *reports.Report, format docs.Format, sign func(*docs.Document)) ([]byte, string, string, error) {
 	ti := h.tenantInfo(ctx, tenantID)
 	docNumber := ""
 	if num, err := h.seq.GenerateNumber(ctx, tenantID, docseq.DocTypePayrollReport); err == nil {
 		docNumber = num
 	}
 	doc := adapters.ReportToDocument(rep, docNumber, ti)
+	sign(doc)
 	body, mime, err := h.docs.Generate(doc, format)
 	if err != nil {
 		return nil, "", "", err

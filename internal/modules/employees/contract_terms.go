@@ -1,34 +1,26 @@
 package employees
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"html"
-	"io"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/go-pdf/fpdf"
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/contract"
+	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 )
 
 // This file implements tenant-scoped, editable employment-contract content:
 //   1. a DEFAULT employment-terms HTML body generated from tenant + employee + employment type
 //      (director/shareholder remuneration + exit follow the Companies Act 2015; permanent staff
 //      follow the Employment Act 2007), and
-//   2. a branded PDF renderer that reuses the go-pdf/fpdf engine (the same library the docs
-//      module uses) — company letterhead + the HTML body via a basic HTML writer + signatures.
-//
-// fpdf's built-in HTMLBasic writer only understands <b>/<i>/<u>/<br>/<a>. The block tags this
-// module emits (<h3>/<p>/<ul>/<li>) are rendered by renderHTMLBody below, which tokenizes with
-// fpdf.HTMLBasicTokenize and degrades unknown tags gracefully (see NOTE at renderHTMLBody).
+//   2. the branded PDF of such a body, printed by docs.LetterPDF.
 
 // Employment types (drive the remuneration + termination/exit clauses).
 const (
@@ -112,8 +104,24 @@ type ContractTermsInput struct {
 	LastDay     *time.Time
 	PlaceOfWork string
 
+	// StaffNumber fills {{staff_number}}, CompanyContact {{company_contact}} and the letterhead.
+	StaffNumber    string
+	CompanyContact string
+
+	// Subtitle is a small line under the title.
+	Subtitle string
+
 	// CompanySignsOnly leaves the employee's signature line out (a certificate, not an agreement).
 	CompanySignsOnly bool
+
+	// Signatory signs for the company. Blank parts print as lines to fill in by hand.
+	Signatory Signatory
+}
+
+// Signatory is the person who signs a document for the company.
+type Signatory struct {
+	Name, Position string
+	Signature      []byte // PNG
 }
 
 // Officer pay policy values.
@@ -328,12 +336,14 @@ const (
 	PhStartDate          = "start_date"
 	PhLastDay            = "last_day"
 	PhPlaceOfWork        = "place_of_work"
+	PhStaffNumber        = "staff_number"
+	PhCompanyContact     = "company_contact"
 )
 
 // Placeholders lists every placeholder a template may use, in display order.
 func Placeholders() []string {
 	return []string{PhCompanyName, PhCompanyAddress, PhEmployeeName, PhRoleTitle, PhRoleDuties,
-		PhRemunerationClause, PhGovernanceClauses, PhDate, PhStartDate, PhLastDay, PhPlaceOfWork}
+		PhRemunerationClause, PhGovernanceClauses, PhDate, PhStartDate, PhLastDay, PhPlaceOfWork, PhStaffNumber, PhCompanyContact}
 }
 
 var placeholderRe = regexp.MustCompile(`\{\{\s*([a-z_]+)\s*\}\}`)
@@ -353,15 +363,21 @@ func RenderTemplate(body string, in ContractTermsInput) string {
 		PhStartDate:          longDate(in.StartDate),
 		PhLastDay:            longDate(in.LastDay),
 		PhPlaceOfWork:        esc(firstNonBlank(in.PlaceOfWork, firstNonBlank(in.CompanyAddress, in.companyName()))),
+		PhStaffNumber:        esc(in.StaffNumber),
+		PhCompanyContact:     esc(in.CompanyContact),
 	}
-	return placeholderRe.ReplaceAllStringFunc(body, func(m string) string {
+	filled := placeholderRe.ReplaceAllStringFunc(body, func(m string) string {
 		name := placeholderRe.FindStringSubmatch(m)[1]
 		if v, ok := vals[name]; ok {
 			return v
 		}
 		return m
 	})
+	return emptyFactRe.ReplaceAllString(filled, "")
 }
+
+// emptyFactRe is a row of a fact table whose value is not known: it is left out.
+var emptyFactRe = regexp.MustCompile(`<tr>\s*<td>[^<]*</td>\s*<td>\s*(?:<b>\s*</b>)?\s*</td>\s*</tr>`)
 
 // longDate writes a date out; a blank line stands for one that is not known, to fill in by hand.
 func longDate(t *time.Time) string {
@@ -704,199 +720,42 @@ func (s *Service) SaveContractTerms(ctx context.Context, tenantID, employeeID uu
 	return c.Update().SetTermsHTML(termsHTML).Save(ctx)
 }
 
-// ---- Branded PDF rendering (reuses the go-pdf/fpdf engine) ----
+// ---- PDF ----
 
-// RenderContractPDF renders the given HTML terms body into a branded A4 PDF: company letterhead
-// (logo + name + address + KRA PIN), the document title, the HTML body, and Employer/Employee
-// signature lines. Returns the PDF bytes.
+// RenderContractPDF prints a rendered body on the company's letterhead with the signature blocks: the
+// employer and the person, or the employer alone for a certificate.
 func RenderContractPDF(in ContractTermsInput, termsHTML string) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
-	const margin = 18.0
-	pdf.SetMargins(margin, 16, margin)
-	pdf.SetAutoPageBreak(true, 18)
-	pdf.SetTitle(in.DocumentTitle(), true)
-	pdf.AddPage()
-	pageW, pageH := pdf.GetPageSize()
-	tr := pdf.UnicodeTranslatorFromDescriptor("")
-	pr, pg, pb := hexToRGB(in.PrimaryColor)
-
-	// Letterhead: logo (left), company block (right).
-	if logo, logoType := fetchLogoBytes(in.LogoURL); len(logo) > 0 {
-		if info := pdf.RegisterImageOptionsReader("logo", fpdf.ImageOptions{ImageType: logoType}, bytes.NewReader(logo)); info != nil && info.Height() > 0 {
-			logoH := 18.0
-			logoW := logoH * info.Width() / info.Height()
-			pdf.ImageOptions("logo", margin, 12, logoW, logoH, false, fpdf.ImageOptions{ImageType: logoType}, 0, "")
-		}
-	}
-	pdf.SetY(12)
-	pdf.SetFont("Helvetica", "B", 16)
-	pdf.SetTextColor(pr, pg, pb)
-	pdf.CellFormat(0, 8, tr(in.companyName()), "", 2, "R", false, 0, "")
-	pdf.SetFont("Helvetica", "", 8.5)
-	pdf.SetTextColor(90, 90, 90)
-	if in.CompanyAddress != "" {
-		pdf.CellFormat(0, 4.4, tr(in.CompanyAddress), "", 2, "R", false, 0, "")
-	}
-	if in.CompanyKraPin != "" {
-		pdf.CellFormat(0, 4.4, tr("KRA PIN: "+in.CompanyKraPin), "", 2, "R", false, 0, "")
-	}
-
-	// Divider under the letterhead.
-	y := pdf.GetY() + 3
-	if y < 34 {
-		y = 34
-	}
-	pdf.SetDrawColor(pr, pg, pb)
-	pdf.SetLineWidth(0.6)
-	pdf.Line(margin, y, pageW-margin, y)
-
-	// Document title.
-	pdf.SetY(y + 6)
-	pdf.SetFont("Helvetica", "B", 14)
-	pdf.SetTextColor(30, 30, 30)
-	pdf.CellFormat(0, 8, tr(strings.ToUpper(in.DocumentTitle())), "", 1, "C", false, 0, "")
-	pdf.Ln(3)
-
-	// HTML body.
-	renderHTMLBody(pdf, termsHTML, pr, pg, pb, tr)
-
-	// Signature lines (Employer / Employee), on a fresh page if we are near the bottom.
-	if pdf.GetY() > pageH-50 {
-		pdf.AddPage()
-	} else {
-		pdf.Ln(16)
-	}
-	drawSignatureLines(pdf, in, margin, pageW, tr)
-
-	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
-		return nil, fmt.Errorf("employees: contract pdf output: %w", err)
-	}
-	return buf.Bytes(), nil
-}
-
-// renderHTMLBody writes a basic-HTML body into the PDF. It reuses fpdf.HTMLBasicTokenize and
-// handles the block tags this module emits.
-//
-// NOTE: fpdf's built-in HTMLBasic writer only supports <b>/<i>/<u>/<br>/<a>. To render the
-// semantic body (<h3>/<p>/<ul>/<li>) we tokenize and drive fpdf directly. Any tag not listed
-// below (e.g. tables, images, headings other than h3) degrades to plain flowed text — its inner
-// text is still printed, only without special styling.
-func renderHTMLBody(pdf *fpdf.Fpdf, htmlStr string, pr, pg, pb int, tr func(string) string) {
-	const lh = 5.0
-	size := 10.0
-	bold, italic := 0, 0
-	atLineStart := true
-
-	apply := func() {
-		style := ""
-		if bold > 0 {
-			style += "B"
-		}
-		if italic > 0 {
-			style += "I"
-		}
-		pdf.SetFont("Helvetica", style, size)
-	}
-	apply()
-	pdf.SetTextColor(25, 25, 25)
-
-	for _, el := range fpdf.HTMLBasicTokenize(htmlStr) {
-		switch el.Cat {
-		case 'T':
-			txt := collapseWS(html.UnescapeString(el.Str))
-			if atLineStart {
-				txt = strings.TrimLeft(txt, " ")
-			}
-			if txt == "" {
-				continue
-			}
-			pdf.Write(lh, tr(txt))
-			atLineStart = false
-		case 'O':
-			switch el.Str {
-			case "h1", "h2", "h3", "h4":
-				pdf.Ln(lh * 1.6)
-				size = map[string]float64{"h1": 14, "h2": 12.5, "h3": 11.5, "h4": 10.5}[el.Str]
-				bold++
-				apply()
-				pdf.SetTextColor(pr, pg, pb)
-				atLineStart = true
-			case "ul", "ol":
-				pdf.Ln(lh * 0.4)
-				atLineStart = true
-			case "li":
-				pdf.Ln(lh)
-				apply()
-				pdf.Write(lh, tr("  •  "))
-				atLineStart = false
-			case "b", "strong":
-				bold++
-				apply()
-			case "i", "em":
-				italic++
-				apply()
-			case "br":
-				pdf.Ln(lh)
-				atLineStart = true
-			}
-		case 'C':
-			switch el.Str {
-			case "h1", "h2", "h3", "h4":
-				bold--
-				size = 10.0
-				apply()
-				pdf.SetTextColor(25, 25, 25)
-				pdf.Ln(lh)
-				atLineStart = true
-			case "p":
-				pdf.Ln(lh * 1.5)
-				atLineStart = true
-			case "ul", "ol":
-				pdf.Ln(lh * 0.6)
-				atLineStart = true
-			case "b", "strong":
-				bold--
-				apply()
-			case "i", "em":
-				italic--
-				apply()
-			}
-		}
-	}
-}
-
-// drawSignatureLines draws the Employer (left) and Employee (right) signature blocks.
-func drawSignatureLines(pdf *fpdf.Fpdf, in ContractTermsInput, margin, pageW float64, tr func(string) string) {
-	colW := (pageW - 2*margin - 12) / 2
-	rightX := margin + colW + 12
-	y := pdf.GetY()
-
-	line := func(x float64) {
-		pdf.SetDrawColor(120, 120, 120)
-		pdf.SetLineWidth(0.3)
-		pdf.Line(x, y+8, x+colW, y+8)
-	}
-	line(margin)
-
-	label := func(x float64, l, v string) {
-		pdf.SetXY(x, y+9)
-		pdf.SetFont("Helvetica", "B", 9)
-		pdf.SetTextColor(40, 40, 40)
-		pdf.CellFormat(colW, 5, tr(l), "", 2, "L", false, 0, "")
-		pdf.SetFont("Helvetica", "", 8.5)
-		pdf.SetTextColor(90, 90, 90)
-		if v != "" {
-			pdf.CellFormat(colW, 4.4, tr(v), "", 2, "L", false, 0, "")
-		}
-		pdf.CellFormat(colW, 4.4, tr("Signature / Date"), "", 2, "L", false, 0, "")
-	}
-	label(margin, "For and on behalf of the Employer", in.companyName())
+	employer := docs.LetterSigner{For: "For and on behalf of " + in.companyName(), Name: in.Signatory.Name, Position: in.Signatory.Position, Signature: in.Signatory.Signature}
+	letter := docs.Letter{Company: in.companyName(), Address: in.CompanyAddress, Contact: in.CompanyContact, TaxPIN: in.CompanyKraPin,
+		LogoURL: in.LogoURL, PrimaryColor: in.PrimaryColor, Title: in.DocumentTitle(), Subtitle: in.Subtitle}
 	if in.CompanySignsOnly {
-		return
+		if employer.Name != "" {
+			employer.Date = in.date().Format("2 January 2006")
+		}
+		letter.Signers = []docs.LetterSigner{employer}
+	} else {
+		letter.Signers = []docs.LetterSigner{employer, {For: "The " + appointee(in.EmploymentType), Name: in.employeeName()}}
 	}
-	line(rightX)
-	label(rightX, "The "+appointee(in.EmploymentType), in.employeeName())
+	return docs.LetterPDF(letter, termsHTML)
+}
+
+// SignatureHTML is the signature block of a version that cannot be printed by RenderContractPDF, such
+// as the Word file.
+func (in ContractTermsInput) SignatureHTML() string {
+	block := func(who, name, position string) string {
+		line := "______________________________"
+		return "<p><br></p><p><b>" + esc(who) + "</b></p><p>Signature: " + line + "</p><p>Name: " + esc(firstNonBlank(name, line)) +
+			"</p>" + position + "<p>Date: " + line + "</p>"
+	}
+	position := ""
+	if in.Signatory.Position != "" {
+		position = "<p>Position: " + esc(in.Signatory.Position) + "</p>"
+	}
+	out := block("For and on behalf of "+in.companyName(), in.Signatory.Name, position)
+	if !in.CompanySignsOnly {
+		out += block("The "+appointee(in.EmploymentType), in.employeeName(), "")
+	}
+	return out
 }
 
 // ---- small helpers (self-contained; no new dependencies) ----
@@ -910,58 +769,3 @@ func firstNonBlank(a, b string) string {
 
 // esc HTML-escapes dynamic text before embedding it into the generated terms HTML.
 func esc(s string) string { return html.EscapeString(s) }
-
-// collapseWS collapses runs of whitespace to a single space.
-func collapseWS(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// hexToRGB parses a "#rrggbb" hex color, returning a default indigo (99,102,241) on any failure.
-func hexToRGB(hex string) (int, int, int) {
-	hex = strings.TrimPrefix(strings.TrimSpace(hex), "#")
-	if len(hex) == 3 {
-		hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
-	}
-	if len(hex) != 6 {
-		return 99, 102, 241
-	}
-	var r, g, b int
-	if _, err := fmt.Sscanf(hex, "%02x%02x%02x", &r, &g, &b); err != nil {
-		return 99, 102, 241
-	}
-	return r, g, b
-}
-
-// fetchLogoBytes downloads the tenant logo and reports its fpdf image type ("PNG"/"JPG"/"GIF").
-// Returns nil on any failure (graceful degradation — the PDF renders without a logo). Mirrors the
-// docs module's own logo fetch.
-func fetchLogoBytes(logoURL string) ([]byte, string) {
-	if strings.TrimSpace(logoURL) == "" {
-		return nil, ""
-	}
-	resp, err := http.Get(logoURL) //nolint:gosec // URL from trusted auth-api branding
-	if err != nil {
-		return nil, ""
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, ""
-	}
-	b, err := io.ReadAll(resp.Body)
-	if err != nil || len(b) == 0 {
-		return nil, ""
-	}
-	return b, imgType(b)
-}
-
-// imgType detects the fpdf image type from magic bytes.
-func imgType(b []byte) string {
-	switch {
-	case len(b) >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G':
-		return "PNG"
-	case len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF:
-		return "JPG"
-	case len(b) >= 3 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F':
-		return "GIF"
-	default:
-		return "PNG"
-	}
-}

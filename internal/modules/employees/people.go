@@ -11,6 +11,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 )
 
 // Person is who an employee is, for the lists of other HR modules (exits, grievances, succession).
@@ -38,7 +39,7 @@ func (s *Service) People(ctx context.Context, tenantID uuid.UUID, ids ...uuid.UU
 		return out, nil
 	}
 	rows, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.IDIn(ids...)).
-		Select(employee.FieldID, employee.FieldFirstName, employee.FieldLastName, employee.FieldEmployeeNumber,
+		Select(employee.FieldID, employee.FieldFirstName, employee.FieldLastName, employee.FieldMetadata, employee.FieldEmployeeNumber,
 			employee.FieldOutletID, employee.FieldUserID, employee.FieldTerminated).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("employees: people: %w", err)
@@ -46,7 +47,7 @@ func (s *Service) People(ctx context.Context, tenantID uuid.UUID, ids ...uuid.UU
 	found := make([]uuid.UUID, 0, len(rows))
 	outlets, depts, titles := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
 	for _, e := range rows {
-		p := Person{ID: e.ID, Name: strings.TrimSpace(e.FirstName + " " + e.LastName), OutletID: e.OutletID,
+		p := Person{ID: e.ID, Name: people.FullName(e), OutletID: e.OutletID,
 			UserID: e.UserID, Terminated: e.Terminated}
 		if e.EmployeeNumber != nil {
 			p.EmployeeNumber = *e.EmployeeNumber

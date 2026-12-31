@@ -43,7 +43,12 @@ last month is paid. The `terminated` field of `PUT /hrm/employees/{id}` stays fo
    is closed (`auth.user.deactivated`), which every service that keeps logins follows. The last active
    administrator of a company keeps the login, and HR has to name another one first.
 5. The certificate of service prints from the document template `letter:certificate_of_service`. It carries
-   only what section 51 of the Employment Act lists and says nothing on conduct.
+   only what section 51 of the Employment Act lists and says nothing on conduct or on why the person left.
+   The Act asks for the employer's name and address, the nature of the work, the place of work and both
+   dates, so the certificate is refused with a clear message while the start date, the job title or the
+   company's address is missing. It is signed by the staff member who prints it, else by whoever opened the
+   exit, with the job title and the signature from their account; with neither, the lines stay blank to be
+   signed by hand.
 
 Reinstating a person clears the exit, brings back the contract that the exit ended and opens the login again.
 The till PIN is set anew in POS.

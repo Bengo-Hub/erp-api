@@ -442,6 +442,7 @@ func run() error {
 		WithNotifications(notices).
 		WithTreasury(treasuryClient).
 		WithSignatures(approvalsSvc, signatureSvc)
+	exitsHandler.WithSignatures(orm, signatureSvc)
 	reportsHandler.SetDocuments(documentsHandler) // enable /reports/{type}/export
 
 	// Sprint 4: slim business config (company settings + document numbering).

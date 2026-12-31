@@ -20,6 +20,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/treasury"
 )
@@ -48,7 +49,7 @@ func (h *DocumentsHandler) consultantVoucherView(ctx context.Context, tenantID u
 		out["period"] = v.Period.Format("2006-01-02")
 	}
 	if emp, err := h.payroll.GetEmployee(ctx, tenantID, v.EmployeeID); err == nil && emp != nil {
-		out["name"] = strings.TrimSpace(emp.FirstName + " " + emp.LastName)
+		out["name"] = people.FullName(emp)
 		out["employee_name"] = out["name"]
 	}
 	return out
@@ -256,7 +257,7 @@ func (h *DocumentsHandler) voucherDocument(ctx context.Context, tenantID uuid.UU
 	ti := h.tenantInfo(ctx, tenantID)
 	name := ""
 	if emp, err := h.payroll.GetEmployee(ctx, tenantID, v.EmployeeID); err == nil && emp != nil {
-		name = strings.TrimSpace(emp.FirstName + " " + emp.LastName)
+		name = people.FullName(emp)
 	}
 	docDate := v.CreatedAt
 	if v.Period != nil {
@@ -365,7 +366,7 @@ func (h *DocumentsHandler) EmailConsultantVouchers(w http.ResponseWriter, r *htt
 		if msg == "" {
 			msg = "Please find attached your payment voucher."
 		}
-		body := fmt.Sprintf("<p>Dear %s,</p><p>%s</p><p>Regards,<br/>Accounts Payable</p>", strings.TrimSpace(emp.FirstName+" "+emp.LastName), msg)
+		body := fmt.Sprintf("<p>Dear %s,</p><p>%s</p><p>Regards,<br/>Accounts Payable</p>", people.FullName(emp), msg)
 		req := events.EmailRequest{
 			To:      []string{emp.Email},
 			Subject: "Payment Voucher " + v.DocNumber,

@@ -211,12 +211,17 @@ sales commission. Staff types keep their own clauses. The policy replaced the sh
 
 **Templates.** Keys are `contract:<employment type>` (director, shareholder, director_shareholder,
 permanent, contractor, casual, internship), `letter:certificate_of_service` (with `{{start_date}}`,
-`{{last_day}}` and `{{place_of_work}}`) and `governance:shareholders_agreement`. A contract body
+`{{last_day}}`, `{{place_of_work}}`, `{{staff_number}}` and `{{company_contact}}`) and `governance:shareholders_agreement`. A contract body
 resolves in this order: the employee's saved `Contract.terms_html`, the company template, the platform
 template, the built-in template. Placeholders are filled server-side with HTML escaping:
 `{{company_name}}`, `{{company_address}}`, `{{employee_name}}`, `{{role_title}}`, `{{role_duties}}`,
 `{{remuneration_clause}}`, `{{governance_clauses}}` and `{{date}}`. An unknown placeholder is left as
-written so the author notices it. Scripts are rejected on save.
+written so the author notices it. A table row whose value is unknown is left out. Scripts are rejected on
+save. Every letter and contract prints through `docs.LetterPDF` (letterhead, headings, lists, tables,
+signature lines).
+
+**Names.** `people.FullName` is the one way to write a person's name on a document: first, middle and last.
+The middle name lives in the employee's metadata.
 
 | Method and path | Permission | Body |
 |---|---|---|
@@ -341,6 +346,12 @@ prints the fixed copy. An approval with nothing recorded (made before copies exi
 user's current signature. One recorded as unsigned stays blank, and one with only a version prints
 the current signature while it is still that version, so a later signature never appears on it. A copy that cannot be read, or an image fpdf cannot
 decode, leaves the line blank and never fails the document.
+
+**Prepared By.** A payslip and the muster roll name whoever ran the payroll of the month: the company's
+own staff first (the login on the payslip, then the logins of the month's completed runs, latest first),
+and only then a login without a staff record there. A run that support started again therefore keeps the
+name of the company's HR officer. A consultant voucher names who made it, and any other report whoever
+exports it. The tenant's default signatory prints when nobody is known (`internal/http/handlers/signers.go`).
 
 **Tenant purge.** A confirmed `tenant.purge` deletes the tenant's copies from object storage first,
 while the rows still name them, then the rows. Each copy gets three tries; one that still fails is
