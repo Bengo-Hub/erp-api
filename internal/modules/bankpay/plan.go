@@ -130,8 +130,17 @@ func (s *Service) Plan(ctx context.Context, tenantID uuid.UUID, req Request) (*P
 // line is a payment together with what it settles.
 type line struct {
 	bankfile.Payment
-	employee uuid.UUID
-	ids      []uuid.UUID
+	payee string // tells one person from another
+	ids   []uuid.UUID
+}
+
+// payee is the staff record. Without one it is the name with the phone number, so the same person
+// is one payee, and two people with one name or one phone are two.
+func (d Due) payee() string {
+	if d.EmployeeID != uuid.Nil {
+		return d.EmployeeID.String()
+	}
+	return strings.ToLower(strings.Join(strings.Fields(d.Name), " ")) + "|" + bankfile.Phone(d.Phone, "")
 }
 
 func (p *Plan) fill(req Request, dues []Due, everybody map[uuid.UUID]*person, earlier map[uuid.UUID]time.Time) {
@@ -146,6 +155,9 @@ func (p *Plan) fill(req Request, dues []Due, everybody map[uuid.UUID]*person, ea
 	sent := 0
 	for _, d := range dues {
 		who := everybody[d.EmployeeID]
+		if d.EmployeeID == uuid.Nil {
+			who = named(d)
+		}
 		if who == nil {
 			d.Currency = cmp.Or(d.Currency, p.Currency)
 			why := d.Out
@@ -187,7 +199,7 @@ func (p *Plan) fill(req Request, dues []Due, everybody map[uuid.UUID]*person, ea
 		if d.Sent {
 			sent++
 		}
-		lines = append(lines, line{Payment: pay, employee: d.EmployeeID, ids: []uuid.UUID{d.ID}})
+		lines = append(lines, line{Payment: pay, payee: d.payee(), ids: []uuid.UUID{d.ID}})
 	}
 	if req.Merge {
 		lines = merged(lines)
@@ -212,13 +224,13 @@ func (p *Plan) fill(req Request, dues []Due, everybody map[uuid.UUID]*person, ea
 // merged adds up the payments that go to the same person the same way.
 func merged(lines []line) []line {
 	type key struct {
-		employee uuid.UUID
-		mobile   bool
+		payee  string
+		mobile bool
 	}
 	at := map[key]int{}
 	var out []line
 	for _, l := range lines {
-		k := key{l.employee, l.Mobile}
+		k := key{l.payee, l.Mobile}
 		if i, ok := at[k]; ok {
 			out[i].Amount = out[i].Amount.Add(l.Amount)
 			out[i].ids = append(out[i].ids, l.ids...)
@@ -232,7 +244,7 @@ func merged(lines []line) []line {
 
 // sharedAccounts names different people who are paid to one account or phone.
 func sharedAccounts(lines []line) []string {
-	names := map[string]map[uuid.UUID]string{}
+	names := map[string]map[string]string{}
 	var order []string
 	for _, l := range lines {
 		account := l.Account
@@ -240,10 +252,10 @@ func sharedAccounts(lines []line) []string {
 			account = bankfile.Phone(account, "")
 		}
 		if names[account] == nil {
-			names[account] = map[uuid.UUID]string{}
+			names[account] = map[string]string{}
 			order = append(order, account)
 		}
-		names[account][l.employee] = l.Name
+		names[account][l.payee] = l.Name
 	}
 	var out []string
 	for _, account := range order {

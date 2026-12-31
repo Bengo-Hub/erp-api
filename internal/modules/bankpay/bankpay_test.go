@@ -214,6 +214,58 @@ func TestBankPay(t *testing.T) {
 		}
 	})
 
+	// Rubbish collection or a repair: the person is only named on the payment and has no staff record.
+	t.Run("named workers", func(t *testing.T) {
+		co := newCompany(t, client, uuid.Nil, fakeTreasury{})
+		pay := func(name, phone, id, amount, option string, status casualpayment.Status) {
+			co.c.CasualPayment.Create().SetTenantID(co.tenant).SetWorkerName(name).SetWorkerPhone(phone).SetWorkerIDNumber(id).
+				SetAmount(money(amount)).SetPayrollMonth(december).SetStatus(status).SetPaymentOption(option).SaveX(co.ctx)
+		}
+		approved := casualpayment.StatusApproved
+		pay("Collector Mfano", "0712 000 001", "00112233", "1500", "mobile_money", approved)
+		pay("collector  mfano ", "254712000001", "00112233", "500", "", approved)
+		pay("Painter Mfano", "0712000002", "", "3000", "", approved)
+		pay("Helper Mfano", "0712000002", "", "100", "", approved)
+		pay("Nophone Mfano", "", "", "10", "", approved)
+		pay("Shortphone Mfano", "12345", "", "10", "mobile_money", approved)
+		pay("Banker Mfano", "0712000003", "", "10", "bank_transfer", approved)
+		pay("Casher Mfano", "0712000004", "", "10", "cash", approved)
+		pay("Waiter Mfano", "0712000005", "", "10", "", casualpayment.StatusPending)
+		pay("", "0712000006", "", "10", "", approved)
+
+		req := kcb(SourceCasual)
+		if p := co.plan(req); len(p.Batch.Payments) != 4 || len(p.Warnings) != 1 {
+			t.Fatalf("%d payments, warnings %q", len(p.Batch.Payments), p.Warnings)
+		}
+		req.Merge = true
+		p := co.plan(req)
+		if got, want := left(p), "Nophone: no_phone, Shortphone: no_phone, Banker: no_record, Casher: cash, Waiter: not_approved, No name: no_payee"; !sameWords(got, want) {
+			t.Fatalf("left out %q, want %q", got, want)
+		}
+		for _, l := range p.LeftOut {
+			if l.Name == "Nophone Mfano" && l.Text != "No M-Pesa number" {
+				t.Fatalf("no phone number: %q", l.Text)
+			}
+		}
+		// Two people with one phone stay two lines, and the page says so.
+		if len(p.Batch.Payments) != 3 || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "Helper Mfano, Painter Mfano") {
+			t.Fatalf("%d payments, warnings %q", len(p.Batch.Payments), p.Warnings)
+		}
+		if first := p.Batch.Payments[0]; first.IDNumber != "00112233" || !first.Amount.Equal(money("2000")) {
+			t.Fatalf("one person in two payments: %+v", first)
+		}
+		f, err := co.svc.Download(co.ctx, co.tenant, uuid.New(), req, p.Total)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := func(name, phone, amount string) string {
+			return "0011223344\t01100\t" + name + " Mfano\tMpesa\tMpesa\t99999\t" + phone + "\t" + amount + "\r\n"
+		}
+		if want := kcbHead + row("Collector", "254712000001", "2000.00") + row("Helper", "254712000002", "100.00") + row("Painter", "254712000002", "3000.00"); string(f.Body) != want {
+			t.Fatalf("got\n%q\nwant\n%q", f.Body, want)
+		}
+	})
+
 	t.Run("filters and warnings", func(t *testing.T) {
 		co := newCompany(t, client, uuid.Nil, fakeTreasury{})
 		bank, phone := co.person("Bank", "S-1", "bank_transfer", ""), co.person("Phone", "S-2", "mpesa_b2c", "0712000000")

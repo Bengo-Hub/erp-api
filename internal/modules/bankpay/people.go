@@ -34,6 +34,13 @@ type person struct {
 	phone   string
 }
 
+// named is somebody without a staff record. All that is known of them is on the payment.
+func named(d Due) *person {
+	return &person{Employee: &ent.Employee{FirstName: d.Name, NationalID: d.IDNumber}, phone: d.Phone}
+}
+
+func (p person) onStaff() bool { return p.ID != uuid.Nil }
+
 func (p person) name() string { return strings.TrimSpace(p.FirstName + " " + p.LastName) }
 
 func (p person) number() string {
@@ -145,10 +152,16 @@ func (p *person) payment(d Due) (bankfile.Payment, Reason) {
 	if method == "" && p.salary != nil {
 		method = p.salary.PreferredPayoutMethod
 	}
+	if method == "" && !p.onStaff() {
+		method = "mobile_money"
+	}
 	switch method {
 	case "":
 		out.Mobile = p.account == nil
 	case "bank_transfer", "equity_bank":
+		if !p.onStaff() {
+			return out, Reason{"no_record", "To be paid to a bank account, which only works for somebody with a staff record. Pay by M-Pesa, or add them to the staff"}
+		}
 	case "mpesa_b2c", "paystack_mobile", "mobile_money":
 		out.Mobile = true
 	case "cash":

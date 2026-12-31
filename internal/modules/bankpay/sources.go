@@ -3,6 +3,7 @@ package bankpay
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -36,14 +37,16 @@ type Query struct {
 type Due struct {
 	ID         uuid.UUID
 	EmployeeID uuid.UUID // who gets the money; uuid.Nil when nobody on the staff does
-	Name       string    // for somebody without a staff record
-	Amount     decimal.Decimal
-	Currency   string // blank for the currency of the person's salary
-	Method     string // blank for the person's own payout method
-	Reference  string // blank for the staff number
-	Narration  string
-	Out        Reason // why it is not paid, when that is already known
-	Sent       bool   // also handed to Treasury for payment
+	// Name, Phone and IDNumber are of somebody without a staff record.
+	Name, Phone, IDNumber string
+
+	Amount    decimal.Decimal
+	Currency  string // blank for the currency of the person's salary
+	Method    string // blank for the person's own payout method
+	Reference string // blank for the staff number
+	Narration string
+	Out       Reason // why it is not paid, when that is already known
+	Sent      bool   // also handed to Treasury for payment
 }
 
 // source finds the payments of one kind.
@@ -89,7 +92,8 @@ func payrollDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Que
 }
 
 // casualDues are the casual payments of a month. A worker somebody else paid already is not paid
-// again: the money goes to the person who paid them, unless they used an advance for it.
+// again: the money goes to the person who paid them, unless they used an advance for it. A direct
+// payment can also be to somebody without a staff record, who is only named on the payment.
 func casualDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Query) ([]Due, error) {
 	find := orm.CasualPayment.Query().Where(casualpayment.TenantID(tenantID), casualpayment.DeleteStatus(false),
 		inMonth(q.Month, casualpayment.FieldPayrollMonth, casualpayment.FieldPaymentDate, casualpayment.FieldWorkDate, casualpayment.FieldCreatedAt))
@@ -105,9 +109,11 @@ func casualDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Quer
 	}
 	out := make([]Due, 0, len(rows))
 	for _, r := range rows {
-		d := Due{ID: r.ID, Name: r.WorkerName, Amount: r.Amount, Currency: q.Currency, Method: r.PaymentOption, Narration: "Casual work " + q.Month.Format("January 2006")}
+		d := Due{ID: r.ID, Name: strings.TrimSpace(r.WorkerName), Phone: strings.TrimSpace(r.WorkerPhone), IDNumber: strings.TrimSpace(r.WorkerIDNumber),
+			Amount: r.Amount, Currency: q.Currency, Method: r.PaymentOption, Narration: "Casual work " + q.Month.Format("January 2006")}
 		payee := r.EmployeeID
-		if r.SettlementMode == casualpayment.SettlementModeReimburseEngager {
+		refund := r.SettlementMode == casualpayment.SettlementModeReimburseEngager
+		if refund {
 			payee = r.EngagedByEmployeeID
 			d.Narration = "Refund for casual work"
 		}
@@ -119,10 +125,12 @@ func casualDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Quer
 			d.Out = alreadyPaid
 		case r.Status != casualpayment.StatusApproved:
 			d.Out = notApproved
-		case r.SettlementMode == casualpayment.SettlementModeReimburseEngager && r.ImprestAdvanceID != nil:
+		case refund && r.ImprestAdvanceID != nil:
 			d.Out = Reason{"from_advance", "Paid from an advance"}
-		case payee == nil:
-			d.Out = Reason{"no_payee", "Nobody on the staff is named to get this money"}
+		case refund && payee == nil:
+			d.Out = Reason{"no_payee", "It does not say who paid this worker and gets the money back"}
+		case payee == nil && d.Name == "":
+			d.Out = Reason{"no_payee", "Nobody is named to get this money"}
 		}
 		out = append(out, d)
 	}
