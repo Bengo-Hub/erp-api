@@ -3,9 +3,9 @@ package docs
 // templateProfile drives which sections the shared base renderer emits for a given
 // document type. The base pipeline (header, company/meta strip, parties, signatures,
 // footer) is shared by EVERY document; the profile selects the per-type body so each
-// renders the right sections — e.g. a payslip drops the How-to-Pay/amount banner and
-// renders an earnings-vs-deductions two-column body with a "Net Pay" grand total,
-// while a payroll report renders a tabular schedule with no banner.
+// renders the right sections: a payslip drops the How-to-Pay/amount banner and has a
+// two-column body of earnings and deductions that ends at net pay. Payroll reports do
+// not come through here: report_shared.go prints them.
 type templateProfile struct {
 	showAmountBanner bool   // gradient "amount" banner with status badge
 	showTotals       bool   // grand-total block + amount-in-words
@@ -16,7 +16,6 @@ type templateProfile struct {
 	grandTotalLabel  string // overrides the gradient grand-total label (empty = default)
 
 	payslipBody bool // render the payslip earnings/deductions two-column body
-	reportBody  bool // render the payroll-report tabular schedule body
 }
 
 // profileFor returns the template profile for a document type.
@@ -33,15 +32,6 @@ func profileFor(t DocType) templateProfile {
 			showDueDate:      false,
 			grandTotalLabel:  "Net Pay",
 			payslipBody:      true,
-		}
-	case DocTypePayrollReport:
-		// A payroll/statutory report is a tabular schedule: no banner, no payment block.
-		return templateProfile{
-			showAmountBanner: false,
-			showTotals:       false,
-			showHowToPay:     false,
-			showDueDate:      false,
-			reportBody:       true,
 		}
 	case DocTypePaymentVoucher:
 		// A consultant payment voucher: amount banner with the NET, a line breakdown

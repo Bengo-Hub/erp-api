@@ -161,7 +161,7 @@ func writeReportXLSX(f *excelize.File, sheet string, doc *Document, row, titleSt
 }
 
 func writePayslipXLSX(f *excelize.File, sheet string, doc *Document, row, titleStyle, headerStyle, labelStyle, valueStyle, totalStyle int) int {
-	f.SetCellValue(sheet, cell(1, row), "Payslip — "+doc.CustomerName)
+	f.SetCellValue(sheet, cell(1, row), "Payslip: "+doc.CustomerName)
 	f.SetCellStyle(sheet, cell(1, row), cell(1, row), titleStyle)
 	row += 2
 
@@ -180,35 +180,30 @@ func writePayslipXLSX(f *excelize.File, sheet string, doc *Document, row, titleS
 	}
 	row++
 
-	f.SetCellValue(sheet, cell(1, row), "Earnings")
-	f.SetCellValue(sheet, cell(2, row), "Amount")
-	f.SetCellStyle(sheet, cell(1, row), cell(2, row), headerStyle)
-	row++
-	for _, e := range doc.Earnings {
-		f.SetCellValue(sheet, cell(1, row), e.Label)
-		f.SetCellValue(sheet, cell(2, row), e.Amount.InexactFloat64())
-		f.SetCellStyle(sheet, cell(1, row), cell(2, row), valueStyle)
+	block := func(list AmountList) {
+		f.SetCellValue(sheet, cell(1, row), list.Title)
+		f.SetCellValue(sheet, cell(2, row), "Amount")
+		f.SetCellStyle(sheet, cell(1, row), cell(2, row), headerStyle)
+		row++
+		for _, r := range list.Rows {
+			f.SetCellValue(sheet, cell(1, row), r.Label)
+			f.SetCellValue(sheet, cell(2, row), r.Amount.InexactFloat64())
+			f.SetCellStyle(sheet, cell(1, row), cell(2, row), valueStyle)
+			row++
+		}
 		row++
 	}
-	row++
-
-	f.SetCellValue(sheet, cell(1, row), "Deductions")
-	f.SetCellValue(sheet, cell(2, row), "Amount")
-	f.SetCellStyle(sheet, cell(1, row), cell(2, row), headerStyle)
-	row++
-	for _, d := range doc.Deductions {
-		f.SetCellValue(sheet, cell(1, row), d.Label)
-		f.SetCellValue(sheet, cell(2, row), d.Amount.InexactFloat64())
-		f.SetCellStyle(sheet, cell(1, row), cell(2, row), valueStyle)
-		row++
-	}
-	row++
+	block(AmountList{Title: "Earnings", Rows: doc.Earnings})
+	block(AmountList{Title: "Deductions", Rows: doc.Deductions})
 
 	f.SetCellValue(sheet, cell(1, row), "Net Pay")
 	f.SetCellStyle(sheet, cell(1, row), cell(1, row), labelStyle)
 	f.SetCellValue(sheet, cell(2, row), doc.TotalAmount.InexactFloat64())
 	f.SetCellStyle(sheet, cell(2, row), cell(2, row), totalStyle)
-	row++
+	row += 2
+	for _, list := range doc.PayNotes {
+		block(list)
+	}
 	return row
 }
 

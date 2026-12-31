@@ -15,11 +15,13 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
 	"github.com/Bengo-Hub/erp-api/internal/ent/region"
+	"github.com/Bengo-Hub/erp-api/internal/ent/salarydetails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/approvals"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs"
 	"github.com/Bengo-Hub/erp-api/internal/modules/docs/adapters"
 	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
+	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/reports"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
@@ -138,9 +140,13 @@ func (h *DocumentsHandler) PayslipPDF(w http.ResponseWriter, r *http.Request) {
 // tenant-branded payslip PDF. Shared by the download endpoint and the email flow.
 func (h *DocumentsHandler) payslipPDFBytes(ctx context.Context, tenantID uuid.UUID, ps *ent.Payslip, emp *ent.Employee) ([]byte, string, string, error) {
 	ti := h.tenantInfo(ctx, tenantID)
+	// Without its lines the payslip would show lump sums as if that were all there is: better no file.
+	lines, err := h.payroll.LinesOf(ctx, tenantID, []uuid.UUID{ps.ID})
+	if err != nil {
+		return nil, "", "", err
+	}
 	in := h.payslipInput(ctx, tenantID, ps, emp)
-	lines, _ := h.payroll.LoadPayslipLines(ctx, tenantID, ps.ID)
-	breakdown := payroll.BuildPayslipBreakdownWithLines(ps, lines)
+	breakdown := payroll.BuildPayslipBreakdownWithLines(ps, lines[ps.ID])
 	doc := adapters.PayslipToDocument(in, breakdown, ti)
 	h.applyPayslipSignoff(ctx, tenantID, ps, doc)
 	body, mime, err := h.docs.Generate(doc, docs.FormatPDF)
@@ -148,6 +154,12 @@ func (h *DocumentsHandler) payslipPDFBytes(ctx context.Context, tenantID uuid.UU
 		return nil, "", "", err
 	}
 	return body, in.DocNumber + ".pdf", mime, nil
+}
+
+// payoutNames is how a payslip names the ways of paying a salary (salary_details.preferred_payout_method).
+var payoutNames = map[string]string{
+	"": "Bank Transfer", "bank_transfer": "Bank Transfer", "mpesa_b2c": "M-Pesa",
+	"airtel": "Airtel Money", "paystack_mobile": "Mobile Money", "cash": "Cash",
 }
 
 // payslipInput assembles the employee/period identity for the payslip document,
@@ -169,10 +181,7 @@ func (h *DocumentsHandler) payslipInput(ctx context.Context, tenantID uuid.UUID,
 		}
 		in.NssfNumber = emp.NssfNo
 	}
-	if ps.CreatedAt.Year() > 1 {
-		in.CreatedDate = ps.CreatedAt.Format("02/01/06")
-	}
-	// Department / Region (PERSONAL INFO strip) from hr_details.
+	// Department and region from hr_details.
 	if hr, err := h.orm.HRDetails.Query().
 		Where(hrdetails.TenantID(tenantID), hrdetails.EmployeeID(ps.EmployeeID)).First(ctx); err == nil && hr != nil {
 		if hr.DepartmentID != nil {
@@ -198,7 +207,21 @@ func (h *DocumentsHandler) payslipInput(ctx context.Context, tenantID uuid.UUID,
 	} else {
 		in.DocNumber = "PAY-" + ps.ID.String()[:8]
 	}
-	// Primary bank account (paid-to block).
+	// How the salary is paid, as set on the salary of that month, and the bank account it goes to.
+	month := ps.CreatedAt
+	if ps.PaymentPeriod != nil {
+		month = *ps.PaymentPeriod
+	}
+	in.PaymentMode = "Bank Transfer"
+	if rows, err := h.orm.SalaryDetails.Query().
+		Where(salarydetails.TenantID(tenantID), salarydetails.EmployeeID(ps.EmployeeID)).All(ctx); err != nil {
+		h.log.Warn("salary for a payslip not read", zap.Error(err))
+	} else if sal := employees.SalaryInForce(rows, employees.MonthEnd(month)); sal != nil {
+		in.PaymentMode = payoutNames[sal.PreferredPayoutMethod]
+	}
+	if in.PaymentMode != "Bank Transfer" {
+		return in
+	}
 	if ba, err := h.orm.EmployeeBankAccount.Query().
 		Where(employeebankaccount.TenantID(tenantID), employeebankaccount.EmployeeID(ps.EmployeeID), employeebankaccount.IsPrimary(true)).
 		First(ctx); err == nil && ba != nil {
@@ -208,9 +231,6 @@ func (h *DocumentsHandler) payslipInput(ctx context.Context, tenantID uuid.UUID,
 			AccountName:   ba.AccountName,
 			AccountNumber: ba.AccountNumber,
 		}
-		in.PaymentMode = "Bank Transfer"
-	} else {
-		in.PaymentMode = "Cash"
 	}
 	return in
 }

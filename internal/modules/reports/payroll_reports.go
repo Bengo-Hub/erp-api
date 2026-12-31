@@ -3,6 +3,7 @@ package reports
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,6 +39,22 @@ type Report struct {
 	Sheets []ReportSheet `json:"sheets,omitempty"`
 }
 
+// Headers names the columns: the header where the report defines one, else the key itself, which is
+// what the statutory upload files are read by.
+func (r *Report) Headers() []string {
+	named := make(map[string]string, len(r.ColumnDefs))
+	for _, d := range r.ColumnDefs {
+		named[d.Key] = d.Header
+	}
+	out := slices.Clone(r.Columns)
+	for i, key := range out {
+		if named[key] != "" {
+			out[i] = named[key]
+		}
+	}
+	return out
+}
+
 // ReportSheet is one worksheet of a multi-sheet statutory workbook.
 type ReportSheet struct {
 	Name    string           `json:"name"`
@@ -59,10 +76,18 @@ type ColumnDef struct {
 type PeriodMeta struct {
 	Start string `json:"start"`
 	End   string `json:"end"`
+	Label string `json:"label,omitempty"` // how a printed report names a month or a year
 }
 
 func periodMeta(f Filter) PeriodMeta {
-	return PeriodMeta{Start: f.Start.Format("2006-01-02"), End: f.End.Format("2006-01-02")}
+	p := PeriodMeta{Start: f.Start.Format("2006-01-02"), End: f.End.Format("2006-01-02")}
+	switch {
+	case f.End.Equal(f.Start.AddDate(0, 1, 0)):
+		p.Label = f.Start.Format("January 2006")
+	case f.End.Equal(f.Start.AddDate(1, 0, 0)):
+		p.Label = f.Start.Format("2006")
+	}
+	return p
 }
 
 func money(d decimal.Decimal) string { return d.StringFixed(2) }
@@ -359,6 +384,7 @@ func (s *Service) P10A(ctx context.Context, tenantID uuid.UUID, f Filter) (*Repo
 //   - Sheet B2: employees not liable (below the threshold)
 //   - Sheet D:  lump sums of final pay and the PAYE on them (only when there are any)
 //   - Sheet M:  Affordable Housing Levy per employee (employee 1.5% + employer 1.5%)
+//
 // The flat Columns/Rows carry a per-employee summary for CSV/JSON.
 func (s *Service) P10(ctx context.Context, tenantID uuid.UUID, f Filter) (*Report, error) {
 	slips, err := s.fetchPayslips(ctx, tenantID, f)

@@ -15,18 +15,27 @@ func FormatMoney(currency string, v float64) string {
 
 // FormatFloat formats a float64 with 2 decimal places and thousand separators.
 func FormatFloat(v float64) string {
-	s := fmt.Sprintf("%.2f", v)
-	dec := s[len(s)-3:]
-	intPart := s[:len(s)-3]
+	return Grouped(fmt.Sprintf("%.2f", v))
+}
+
+// Grouped puts thousand separators into a plain number written as text ("-2580.65" is "-2,580.65").
+func Grouped(s string) string {
+	digits, sign := strings.CutPrefix(s, "-")
+	whole, cents, hasCents := strings.Cut(digits, ".")
 	out := ""
-	for i, c := range intPart {
-		pos := len(intPart) - i
-		if i > 0 && pos%3 == 0 && intPart[0] != '-' {
+	if sign {
+		out = "-"
+	}
+	for i, c := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
 			out += ","
 		}
 		out += string(c)
 	}
-	return out + dec
+	if hasCents {
+		out += "." + cents
+	}
+	return out
 }
 
 // FormatDate formats a time.Time as "02 Jan 2006".

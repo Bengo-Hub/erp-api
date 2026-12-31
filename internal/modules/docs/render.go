@@ -33,8 +33,6 @@ func renderPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 	switch {
 	case prof.payslipBody:
 		y = p.drawPayslipBody(d, y+6.0)
-	case prof.reportBody:
-		y = p.drawReportTable(d, y+6.0)
 	default:
 		y = p.drawItems(d, y+6.0)
 		// Totals and the lower boxes are raw Rect/Text draws that never page by themselves: each
@@ -44,7 +42,9 @@ func renderPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 		}
 	}
 
-	y = p.drawLowerBlocks(d, p.roomFor(y+6.0, lowerBlocksHeight(d)))
+	if h := lowerBlocksHeight(d); h > 0 {
+		y = p.drawLowerBlocks(d, p.roomFor(y+6.0, h))
+	}
 
 	// Pin signatures + footer to the bottom of the page so the footer always sits at
 	// the foot of the document regardless of content length.
@@ -53,10 +53,9 @@ func renderPDF(d *Document, logo []byte, logoType string) ([]byte, error) {
 		footerBlockH = 12.0
 		sigGap       = 16.0
 	)
-	pinnedSigY := pageH - bottomMargin - footerBlockH - sigGap
-	sigY := y + 14.0
-	if sigY < pinnedSigY {
-		sigY = pinnedSigY
+	const sigY = pageH - bottomMargin - footerBlockH - sigGap
+	if y+sigImageMaxH+2.0 > sigY { // no room left above the lines for the signatures
+		p.pdf.AddPage()
 	}
 	p.pdf.SetAutoPageBreak(false, 0)
 	p.drawSignatures(d, sigY)
@@ -197,9 +196,14 @@ func (p *painter) drawParties(d *Document, py float64) float64 {
 		cy += 4.0
 	}
 
-	// Right box: issuer (the tenant).
+	// Right box: how the salary is paid and the statutory numbers on a payslip, which already names the
+	// company above; the issuer (the tenant) on other documents.
 	p.box(bx2, py, bw, boxH)
 	p.text(bx2+3, py+3.0, toLabel, "B", 8, p.pal.blue)
+	if d.Type == DocTypePayslip {
+		p.drawPayDetails(d, bx2+3, py+8.0, bw-6)
+		return py + boxH
+	}
 	ry := p.multiCell(bx2+3, py+6.5, bw-6, 4.0, ifEmpty(d.TenantName, "—"), "B", 10.5, p.pal.navy) + 1.0
 	for _, ln := range issuerContactLines(d) {
 		p.text(bx2+3, ry, ln, "", 9, p.pal.grey)

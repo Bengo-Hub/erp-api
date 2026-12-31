@@ -162,7 +162,7 @@ func writeReportCSV(w http.ResponseWriter, rep *reports.Report, filename string)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename=\""+filename+"\"")
 	cw := csv.NewWriter(w)
-	_ = cw.Write(rep.Columns)
+	_ = cw.Write(rep.Headers())
 	for _, row := range rep.Rows {
 		rec := make([]string, len(rep.Columns))
 		for i, col := range rep.Columns {

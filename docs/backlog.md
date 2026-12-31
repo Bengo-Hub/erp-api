@@ -11,6 +11,11 @@ Before planning or building any item here, research the products people already 
 - Calculation preview (`POST /hrm/payroll/calculation-preview`) still runs inside the request. Since the run inputs are batched it costs a few grouped reads plus pure computation, so it fits the 20s write timeout for normal payrolls; move it to the background job too if a tenant with several thousand employees hits the limit. Source: 2026-10-16 review.
 - Per-employee writes in a persisted run (payslip upsert, payslip lines, recovery lines, attendance applied) are still one small batch per employee; acceptable now the run is a background job. Source: 2026-10-16 review.
 
+- The payslip number is drawn from the company's sequence on every download, so the same payslip prints a new number each time. Store it on the payslip the first time (needs a column) and print the stored one after that. Source: 2026-12-31 payslip review.
+- Money, rate, day and hour columns made before 30 December 2026 have no default in the database, only in the Ent schema. A new column of that kind needs `addedMoneyField` or `addedRateField`; give the old ones a default in one calm schema change, and drop the unused table `shift_rotations` with it. Source: 2026-12-30 release.
+- Statutory reports leave out a casual worker's or consultant's payslip that carries no statutory line. Decide per report whether it should name them with zero. Source: 2026-12-31 review.
+- An attendance deduction that still waits for its review is not named on the payroll preview. Source: 2026-12-31 review.
+
 ## Data clean-up (needs the database owner)
 
 - Do NOT drop the `public` schema of the production database `bengo_erp`. An earlier note here asked for that, but checked on 2026-12-15: the database has no `erp` schema, the runtime connection sets no `search_path` (pgbouncer), and the live ERP tables are the ones in `public`. I compared all 115 of them with the Ent schema the same day: no retired legacy table remains, so nothing is left to drop.

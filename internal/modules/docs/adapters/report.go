@@ -13,41 +13,17 @@ import (
 // the totals row reuses the report Totals map keyed by the same columns so the footer
 // aligns with the table. docNumber/period drive the meta box.
 func ReportToDocument(rep *reports.Report, docNumber string, ti TenantInfo) *docs.Document {
-	cols := rep.Columns
-	headers := make([]string, len(cols))
-	for i, c := range cols {
-		headers[i] = humanizeColumn(c)
-	}
-
-	rows := make([][]string, 0, len(rep.Rows))
-	for _, r := range rep.Rows {
-		row := make([]string, len(cols))
-		for i, c := range cols {
-			row[i] = cellString(r[c])
-		}
-		rows = append(rows, row)
-	}
-
-	// Totals row: place "Total" under the first column, then any matching totals values.
-	var totals []string
-	if len(rep.Totals) > 0 {
-		totals = make([]string, len(cols))
-		for i, c := range cols {
-			if i == 0 {
-				totals[i] = "Total"
-				continue
-			}
-			if v, ok := rep.Totals[c]; ok {
-				totals[i] = cellString(v)
-			}
-		}
-	}
-
-	period := ""
-	if rep.Period.Start != "" {
+	period := rep.Period.Label
+	if period == "" {
 		period = rep.Period.Start
-		if rep.Period.End != "" {
-			period += " — " + rep.Period.End
+		if period != "" && rep.Period.End != "" {
+			period += " to " + rep.Period.End
+		}
+	}
+	key := 0
+	for _, d := range rep.ColumnDefs {
+		if d.Sticky {
+			key++
 		}
 	}
 
@@ -77,11 +53,23 @@ func ReportToDocument(rep *reports.Report, docNumber string, ti TenantInfo) *doc
 		TenantLogoURL:      ti.LogoURL,
 		TenantPrimaryColor: ti.PrimaryColor,
 		ReportTitle:        humanizeColumn(rep.Report),
-		ReportColumns:      headers,
-		ReportRows:         rows,
-		ReportTotals:       totals,
+		ReportColumns:      reportHeaders(rep),
+		ReportRows:         rowsToStrings(rep.Rows, rep.Columns),
+		ReportTotals:       totalsRow(rep.Totals, rep.Columns),
+		ReportKeyColumns:   key,
 		Sheets:             sheets,
 	}, ti)
+}
+
+// reportHeaders names the columns: by the report's own headers where it defines them, else from the keys.
+func reportHeaders(rep *reports.Report) []string {
+	out := rep.Headers()
+	for i, key := range rep.Columns {
+		if out[i] == key {
+			out[i] = humanizeColumn(key)
+		}
+	}
+	return out
 }
 
 // humanizeAll maps column keys to display headers.

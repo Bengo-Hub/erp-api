@@ -30,6 +30,7 @@ type MeResponse struct {
 	TenantID        string   `json:"tenant_id"`
 	TenantSlug      string   `json:"tenant_slug"`
 	OutletID        string   `json:"outlet_id,omitempty"`
+	EmployeeID      string   `json:"employee_id,omitempty"` // the user's own staff record, when they have one
 	Roles           []string `json:"roles"`
 	Permissions     []string `json:"permissions"`
 	IsPlatformOwner bool     `json:"is_platform_owner"`
@@ -78,7 +79,13 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	employeeID := ""
+	if own := ownEmployeeID(r, RequestScope{TenantID: *tenantID, Claims: claims}); own != uuid.Nil {
+		employeeID = own.String()
+	}
+
 	respondJSON(w, http.StatusOK, MeResponse{
+		EmployeeID:      employeeID,
 		ID:              claims.Subject,
 		Email:           claims.Email,
 		TenantID:        claims.TenantID,

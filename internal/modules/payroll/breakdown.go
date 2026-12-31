@@ -17,18 +17,24 @@ type AmountItem struct {
 // All amounts are decimals; the caller formats for its surface.
 type PayslipBreakdown struct {
 	GrossPay        decimal.Decimal
-	BasicSalary     decimal.Decimal // gross is treated as basic+allowances aggregate (legacy parity)
-	TotalEarnings   decimal.Decimal
+	BasicSalary     decimal.Decimal // the basic pay line; gross on old payslips without lines
+	TotalEarnings   decimal.Decimal // gross plus expense claims repaid with the pay
 	PAYE            decimal.Decimal
 	NSSF            decimal.Decimal // employee tiers 1+2
 	SHIF            decimal.Decimal // SHIF/NHIF
 	HousingLevy     decimal.Decimal
 	OtherDeductions decimal.Decimal // anything in (gross - net) not covered by the statutory rows
-	TotalDeductions decimal.Decimal // gross - net
+	TotalDeductions decimal.Decimal // total earnings - net
 	NetPay          decimal.Decimal
 
 	Earnings   []AmountItem // ordered earnings rows for the two-column payslip layout
 	Deductions []AmountItem // ordered deduction rows (statutory + other)
+
+	// The rest explains the pay and is not part of the two columns, so it never changes net pay.
+	Benefits    []AmountItem // taxed or given, but not paid in cash with this payslip
+	Relief      []AmountItem // tax relief already taken off the PAYE
+	Employer    []AmountItem // what the employer pays on top
+	NotDeducted []AmountItem // left for later months, or still owed
 }
 
 // BuildPayslipBreakdown derives the earnings/deductions/net figures from a stored
@@ -75,45 +81,42 @@ func BuildPayslipBreakdown(ps *ent.Payslip) PayslipBreakdown {
 }
 
 // BuildPayslipBreakdownWithLines is BuildPayslipBreakdown but, when itemised payslip_line rows
-// exist (new runs), it replaces the lumped "Gross Pay" earning + the 4 statutory deduction rows
-// with the real per-component lines (Basic Pay, House Allowance, N.S.S.F. Tier I/II, Loan, …).
-// Falls back to the aggregate breakdown when there are no lines (old payslips). The scalar
-// fields (PAYE/NSSF/Net…) are always the stored totals so existing consumers are unchanged.
+// exist, it replaces the lumped "Gross Pay" earning and the statutory rows with one row per item
+// (Basic Pay, House Allowance, N.S.S.F. Tier I/II, a loan, a loss), as section 20 of the Employment
+// Act asks: gross pay, every deduction and what each one is for. Earnings less deductions is net pay;
+// what does not change net pay has lists of its own. Payslips without lines keep the aggregate rows.
 func BuildPayslipBreakdownWithLines(ps *ent.Payslip, lines []*ent.PayslipLine) PayslipBreakdown {
 	b := BuildPayslipBreakdown(ps)
 	if len(lines) == 0 {
 		return b
 	}
-	earnings := make([]AmountItem, 0, len(lines))
-	deductions := make([]AmountItem, 0, len(lines))
+	b.Earnings, b.Deductions, b.BasicSalary = nil, nil, decimal.Zero
+	// A claim is repaid with net pay but is not part of gross: it stands with the earnings, so the two
+	// columns still end at net pay.
+	lists := map[string]*[]AmountItem{
+		secEarningCash: &b.Earnings, secReimbursement: &b.Earnings,
+		secBeforeTax: &b.Deductions, secTax: &b.Deductions, secAfterPaye: &b.Deductions,
+		secBenefitNonCash: &b.Benefits, secRelief: &b.Relief, secEmployer: &b.Employer, secShortfall: &b.NotDeducted,
+	}
 	reimbursed := decimal.Zero
 	for _, l := range lines {
-		switch l.Section {
-		case "earning_cash", "benefit_noncash":
-			earnings = append(earnings, AmountItem{Label: l.Label, Amount: l.CashAmount})
-		case secReimbursement:
-			// Repaid with net pay but not part of gross: listed with the earnings so the two
-			// columns still reconcile to net pay.
-			earnings = append(earnings, AmountItem{Label: l.Label, Amount: l.CashAmount})
-			reimbursed = reimbursed.Add(l.CashAmount)
-		case "deduction_before_tax", "tax", "deduction_after_tax":
-			// relief + employer_contribution are intentionally excluded (relief reduces PAYE; the
-			// employer side is not deducted from the employee's net).
-			deductions = append(deductions, AmountItem{Label: l.Label, Amount: l.CashAmount})
+		section, amount := LineAmount(l)
+		list := lists[section]
+		if list == nil || amount.IsZero() {
+			continue
+		}
+		*list = append(*list, AmountItem{Label: l.Label, Amount: amount})
+		if l.Code == "basic" {
+			b.BasicSalary = b.BasicSalary.Add(amount)
+		}
+		if section == secReimbursement {
+			reimbursed = reimbursed.Add(amount)
 		}
 	}
-	if reimbursed.IsPositive() {
-		// Net pay includes the reimbursements, so total deductions are gross + reimbursements - net.
-		b.TotalEarnings = ps.GrossPay.Add(reimbursed)
-		b.TotalDeductions = b.TotalEarnings.Sub(ps.NetPay)
-		statutory := ps.Paye.Add(b.NSSF).Add(ps.ShifOrNhifContribution).Add(ps.HousingLevy)
-		b.OtherDeductions = decimal.Max(b.TotalDeductions.Sub(statutory), decimal.Zero)
-	}
-	if len(earnings) > 0 {
-		b.Earnings = earnings
-	}
-	if len(deductions) > 0 {
-		b.Deductions = deductions
-	}
+	// Net pay includes the claims, so total deductions are gross + claims - net.
+	b.TotalEarnings = ps.GrossPay.Add(reimbursed)
+	b.TotalDeductions = b.TotalEarnings.Sub(ps.NetPay)
+	statutory := ps.Paye.Add(b.NSSF).Add(ps.ShifOrNhifContribution).Add(ps.HousingLevy)
+	b.OtherDeductions = decimal.Max(b.TotalDeductions.Sub(statutory), decimal.Zero)
 	return b
 }

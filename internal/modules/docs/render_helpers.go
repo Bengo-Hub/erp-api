@@ -10,8 +10,8 @@ import (
 // headerTitle returns the large title shown top-right.
 func headerTitle(t DocType) string {
 	switch t {
-	case DocTypePayrollReport:
-		return "Payroll Report"
+	case DocTypePaymentVoucher:
+		return "Payment Voucher"
 	default:
 		return "Payslip"
 	}
@@ -20,8 +20,8 @@ func headerTitle(t DocType) string {
 // docTypeSubtitle returns the small caption shown under the document title.
 func docTypeSubtitle(t DocType) string {
 	switch t {
-	case DocTypePayrollReport:
-		return "PAYROLL & STATUTORY SCHEDULE"
+	case DocTypePaymentVoucher:
+		return "PAYMENT FOR SERVICES"
 	default:
 		return "EMPLOYEE PAY STATEMENT"
 	}
@@ -30,10 +30,10 @@ func docTypeSubtitle(t DocType) string {
 // partyLabels returns the (left, right) party-box headings for the document type.
 func partyLabels(t DocType) (string, string) {
 	switch t {
-	case DocTypePayrollReport:
-		return "REPORT FOR", "PREPARED BY"
+	case DocTypePaymentVoucher:
+		return "PAID TO", "PAID BY"
 	default:
-		return "EMPLOYEE", "EMPLOYER"
+		return "EMPLOYEE", "PAYMENT AND STATUTORY DETAILS"
 	}
 }
 

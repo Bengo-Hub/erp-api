@@ -1,35 +1,44 @@
 package reports
 
 import (
+	"cmp"
 	"context"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/payslipline"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 )
 
-// section render order for the muster-roll column layout (wingubox parity).
-var musterSectionRank = map[string]int{
-	"earning_cash":          0,
-	"benefit_noncash":       1,
-	"deduction_before_tax":  2,
-	"tax":                   3,
-	"deduction_after_tax":   4,
-	"employer_contribution": 5,
+// musterLayout is the order of the muster roll's columns after the names: the payslip sections, one
+// column per item, and the totals between them. Read from the left, gross pay plus claims less the two
+// totals is net pay; what follows net pay explains it and changes nothing.
+var musterLayout = []struct {
+	section string // the payslip_line section whose items stand here
+	note    string // added to the header of items that would read as cash otherwise
+	total   ColumnDef
+}{
+	{section: "earning_cash"},
+	{total: ColumnDef{Key: "gross_pay", Header: "Gross Pay", Money: true}},
+	{section: "reimbursement"},
+	{section: "deduction_before_tax"},
+	{section: "tax"},
+	{total: ColumnDef{Key: "total_statutory", Header: "Total Statutory", Money: true}},
+	{section: "deduction_after_tax"},
+	{total: ColumnDef{Key: "total_other_ded", Header: "Total Other Ded.", Money: true}},
+	{total: ColumnDef{Key: "net_pay", Header: "Net Pay", Money: true}},
+	{section: "benefit_noncash", note: " (not in cash)"},
+	{section: "relief"},
+	{section: "employer_contribution"},
+	{section: "deduction_shortfall", note: " (not deducted)"},
 }
 
-// musterComp is one distinct payroll component discovered across the period's payslip lines.
-type musterComp struct {
-	section string
-	label   string
-	key     string // slug of label, unique per (section,label)
-	rank    int    // first-seen sort key
-	hasQty  bool
-}
+// musterItem is one kind of item found on the period's payslips.
+type musterItem struct{ section, column string }
 
 // slugify turns a component label into a stable column key (lowercase, alnum + underscore).
 func slugify(s string) string {
@@ -50,12 +59,45 @@ func slugify(s string) string {
 	return strings.Trim(b.String(), "_")
 }
 
-// MusterRoll is the per-employee payroll sign-off sheet for the period with DYNAMIC per-component
-// columns pivoted from payslip_line: one column per distinct earning/benefit/statutory/deduction/
-// employer-contribution component (plus a Qty column where the component is per-unit), framed by
-// Staff No / Employee Name and the derived Gross Pay / Total Statutory / Total Other Ded / Net Pay
-// columns, with a Grand Totals row. Columns vary per tenant (their configured components) — the
-// backend returns ColumnDefs so the UI renders them with horizontal scroll + Edit-Columns.
+// musterColumns lays out the columns for the items found, in the order they were met inside each
+// section, and returns the key of every item's column. Two items whose names differ only in
+// punctuation still get a key each.
+func musterColumns(found []musterItem) ([]ColumnDef, map[musterItem]string) {
+	defs := []ColumnDef{
+		{Key: "employee_number", Header: "Staff No.", Sticky: true},
+		{Key: "employee_name", Header: "Employee Name", Sticky: true},
+	}
+	keys := make(map[musterItem]string, len(found))
+	taken := map[string]bool{}
+	for _, part := range musterLayout {
+		if part.section == "" {
+			defs = append(defs, part.total)
+			continue
+		}
+		for _, it := range found {
+			if it.section != part.section {
+				continue
+			}
+			base := it.section + "_" + slugify(it.column)
+			key := base
+			for n := 2; taken[key]; n++ {
+				key = base + "_" + strconv.Itoa(n)
+			}
+			taken[key], keys[it] = true, key
+			header := it.column
+			if !strings.Contains(header, "(") {
+				header += part.note
+			}
+			defs = append(defs, ColumnDef{Key: key, Header: header, Money: true})
+		}
+	}
+	return defs, keys
+}
+
+// MusterRoll is the payroll sign-off sheet of the period: one row per payslip and one column per item
+// on any of them, so the columns follow what the company pays and deducts. The items are the payslip's
+// own lines under the column names of the payroll preview; ColumnDefs tells the screen, the PDF and the
+// files how to head them.
 func (s *Service) MusterRoll(ctx context.Context, tenantID uuid.UUID, f Filter) (*Report, error) {
 	slips, err := s.fetchPayslips(ctx, tenantID, f)
 	if err != nil {
@@ -65,130 +107,63 @@ func (s *Service) MusterRoll(ctx context.Context, tenantID uuid.UUID, f Filter) 
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]uuid.UUID, 0, len(slips))
-	for _, p := range slips {
-		ids = append(ids, p.ID)
-	}
-	var lines []*ent.PayslipLine
-	if len(ids) > 0 {
-		lines, err = s.orm.PayslipLine.Query().
-			Where(payslipline.TenantID(tenantID), payslipline.PayslipIDIn(ids...)).
-			Order(ent.Asc(payslipline.FieldSortOrder)).All(ctx)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	// Discover distinct components (union across all employees), preserving a stable order.
-	comps := map[string]*musterComp{}       // (section|label) -> comp
-	order := 0                              // monotonic first-seen counter
-	lineByPayslip := map[uuid.UUID][]*ent.PayslipLine{}
-	for _, l := range lines {
-		lineByPayslip[l.PayslipID] = append(lineByPayslip[l.PayslipID], l)
-		if _, ok := musterSectionRank[l.Section]; !ok {
-			continue // skip relief etc. from the column set
-		}
-		ck := l.Section + "|" + l.Label
-		c, ok := comps[ck]
-		if !ok {
-			c = &musterComp{section: l.Section, label: l.Label, key: slugify(l.Section[:3] + "_" + l.Label), rank: order}
-			comps[ck] = c
-			order++
-		}
-		if l.Quantity.GreaterThan(decimal.Zero) {
-			c.hasQty = true
-		}
-	}
-
-	// Order components by section rank, then first-seen.
-	ordered := make([]*musterComp, 0, len(comps))
-	for _, c := range comps {
-		ordered = append(ordered, c)
-	}
-	sort.SliceStable(ordered, func(i, j int) bool {
-		ri, rj := musterSectionRank[ordered[i].section], musterSectionRank[ordered[j].section]
-		if ri != rj {
-			return ri < rj
-		}
-		return ordered[i].rank < ordered[j].rank
+	slices.SortStableFunc(slips, func(a, b *ent.Payslip) int {
+		return cmp.Compare(strings.ToLower(empName(emps[a.EmployeeID])), strings.ToLower(empName(emps[b.EmployeeID])))
 	})
-
-	// Build the column layout.
-	defs := []ColumnDef{
-		{Key: "employee_number", Header: "Staff No.", Sticky: true},
-		{Key: "employee_name", Header: "Employee Name", Sticky: true},
+	ids := make([]uuid.UUID, len(slips))
+	for i, p := range slips {
+		ids[i] = p.ID
 	}
-	addComps := func(section string) {
-		for _, c := range ordered {
-			if c.section != section {
+	lines, err := payroll.LinesOf(ctx, s.orm, tenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	var found []musterItem
+	seen := map[musterItem]bool{}
+	amounts := make([]map[musterItem]decimal.Decimal, len(slips))
+	for i, p := range slips {
+		amounts[i] = map[musterItem]decimal.Decimal{}
+		for _, l := range lines[p.ID] {
+			section, amount := payroll.LineAmount(l)
+			if amount.IsZero() {
 				continue
 			}
-			if c.hasQty {
-				defs = append(defs, ColumnDef{Key: c.key + "_qty", Header: c.label + " Qty", Numeric: true})
+			it := musterItem{section: section, column: payroll.ItemColumn(l.Code, l.Label)}
+			if !seen[it] {
+				seen[it] = true
+				found = append(found, it)
 			}
-			defs = append(defs, ColumnDef{Key: c.key, Header: c.label, Money: true})
+			amounts[i][it] = amounts[i][it].Add(amount)
 		}
 	}
-	addComps("earning_cash")
-	addComps("benefit_noncash")
-	defs = append(defs, ColumnDef{Key: "gross_pay", Header: "Gross Pay", Money: true})
-	addComps("deduction_before_tax")
-	addComps("tax")
-	defs = append(defs, ColumnDef{Key: "total_statutory", Header: "Total Statutory", Money: true})
-	addComps("deduction_after_tax")
-	defs = append(defs, ColumnDef{Key: "total_other_ded", Header: "Total Other Ded.", Money: true})
-	defs = append(defs, ColumnDef{Key: "net_pay", Header: "Net Pay", Money: true})
-	addComps("employer_contribution")
 
+	defs, keys := musterColumns(found)
 	cols := make([]string, len(defs))
 	for i, d := range defs {
 		cols[i] = d.Key
 	}
-
-	rep := &Report{Report: "Muster Roll", Period: periodMeta(f), Columns: cols, ColumnDefs: defs, Rows: []map[string]any{}}
+	rep := &Report{Report: "Muster Roll", Period: periodMeta(f), Columns: cols, ColumnDefs: defs, Rows: make([]map[string]any, 0, len(slips))}
 	totals := map[string]decimal.Decimal{}
-
-	for _, p := range slips {
+	for i, p := range slips {
 		e := emps[p.EmployeeID]
 		row := map[string]any{"employee_number": empNumber(e), "employee_name": empName(e)}
-		// Per-component amounts for this employee.
-		amt := map[string]decimal.Decimal{}
-		qty := map[string]decimal.Decimal{}
-		statutory, otherDed := decimal.Zero, decimal.Zero
-		for _, l := range lineByPayslip[p.ID] {
-			c, ok := comps[l.Section+"|"+l.Label]
-			if !ok {
-				continue
-			}
-			amt[c.key] = amt[c.key].Add(l.CashAmount)
-			if c.hasQty {
-				qty[c.key] = qty[c.key].Add(l.Quantity)
-			}
-			switch l.Section {
-			case "deduction_before_tax", "tax":
-				statutory = statutory.Add(l.CashAmount)
-			case "deduction_after_tax":
-				otherDed = otherDed.Add(l.CashAmount)
-			}
-		}
 		put := func(key string, v decimal.Decimal) {
 			row[key] = money(v)
 			totals[key] = totals[key].Add(v)
 		}
-		for _, c := range ordered {
-			if c.hasQty {
-				row[c.key+"_qty"] = qty[c.key].String()
-				totals[c.key+"_qty"] = totals[c.key+"_qty"].Add(qty[c.key])
-			}
-			put(c.key, amt[c.key])
+		bySection := map[string]decimal.Decimal{}
+		for _, it := range found {
+			amount := amounts[i][it]
+			put(keys[it], amount)
+			bySection[it.section] = bySection[it.section].Add(amount)
 		}
 		put("gross_pay", p.GrossPay)
-		put("total_statutory", statutory)
-		put("total_other_ded", otherDed)
+		put("total_statutory", bySection["deduction_before_tax"].Add(bySection["tax"]))
+		put("total_other_ded", bySection["deduction_after_tax"])
 		put("net_pay", p.NetPay)
 		rep.Rows = append(rep.Rows, row)
 	}
-
 	rep.Totals = map[string]any{"count": len(slips)}
 	for k, v := range totals {
 		rep.Totals[k] = money(v)

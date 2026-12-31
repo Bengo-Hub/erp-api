@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
@@ -17,7 +19,11 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/lossanddamage"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
+	"github.com/Bengo-Hub/erp-api/internal/ent/recoveryline"
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
+	"github.com/Bengo-Hub/erp-api/internal/modules/recoveries"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
+	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
 // This file adds the read/CRUD surface the erp-ui payroll screens need on top of
@@ -113,22 +119,36 @@ func (s *Service) SoftDeletePayslip(ctx context.Context, tenantID, id uuid.UUID)
 
 // EmployeeLabel resolves "First Last" + employee_number (best-effort).
 func (s *Service) EmployeeLabel(ctx context.Context, tenantID, employeeID uuid.UUID) (name, number string) {
-	emp, err := s.orm.Employee.Query().
-		Where(employee.ID(employeeID), employee.TenantID(tenantID)).Only(ctx)
+	l := s.EmployeeLabels(ctx, tenantID, []uuid.UUID{employeeID})[employeeID]
+	return l.Name, l.Number
+}
+
+// PersonLabel is how a list names a person: "First Last" and the staff number.
+type PersonLabel struct{ Name, Number string }
+
+// EmployeeLabels resolves the people of one page of a list in one query (best-effort: a person who
+// cannot be read has an empty label).
+func (s *Service) EmployeeLabels(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) map[uuid.UUID]PersonLabel {
+	out := make(map[uuid.UUID]PersonLabel, len(ids))
+	if len(ids) == 0 {
+		return out
+	}
+	rows, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.IDIn(ids...)).
+		Select(employee.FieldID, employee.FieldFirstName, employee.FieldLastName, employee.FieldEmployeeNumber).All(ctx)
 	if err != nil {
-		return "", ""
-	}
-	name = emp.FirstName
-	if emp.LastName != "" {
-		if name != "" {
-			name += " "
+		if s.log != nil {
+			s.log.Warn("employee names not loaded", zap.Error(err))
 		}
-		name += emp.LastName
+		return out
 	}
-	if emp.EmployeeNumber != nil {
-		number = *emp.EmployeeNumber
+	for _, e := range rows {
+		l := PersonLabel{Name: strings.TrimSpace(e.FirstName + " " + e.LastName)}
+		if e.EmployeeNumber != nil {
+			l.Number = *e.EmployeeNumber
+		}
+		out[e.ID] = l
 	}
-	return name, number
+	return out
 }
 
 // ---- Advances ----
@@ -146,6 +166,9 @@ type RecoverableInput struct {
 	// ApprovedBy, on create, is the person who records it and may approve it: it is approved at once.
 	// Nil leaves it waiting for an approval.
 	ApprovedBy *uuid.UUID
+	// EditorEmployeeID, on update, is the employee record of whoever saves (Nil when they have none). A
+	// change to a record about themselves waits for somebody else's approval again.
+	EditorEmployeeID uuid.UUID
 	// RepayOptionID is the existing plan id on update (so editing the installment count reuses
 	// the row instead of orphaning it). Nil on create.
 	RepayOptionID *uuid.UUID
@@ -159,18 +182,75 @@ func (s *Service) GetEmployee(ctx context.Context, tenantID, employeeID uuid.UUI
 }
 
 func (s *Service) employeeBelongs(ctx context.Context, tenantID, employeeID uuid.UUID) error {
-	ok, err := s.orm.Employee.Query().Where(employee.ID(employeeID), employee.TenantID(tenantID)).Exist(ctx)
-	if err != nil {
-		return fmt.Errorf("payroll: employee check: %w", err)
+	if employeeID == uuid.Nil {
+		return refuse.Because("Choose the employee.")
 	}
-	if !ok {
-		return fmt.Errorf("payroll: employee not found for tenant")
+	return tenantref.Employee(ctx, s.orm, tenantID, "employee", &employeeID)
+}
+
+// checkNew requires what an advance or a loss cannot do without.
+func (s *Service) checkNew(ctx context.Context, tenantID uuid.UUID, in RecoverableInput) error {
+	if !in.Amount.IsPositive() {
+		return refuse.Because("Enter an amount above zero.")
+	}
+	return s.employeeBelongs(ctx, tenantID, in.EmployeeID)
+}
+
+// checkAmount refuses a changed amount that is not above zero or below what payroll recovered already.
+func checkAmount(amount, repaid decimal.Decimal) error {
+	if !amount.IsPositive() {
+		return refuse.Because("Enter an amount above zero.")
+	}
+	if amount.LessThan(repaid) {
+		return refuse.Because("Payroll has already recovered %s of this record, so the amount cannot be lower.", repaid.StringFixed(2))
 	}
 	return nil
 }
 
-// ListFilter narrows the lists of advances, losses and damages, and expense claims. The dates are the
-// days they were recorded.
+// removable refuses to delete an advance or a loss payroll works with, so its history and the payslip stay
+// whole. Declining it stops the recovery.
+func (s *Service) removable(ctx context.Context, tenantID uuid.UUID, kind recoveryline.RecoverableType, id uuid.UUID) error {
+	uses, err := recoveries.Uses(ctx, s.orm, tenantID, kind, id)
+	if err != nil {
+		return err
+	}
+	switch use := uses[id]; {
+	case use.Recovered:
+		return refuse.Because("Payroll has already recovered from this record, so it cannot be deleted. Decline it instead and nothing more is taken.")
+	case use.OnDraft:
+		return refuse.Because("This record is on a payslip that is not paid yet. Decline it and run that payroll again, then it can be deleted.")
+	}
+	return nil
+}
+
+// Approver is who decides on an advance or a loss: their login, and their employee record (Nil when
+// they have none).
+type Approver struct{ UserID, EmployeeID uuid.UUID }
+
+// decide refuses a decision about oneself: another person approves or turns down what is yours.
+func (a Approver) decide(employeeID uuid.UUID) error {
+	if a.EmployeeID != uuid.Nil && a.EmployeeID == employeeID {
+		return refuse.Because("This record is about you, so somebody else with the payroll permission has to approve or decline it.")
+	}
+	return nil
+}
+
+// recordedBetween keeps the advances or losses dated in the period: the date the lists show, which is
+// the issue date, or the day of recording where none was given.
+func recordedBetween(from, to *time.Time) func(*entsql.Selector) {
+	return func(s *entsql.Selector) {
+		day := "COALESCE(" + s.C(advance.FieldIssueDate) + ", " + s.C(advance.FieldCreatedAt) + ")"
+		if from != nil {
+			s.Where(entsql.P(func(b *entsql.Builder) { b.WriteString(day + " >= ").Arg(*from) }))
+		}
+		if to != nil {
+			s.Where(entsql.P(func(b *entsql.Builder) { b.WriteString(day + " < ").Arg(to.AddDate(0, 0, 1)) }))
+		}
+	}
+}
+
+// ListFilter narrows the lists of advances, losses and damages, and expense claims. The dates are those
+// the lists show: the issue date of an advance or a loss, the day a claim was recorded.
 type ListFilter struct {
 	People   people.Filter
 	Status   string // not used by claims
@@ -178,13 +258,7 @@ type ListFilter struct {
 }
 
 func (s *Service) ListAdvances(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.Advance, int, error) {
-	q := s.orm.Advance.Query().Where(advance.TenantID(tenantID), f.People.On(tenantID, advance.FieldEmployeeID))
-	if f.From != nil {
-		q = q.Where(advance.CreatedAtGTE(*f.From))
-	}
-	if f.To != nil {
-		q = q.Where(advance.CreatedAtLT(f.To.AddDate(0, 0, 1)))
-	}
+	q := s.orm.Advance.Query().Where(advance.TenantID(tenantID), f.People.On(tenantID, advance.FieldEmployeeID), recordedBetween(f.From, f.To))
 	switch f.Status {
 	case "scheduled":
 		q = q.Where(advance.Approved(true), advance.IsActive(true))
@@ -212,7 +286,7 @@ func (s *Service) ListAdvances(ctx context.Context, tenantID uuid.UUID, f ListFi
 }
 
 func (s *Service) CreateAdvance(ctx context.Context, tenantID uuid.UUID, in RecoverableInput) (*ent.Advance, error) {
-	if err := s.employeeBelongs(ctx, tenantID, in.EmployeeID); err != nil {
+	if err := s.checkNew(ctx, tenantID, in); err != nil {
 		return nil, err
 	}
 	repayID, err := s.ensureRepayOption(ctx, tenantID, nil, in.Amount, in.NoOfInstallments)
@@ -245,6 +319,9 @@ func (s *Service) UpdateAdvance(ctx context.Context, tenantID, id uuid.UUID, in 
 	if amount.IsZero() {
 		amount = existing.AmountIssued
 	}
+	if err := checkAmount(amount, existing.AmountRepaid); err != nil {
+		return nil, err
+	}
 	repayID, err := s.ensureRepayOption(ctx, tenantID, existing.RepayOptionID, amount, in.NoOfInstallments)
 	if err != nil {
 		return nil, err
@@ -264,6 +341,9 @@ func (s *Service) UpdateAdvance(ctx context.Context, tenantID, id uuid.UUID, in 
 		meta["reason"] = in.Description
 		u = u.SetMetadata(meta)
 	}
+	if in.EditorEmployeeID == existing.EmployeeID {
+		u = u.SetApproved(false).ClearApproverID()
+	}
 	return u.Save(ctx)
 }
 
@@ -272,39 +352,36 @@ func (s *Service) UpdateAdvance(ctx context.Context, tenantID, id uuid.UUID, in 
 //	approve    -> approved=true,  is_active=true  (Scheduled for recovery)
 //	disapprove -> approved=false, is_active=false (Disapproved)
 //	null       -> approved=false, is_active=false (Nulled / withdrawn)
-func (s *Service) SetAdvanceApproval(ctx context.Context, tenantID, id uuid.UUID, approverID uuid.UUID, approve bool) (*ent.Advance, error) {
+func (s *Service) SetAdvanceApproval(ctx context.Context, tenantID, id uuid.UUID, by Approver, approve bool) (*ent.Advance, error) {
 	existing, err := s.orm.Advance.Query().Where(advance.ID(id), advance.TenantID(tenantID)).Only(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if err := by.decide(existing.EmployeeID); err != nil {
+		return nil, err
+	}
 	u := existing.Update().SetApproved(approve).SetIsActive(approve)
 	if approve {
-		u = u.SetNillableApproverID(&approverID)
+		u = u.SetApproverID(by.UserID)
 	}
 	return u.Save(ctx)
 }
 
 func (s *Service) DeleteAdvance(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.Advance.Delete().Where(advance.ID(id), advance.TenantID(tenantID)).Exec(ctx)
+	row, err := s.orm.Advance.Query().Where(advance.ID(id), advance.TenantID(tenantID)).Only(ctx)
 	if err != nil {
-		return fmt.Errorf("payroll: delete advance: %w", err)
+		return err
 	}
-	if n == 0 {
-		return fmt.Errorf("payroll: advance not found")
+	if err := s.removable(ctx, tenantID, recoveryline.RecoverableTypeAdvance, id); err != nil {
+		return err
 	}
-	return nil
+	return s.orm.Advance.DeleteOne(row).Exec(ctx)
 }
 
 // ---- Loss & damages ----
 
 func (s *Service) ListLossDamages(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.LossAndDamage, int, error) {
-	q := s.orm.LossAndDamage.Query().Where(lossanddamage.TenantID(tenantID), f.People.On(tenantID, lossanddamage.FieldEmployeeID))
-	if f.From != nil {
-		q = q.Where(lossanddamage.CreatedAtGTE(*f.From))
-	}
-	if f.To != nil {
-		q = q.Where(lossanddamage.CreatedAtLT(f.To.AddDate(0, 0, 1)))
-	}
+	q := s.orm.LossAndDamage.Query().Where(lossanddamage.TenantID(tenantID), f.People.On(tenantID, lossanddamage.FieldEmployeeID), recordedBetween(f.From, f.To))
 	switch f.Status {
 	case "scheduled":
 		q = q.Where(lossanddamage.Approved(true), lossanddamage.IsActive(true))
@@ -332,7 +409,7 @@ func (s *Service) ListLossDamages(ctx context.Context, tenantID uuid.UUID, f Lis
 }
 
 func (s *Service) CreateLossDamage(ctx context.Context, tenantID uuid.UUID, in RecoverableInput) (*ent.LossAndDamage, error) {
-	if err := s.employeeBelongs(ctx, tenantID, in.EmployeeID); err != nil {
+	if err := s.checkNew(ctx, tenantID, in); err != nil {
 		return nil, err
 	}
 	repayID, err := s.ensureRepayOption(ctx, tenantID, nil, in.Amount, in.NoOfInstallments)
@@ -365,6 +442,9 @@ func (s *Service) UpdateLossDamage(ctx context.Context, tenantID, id uuid.UUID, 
 	if amount.IsZero() {
 		amount = existing.DamageAmount
 	}
+	if err := checkAmount(amount, existing.AmountRepaid); err != nil {
+		return nil, err
+	}
 	repayID, err := s.ensureRepayOption(ctx, tenantID, existing.RepayOptionID, amount, in.NoOfInstallments)
 	if err != nil {
 		return nil, err
@@ -379,31 +459,37 @@ func (s *Service) UpdateLossDamage(ctx context.Context, tenantID, id uuid.UUID, 
 	if in.IssueDate != nil {
 		u = u.SetIssueDate(*in.IssueDate)
 	}
+	if in.EditorEmployeeID == existing.EmployeeID {
+		u = u.SetApproved(false).ClearApproverID()
+	}
 	return u.Save(ctx)
 }
 
 // SetLossDamageApproval mirrors SetAdvanceApproval for the loss/damage status tabs.
-func (s *Service) SetLossDamageApproval(ctx context.Context, tenantID, id uuid.UUID, approverID uuid.UUID, approve bool) (*ent.LossAndDamage, error) {
+func (s *Service) SetLossDamageApproval(ctx context.Context, tenantID, id uuid.UUID, by Approver, approve bool) (*ent.LossAndDamage, error) {
 	existing, err := s.orm.LossAndDamage.Query().Where(lossanddamage.ID(id), lossanddamage.TenantID(tenantID)).Only(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if err := by.decide(existing.EmployeeID); err != nil {
+		return nil, err
+	}
 	u := existing.Update().SetApproved(approve).SetIsActive(approve)
 	if approve {
-		u = u.SetNillableApproverID(&approverID)
+		u = u.SetApproverID(by.UserID)
 	}
 	return u.Save(ctx)
 }
 
 func (s *Service) DeleteLossDamage(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.LossAndDamage.Delete().Where(lossanddamage.ID(id), lossanddamage.TenantID(tenantID)).Exec(ctx)
+	row, err := s.orm.LossAndDamage.Query().Where(lossanddamage.ID(id), lossanddamage.TenantID(tenantID)).Only(ctx)
 	if err != nil {
-		return fmt.Errorf("payroll: delete loss-damage: %w", err)
+		return err
 	}
-	if n == 0 {
-		return fmt.Errorf("payroll: loss-damage not found")
+	if err := s.removable(ctx, tenantID, recoveryline.RecoverableTypeLossDamage, id); err != nil {
+		return err
 	}
-	return nil
+	return s.orm.LossAndDamage.DeleteOne(row).Exec(ctx)
 }
 
 // ---- Expense claims ----

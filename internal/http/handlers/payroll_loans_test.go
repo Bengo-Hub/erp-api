@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -197,6 +199,84 @@ func TestRecoverableApprovedWhenRecorded(t *testing.T) {
 	}
 	if a := client.Advance.Query().OnlyX(context.Background()); a.ApproverID == nil || *a.ApproverID != hr {
 		t.Errorf("approver = %v, want the person who recorded it", a.ApproverID)
+	}
+}
+
+// A record about the person who saves it waits for somebody else: they cannot approve or decline it, and
+// changing it puts an approved one back to waiting. The date filter goes by the date the list shows.
+func TestOwnAdvanceOrLossNeedsSomebodyElse(t *testing.T) {
+	client := handlersTestClient(t)
+	ctx := context.Background()
+	tenant, login := uuid.New(), uuid.New()
+	self := client.Employee.Create().SetTenantID(tenant).SetFirstName("Asha").SaveX(ctx)
+	prev := resolveSelfEmployee
+	resolveSelfEmployee = func(_ context.Context, _ uuid.UUID, subject string) (uuid.UUID, bool) {
+		return self.ID, subject == login.String()
+	}
+	t.Cleanup(func() { resolveSelfEmployee = prev })
+	as := func(user uuid.UUID) *httptest.Server {
+		r := chi.NewRouter()
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				claims := &authclient.Claims{TenantID: tenant.String(), IsPlatformOwner: true}
+				claims.Subject = user.String()
+				next.ServeHTTP(w, req.WithContext(authclient.ContextWithClaims(req.Context(), claims)))
+			})
+		})
+		NewPayrollHandler(zap.NewNop(), payroll.NewService(client, nil), nil).RegisterRoutes(r)
+		srv := httptest.NewServer(r)
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	own, other := as(login), as(uuid.New())
+	kinds := map[string]recoveryline.RecoverableType{
+		"/hrm/payroll/advances":       recoveryline.RecoverableTypeAdvance,
+		"/hrm/payroll/losses-damages": recoveryline.RecoverableTypeLossDamage,
+	}
+	for path, kind := range kinds {
+		code, got := doJSON(t, http.MethodPost, own.URL+path, map[string]any{"employee_id": self.ID, "amount": "5000", "date": "2026-10-05"})
+		if code != http.StatusCreated || got["status"] != "pending" {
+			t.Fatalf("%s: own record = %d %v, want it waiting", path, code, got)
+		}
+		one := fmt.Sprintf("%s/%v", path, got["id"])
+		for _, decision := range []string{"/approve", "/disapprove"} {
+			if code, got = doJSON(t, http.MethodPost, own.URL+one+decision, nil); code != http.StatusBadRequest {
+				t.Errorf("%s%s of an own record = %d %v, want it refused", path, decision, code, got)
+			}
+		}
+		if code, got = doJSON(t, http.MethodPost, other.URL+one+"/approve", nil); code != http.StatusOK || got["status"] != "scheduled" {
+			t.Fatalf("%s: approval by somebody else = %d %v", path, code, got)
+		}
+		if code, got = doJSON(t, http.MethodPut, other.URL+one, map[string]any{"amount": "4000"}); code != http.StatusOK || got["status"] != "scheduled" {
+			t.Errorf("%s: change by somebody else = %d %v, want it still approved", path, code, got)
+		}
+		if code, got = doJSON(t, http.MethodPut, own.URL+one, map[string]any{"amount": "100"}); code != http.StatusOK || got["status"] != "pending" {
+			t.Errorf("%s: own change = %d %v, want it waiting again", path, code, got)
+		}
+		for query, want := range map[string]int{"?from=2026-10-01&to=2026-10-05": 1, "?from=2026-10-06": 0, "?to=2026-10-04": 0} {
+			_, got = doJSON(t, http.MethodGet, other.URL+path+query, nil)
+			if rows, _ := got["data"].([]any); len(rows) != want {
+				t.Errorf("%s%s lists %d records, want %d", path, query, len(rows), want)
+			}
+		}
+		if code, got = doJSON(t, http.MethodPost, other.URL+path, map[string]any{"employee_id": self.ID}); code != http.StatusBadRequest {
+			t.Errorf("%s without an amount = %d %v, want it refused", path, code, got)
+		}
+		if code, got = doJSON(t, http.MethodPut, other.URL+one, map[string]any{"amount": "-5"}); code != http.StatusBadRequest {
+			t.Errorf("%s changed to a negative amount = %d %v, want it refused", path, code, got)
+		}
+
+		// Payroll works with it: it stays until no payslip has it any more.
+		slip := client.Payslip.Create().SetTenantID(tenant).SetEmployeeID(self.ID).SaveX(ctx)
+		line := client.RecoveryLine.Create().SetTenantID(tenant).SetPayslipID(slip.ID).SetEmployeeID(self.ID).
+			SetRecoverableType(kind).SetRecoverableID(uuid.MustParse(strings.TrimPrefix(one, path+"/"))).SetAmount(decimal.NewFromInt(100)).SaveX(ctx)
+		if code, got = doJSON(t, http.MethodDelete, other.URL+one, nil); code != http.StatusBadRequest {
+			t.Errorf("%s deleted while on a payslip = %d %v, want it refused", path, code, got)
+		}
+		client.RecoveryLine.DeleteOne(line).ExecX(ctx)
+		if code, got = doJSON(t, http.MethodDelete, other.URL+one, nil); code != http.StatusNoContent {
+			t.Errorf("%s deleted = %d %v", path, code, got)
+		}
 	}
 }
 

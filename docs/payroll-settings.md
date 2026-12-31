@@ -74,8 +74,12 @@ reference (`reference_label` on the component says which number). A payroll run 
   or the whole amount when there is no plan. One that nobody approved comes off no pay, because
   section 19 of the Employment Act allows a loss to be deducted only when the employee is at fault.
   Whoever records an advance or a loss may approve it, so saving it approves it. A record about the
-  person who saves it waits for somebody else.
+  person who saves it waits for somebody else: nobody approves or declines their own, and a change a
+  person makes to their own approved record sends it back to waiting.
 - Staff purchases from their payroll month on, in installments or in full.
+
+The lists of advances and losses filter by the date they show (the issue date, or the day the record was
+made when it has none).
 
 **Nothing is left out without a word.** The preview lists, per person, an advance or
 loss that waits for approval (`waiting_approval`), a loan whose end date passed or that has no
@@ -83,6 +87,27 @@ installment (`loan_not_deducted`), a component given to the person but switched 
 without a value (`component_no_value`), and what the limits left for later (`deduction_limited`). The pay
 summary on the employee page shows the same notes. Each preview row carries `items`: every line of the
 payslip with its section, code, label, amount and `column`, the name shared by the same kind of item.
+
+**The same lines everywhere.** A run writes one payslip line per item, and the preview, the payslip
+(screen, PDF, CSV, Excel), and the muster roll all read those lines through `payroll.LinesOf` and
+`payroll.LineAmount`. A new component shows up in all of them without further work.
+
+| Line section | On the payslip | In net pay |
+|---|---|---|
+| `earning_cash`, `reimbursement` | Earnings | added |
+| `deduction_before_tax`, `tax`, `deduction_after_tax` | Deductions | taken off |
+| `relief` | Tax relief, in the P.A.Y.E. above | already in the P.A.Y.E. line |
+| `employer_contribution` | Paid by the employer on top | no |
+| `benefit_noncash` | Benefits not paid in cash | no, taxed only |
+| `deduction_shortfall` | Not deducted this month | no, still owed or let go |
+
+- Section 20 of the Employment Act asks for an itemised statement of every deduction and its purpose, so
+  a line keeps its own title (what a loss was, what a staff purchase was) and nothing is added together.
+- A list longer than a page carries on under the same heading on the next page. A usual payslip fits one.
+- The bank account is printed only when the salary of that month was paid by bank transfer.
+- The muster roll has one column per kind of item (`payroll.ItemColumn`): every staff purchase of a month
+  is one column, named after the kind and not after the pizza. When it is wider than the page the PDF prints
+  it in parts and repeats the staff number and the name. CSV and Excel keep one wide table.
 
 **Fringe benefit tax** is charged only on loans marked for it. It is off by default on loan types and
 loans.

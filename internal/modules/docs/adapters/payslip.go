@@ -27,26 +27,35 @@ type PayslipInput struct {
 	PaymentMode string
 	Department  string
 	Region      string
-	CreatedDate string
+}
+
+func amountRows(items []payroll.AmountItem) []docs.AmountRow {
+	out := make([]docs.AmountRow, len(items))
+	for i, it := range items {
+		out[i] = docs.AmountRow{Label: it.Label, Amount: it.Amount}
+	}
+	return out
 }
 
 // PayslipToDocument converts the shared payslip breakdown + employee identity + tenant
-// branding into the generic Document model the renderer consumes. The earnings and
-// deductions rows come straight from payroll.BuildPayslipBreakdown so the PDF and the
-// JSON view never diverge.
+// branding into the generic Document model the renderer consumes. All rows come straight
+// from the payroll breakdown so the PDF and the JSON view never diverge.
 func PayslipToDocument(in PayslipInput, b payroll.PayslipBreakdown, ti TenantInfo) *docs.Document {
 	currency := in.Currency
 	if currency == "" {
 		currency = "KES"
 	}
 
-	earnings := make([]docs.AmountRow, 0, len(b.Earnings))
-	for _, e := range b.Earnings {
-		earnings = append(earnings, docs.AmountRow{Label: e.Label, Amount: e.Amount})
-	}
-	deductions := make([]docs.AmountRow, 0, len(b.Deductions))
-	for _, dd := range b.Deductions {
-		deductions = append(deductions, docs.AmountRow{Label: dd.Label, Amount: dd.Amount})
+	var notes []docs.AmountList
+	for _, n := range []docs.AmountList{
+		{Title: "TAX RELIEF, IN THE P.A.Y.E. ABOVE", Rows: amountRows(b.Relief)},
+		{Title: "PAID BY THE EMPLOYER ON TOP", Rows: amountRows(b.Employer)},
+		{Title: "BENEFITS NOT PAID IN CASH", Rows: amountRows(b.Benefits)},
+		{Title: "NOT DEDUCTED THIS MONTH", Rows: amountRows(b.NotDeducted)},
+	} {
+		if len(n.Rows) > 0 {
+			notes = append(notes, n)
+		}
 	}
 
 	bank := in.Bank
@@ -55,16 +64,16 @@ func PayslipToDocument(in PayslipInput, b payroll.PayslipBreakdown, ti TenantInf
 	}
 
 	return withBranding(&docs.Document{
-		Type:           docs.DocTypePayslip,
-		DocNumber:      in.DocNumber,
-		TenantName:     ti.Name,
-		TenantSlug:     ti.Slug,
-		TenantEmail:    ti.Email,
-		TenantPhone:    ti.Phone,
-		TenantAddress:  ti.Address,
-		TenantCountry:  ti.Country,
-		TenantWebsite:  ti.Website,
-		TenantLogoURL:  ti.LogoURL,
+		Type:               docs.DocTypePayslip,
+		DocNumber:          in.DocNumber,
+		TenantName:         ti.Name,
+		TenantSlug:         ti.Slug,
+		TenantEmail:        ti.Email,
+		TenantPhone:        ti.Phone,
+		TenantAddress:      ti.Address,
+		TenantCountry:      ti.Country,
+		TenantWebsite:      ti.Website,
+		TenantLogoURL:      ti.LogoURL,
 		TenantPrimaryColor: ti.PrimaryColor,
 
 		CustomerName:   in.EmployeeName,
@@ -84,12 +93,12 @@ func PayslipToDocument(in PayslipInput, b payroll.PayslipBreakdown, ti TenantInf
 		EmployeePaymentMode: in.PaymentMode,
 		EmployeeDepartment:  in.Department,
 		EmployeeRegion:      in.Region,
-		CreatedDate:         in.CreatedDate,
 
 		BankDetails: bank,
 
-		Earnings:   earnings,
-		Deductions: deductions,
+		Earnings:   amountRows(b.Earnings),
+		Deductions: amountRows(b.Deductions),
+		PayNotes:   notes,
 
 		Subtotal:    b.TotalEarnings,
 		TotalAmount: b.NetPay,

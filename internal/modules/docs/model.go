@@ -59,6 +59,21 @@ type AmountRow struct {
 	Amount decimal.Decimal
 }
 
+// AmountList is a titled list of labelled money rows.
+type AmountList struct {
+	Title string
+	Rows  []AmountRow
+}
+
+// amountSum adds up the rows of a payslip column.
+func amountSum(rows []AmountRow) decimal.Decimal {
+	t := decimal.Zero
+	for _, r := range rows {
+		t = t.Add(r.Amount)
+	}
+	return t
+}
+
 // Document is the canonical input model for all document generators. Handlers map
 // their domain models to this before calling generators.
 type Document struct {
@@ -141,18 +156,19 @@ type Document struct {
 	EmployeeTitle  string
 	PeriodLabel    string // e.g. "April 2026"
 	PaymentDate    string // formatted disbursement date (optional)
-	// Personal-info strip (rendered under the breakdown when present).
+	// Payment and statutory details (the box beside the employee's name).
 	EmployeeNationalID  string
 	EmployeeShif        string // SHIF / NHIF number
 	EmployeeNssf        string
 	EmployeePaymentMode string // e.g. "Bank Transfer", "Mobile Money", "Cash"
 	EmployeeDepartment  string
 	EmployeeRegion      string
-	CreatedDate         string // payslip created/issued date
 
 	// Two-column earnings vs deductions breakdown.
 	Earnings   []AmountRow
 	Deductions []AmountRow
+	// PayNotes are the payslip lists that explain the pay without changing it.
+	PayNotes []AmountList
 
 	// ── Report-specific (rendered only for payroll reports) ───────────────────
 	// ReportColumns / ReportRows drive the tabular schedule, and ReportTotals is a
@@ -161,6 +177,9 @@ type Document struct {
 	ReportColumns []string
 	ReportRows    [][]string
 	ReportTotals  []string
+	// ReportKeyColumns is how many leading columns name the row (staff number, name). A PDF of a table
+	// too wide for the page repeats them on each part; 0 prints the table in one piece.
+	ReportKeyColumns int
 	// Sheets, when non-empty, renders a MULTI-SHEET workbook (one worksheet per entry) instead of
 	// the single ReportColumns/ReportRows table — used by KRA statutory returns that span multiple
 	// schedules (P9A 12-month grid, P10 Sheet B1/B2/M, NSSF SF24). Ignored by CSV/PDF, which fall
@@ -194,6 +213,8 @@ func docTypeTitle(t DocType) string {
 	switch t {
 	case DocTypePayrollReport:
 		return "Payroll Report"
+	case DocTypePaymentVoucher:
+		return "Payment Voucher"
 	default:
 		return "Payslip"
 	}

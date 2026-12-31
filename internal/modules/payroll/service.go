@@ -110,6 +110,15 @@ var itemColumns = map[string]string{
 	CodeWithholdingTax: "Withholding Tax", "attendance_deduction": "Unpaid Time", claimEarningCode: "Expense Claims",
 }
 
+// ItemColumn is the column a payslip line belongs to on the preview and the muster roll, where the same
+// kind of item of different people stands in one column.
+func ItemColumn(code, label string) string {
+	if column := itemColumns[code]; column != "" {
+		return column
+	}
+	return label
+}
+
 // Items lists everything that makes up the pay, in payslip order. They are the lines the payslip gets,
 // so the preview and the payslip cannot differ.
 func (l LineResult) Items() []PreviewItem {
@@ -122,11 +131,7 @@ func (l LineResult) Items() []PreviewItem {
 		if amount.IsZero() {
 			continue
 		}
-		column := itemColumns[ln.Code]
-		if column == "" {
-			column = ln.Label
-		}
-		out = append(out, PreviewItem{Section: ln.Section, Code: ln.Code, Column: column, Label: ln.Label, Amount: amount.Round(2)})
+		out = append(out, PreviewItem{Section: ln.Section, Code: ln.Code, Column: ItemColumn(ln.Code, ln.Label), Label: ln.Label, Amount: amount.Round(2)})
 	}
 	return out
 }

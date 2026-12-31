@@ -2,6 +2,8 @@ package payroll
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -99,11 +101,40 @@ const (
 	secShortfall = "deduction_shortfall"
 )
 
-// LoadPayslipLines returns a payslip's itemised lines in display order (empty for old payslips).
-func (s *Service) LoadPayslipLines(ctx context.Context, tenantID, payslipID uuid.UUID) ([]*ent.PayslipLine, error) {
-	return s.orm.PayslipLine.Query().
-		Where(payslipline.TenantID(tenantID), payslipline.PayslipID(payslipID)).
-		Order(ent.Asc(payslipline.FieldSortOrder)).All(ctx)
+// LinesOf is the package's LinesOf for whoever holds the service.
+func (s *Service) LinesOf(ctx context.Context, tenantID uuid.UUID, payslipIDs []uuid.UUID) (map[uuid.UUID][]*ent.PayslipLine, error) {
+	return LinesOf(ctx, s.orm, tenantID, payslipIDs)
+}
+
+// LinesOf returns the itemised lines of the given payslips by payslip, each in display order. Old
+// payslips have none.
+func LinesOf(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, payslipIDs []uuid.UUID) (map[uuid.UUID][]*ent.PayslipLine, error) {
+	out := make(map[uuid.UUID][]*ent.PayslipLine, len(payslipIDs))
+	for ids := range slices.Chunk(payslipIDs, 1000) { // a year of a large payroll is still small queries
+		rows, err := orm.PayslipLine.Query().
+			Where(payslipline.TenantID(tenantID), payslipline.PayslipIDIn(ids...)).
+			Order(ent.Asc(payslipline.FieldSortOrder)).All(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("payroll: load payslip lines: %w", err)
+		}
+		for _, l := range rows {
+			out[l.PayslipID] = append(out[l.PayslipID], l)
+		}
+	}
+	return out, nil
+}
+
+// LineAmount is the amount a payslip line shows and the section it belongs to on the payslip and the
+// muster roll. Per diem above the tax-free limit has no cash of its own, only a value that was taxed,
+// so it stands with the benefits not paid in cash.
+func LineAmount(l *ent.PayslipLine) (section string, amount decimal.Decimal) {
+	switch {
+	case l.Section == secEmployer:
+		return l.Section, l.EmployerAmount
+	case l.Section == secReimbursement && l.CashAmount.IsZero():
+		return secBenefitNonCash, l.TaxableAmount
+	}
+	return l.Section, l.CashAmount
 }
 
 // writePayslipLines replaces the itemised lines for a payslip (delete + recreate so a re-run

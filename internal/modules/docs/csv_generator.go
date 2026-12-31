@@ -77,6 +77,12 @@ func writePayslipCSV(w *csv.Writer, doc *Document) error {
 		rows = append(rows, []string{dd.Label, dd.Amount.StringFixed(2)})
 	}
 	rows = append(rows, []string{}, []string{"Net Pay", doc.TotalAmount.StringFixed(2)})
+	for _, list := range doc.PayNotes {
+		rows = append(rows, []string{}, []string{list.Title, "Amount"})
+		for _, r := range list.Rows {
+			rows = append(rows, []string{r.Label, r.Amount.StringFixed(2)})
+		}
+	}
 	if err := w.WriteAll(rows); err != nil {
 		return fmt.Errorf("csv write payslip: %w", err)
 	}

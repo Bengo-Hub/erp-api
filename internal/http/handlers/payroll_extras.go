@@ -59,17 +59,17 @@ func (h *PayrollHandler) setAdvanceApproval(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
 		return
 	}
-	a, err := h.svc.SetAdvanceApproval(r.Context(), scope.TenantID, id, scope.UserID, approve)
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "advance not found")
-		return
-	}
+	a, err := h.svc.SetAdvanceApproval(r.Context(), scope.TenantID, id, approverFrom(r, scope), approve)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the decision on the advance")
 		return
 	}
-	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, a.EmployeeID)
-	writeJSON(w, http.StatusOK, h.withRepayPlans(r.Context(), scope.TenantID, advanceView(a, name))[0])
+	writeJSON(w, http.StatusOK, h.advanceViews(r.Context(), scope.TenantID, a)[0])
+}
+
+// approverFrom is the caller as somebody who approves or declines an advance or a loss.
+func approverFrom(r *http.Request, scope RequestScope) payroll.Approver {
+	return payroll.Approver{UserID: scope.UserID, EmployeeID: ownEmployeeID(r, scope)}
 }
 
 func (h *PayrollHandler) ApproveLossDamage(w http.ResponseWriter, r *http.Request) {
@@ -90,17 +90,12 @@ func (h *PayrollHandler) setLossDamageApproval(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
 		return
 	}
-	l, err := h.svc.SetLossDamageApproval(r.Context(), scope.TenantID, id, scope.UserID, approve)
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "record not found")
-		return
-	}
+	l, err := h.svc.SetLossDamageApproval(r.Context(), scope.TenantID, id, approverFrom(r, scope), approve)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the decision on the loss")
 		return
 	}
-	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, l.EmployeeID)
-	writeJSON(w, http.StatusOK, h.withRepayPlans(r.Context(), scope.TenantID, lossDamageView(l, name))[0])
+	writeJSON(w, http.StatusOK, h.lossDamageViews(r.Context(), scope.TenantID, l)[0])
 }
 
 // LabourCost returns a payroll month's gross pay split by project (?month=YYYY-MM, default this

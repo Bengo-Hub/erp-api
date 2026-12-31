@@ -181,6 +181,11 @@ type payslipView struct {
 	// Itemised lines (populated from payslip_line for new runs; empty for old payslips).
 	Earnings   []payslipLineView `json:"earnings,omitempty"`
 	Deductions []payslipLineView `json:"deductions,omitempty"`
+	// These explain the pay and change nothing: total earnings less total deductions is net pay.
+	Benefits    []payslipLineView `json:"benefits,omitempty"`     // not paid in cash
+	Relief      []payslipLineView `json:"relief,omitempty"`       // already in the PAYE
+	Employer    []payslipLineView `json:"employer,omitempty"`     // paid by the employer on top
+	NotDeducted []payslipLineView `json:"not_deducted,omitempty"` // left for later, or still owed
 }
 
 type payslipLineView struct {
@@ -189,11 +194,37 @@ type payslipLineView struct {
 	Amount string `json:"amount"`
 }
 
-func (h *PayrollHandler) payslipView(ctx context.Context, tenantID uuid.UUID, ps *ent.Payslip) payslipView {
+func payslipLines(items []payroll.AmountItem) []payslipLineView {
+	out := make([]payslipLineView, len(items))
+	for i, it := range items {
+		out[i] = payslipLineView{Label: it.Label, Name: it.Label, Amount: it.Amount.StringFixed(2)}
+	}
+	return out
+}
+
+// payslipViews builds the views of the given payslips, with their lines and the people's names loaded
+// together.
+func (h *PayrollHandler) payslipViews(ctx context.Context, tenantID uuid.UUID, slips ...*ent.Payslip) ([]payslipView, error) {
+	ids, who := make([]uuid.UUID, len(slips)), make([]uuid.UUID, len(slips))
+	for i, ps := range slips {
+		ids[i], who[i] = ps.ID, ps.EmployeeID
+	}
+	lines, err := h.svc.LinesOf(ctx, tenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+	people := h.svc.EmployeeLabels(ctx, tenantID, who)
+	out := make([]payslipView, len(slips))
+	for i, ps := range slips {
+		out[i] = newPayslipView(ps, lines[ps.ID], people[ps.EmployeeID])
+	}
+	return out, nil
+}
+
+func newPayslipView(ps *ent.Payslip, lines []*ent.PayslipLine, who payroll.PersonLabel) payslipView {
 	// Single source of truth for the earnings/deductions/net figures (shared with the
 	// PDF document adapter so the JSON view and the payslip PDF never drift). When the payslip
 	// has itemised lines (new runs), they replace the lumped earnings/statutory rows.
-	lines, _ := h.svc.LoadPayslipLines(ctx, tenantID, ps.ID)
 	b := payroll.BuildPayslipBreakdownWithLines(ps, lines)
 	v := payslipView{
 		ID:              ps.ID,
@@ -211,12 +242,14 @@ func (h *PayrollHandler) payslipView(ctx context.Context, tenantID uuid.UUID, ps
 		Status:          ps.ApprovalStatus,
 		Currency:        "KES",
 		CreatedAt:       ps.CreatedAt.Format(time.RFC3339),
-	}
-	for _, e := range b.Earnings {
-		v.Earnings = append(v.Earnings, payslipLineView{Label: e.Label, Name: e.Label, Amount: e.Amount.StringFixed(2)})
-	}
-	for _, d := range b.Deductions {
-		v.Deductions = append(v.Deductions, payslipLineView{Label: d.Label, Name: d.Label, Amount: d.Amount.StringFixed(2)})
+		EmployeeName:    who.Name,
+		EmployeeNumber:  who.Number,
+		Earnings:        payslipLines(b.Earnings),
+		Deductions:      payslipLines(b.Deductions),
+		Benefits:        payslipLines(b.Benefits),
+		Relief:          payslipLines(b.Relief),
+		Employer:        payslipLines(b.Employer),
+		NotDeducted:     payslipLines(b.NotDeducted),
 	}
 	if ps.Published {
 		v.PaymentStatus = "paid"
@@ -230,7 +263,6 @@ func (h *PayrollHandler) payslipView(ctx context.Context, tenantID uuid.UUID, ps
 	if ps.BatchRef != nil {
 		v.BatchRef = *ps.BatchRef
 	}
-	v.EmployeeName, v.EmployeeNumber = h.svc.EmployeeLabel(ctx, tenantID, ps.EmployeeID)
 	return v
 }
 
@@ -255,9 +287,10 @@ func (h *PayrollHandler) ListPayslips(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list payslips")
 		return
 	}
-	out := make([]payslipView, 0, len(rows))
-	for _, ps := range rows {
-		out = append(out, h.payslipView(r.Context(), scope.TenantID, ps))
+	out, err := h.payslipViews(r.Context(), scope.TenantID, rows...)
+	if err != nil {
+		writeServiceError(w, h.log, err, "list the payslips")
+		return
 	}
 	writePaginated(w, out, total, p)
 }
@@ -284,7 +317,12 @@ func (h *PayrollHandler) GetPayslip(w http.ResponseWriter, r *http.Request) {
 	if !mayOpenPayslip(w, r, scope, ps) {
 		return
 	}
-	writeJSON(w, http.StatusOK, h.payslipView(r.Context(), scope.TenantID, ps))
+	out, err := h.payslipViews(r.Context(), scope.TenantID, ps)
+	if err != nil {
+		writeServiceError(w, h.log, err, "fetch the payslip")
+		return
+	}
+	writeJSON(w, http.StatusOK, out[0])
 }
 
 // mayOpenPayslip opens any payslip for whoever sees payroll, and for everybody else their own once it
@@ -897,12 +935,21 @@ func (h *PayrollHandler) ListAdvances(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list advances")
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, a := range rows {
-		name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, a.EmployeeID)
-		out = append(out, advanceView(a, name))
+	writePaginated(w, h.advanceViews(r.Context(), scope.TenantID, rows...), total, p)
+}
+
+// advanceViews is advanceView for several rows, with the names and installment plans loaded together.
+func (h *PayrollHandler) advanceViews(ctx context.Context, tenantID uuid.UUID, rows ...*ent.Advance) []map[string]any {
+	ids := make([]uuid.UUID, len(rows))
+	for i, a := range rows {
+		ids[i] = a.EmployeeID
 	}
-	writePaginated(w, h.withRepayPlans(r.Context(), scope.TenantID, out...), total, p)
+	people := h.svc.EmployeeLabels(ctx, tenantID, ids)
+	out := make([]map[string]any, len(rows))
+	for i, a := range rows {
+		out[i] = advanceView(a, people[a.EmployeeID].Name)
+	}
+	return h.withRepayPlans(ctx, tenantID, out...)
 }
 
 func (h *PayrollHandler) CreateAdvance(w http.ResponseWriter, r *http.Request) {
@@ -917,11 +964,10 @@ func (h *PayrollHandler) CreateAdvance(w http.ResponseWriter, r *http.Request) {
 	in.ApprovedBy = approvedOnSave(r, scope, in.EmployeeID)
 	a, err := h.svc.CreateAdvance(r.Context(), scope.TenantID, in)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the advance")
 		return
 	}
-	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, a.EmployeeID)
-	writeJSON(w, http.StatusCreated, h.withRepayPlans(r.Context(), scope.TenantID, advanceView(a, name))[0])
+	writeJSON(w, http.StatusCreated, h.advanceViews(r.Context(), scope.TenantID, a)[0])
 }
 
 func (h *PayrollHandler) UpdateAdvance(w http.ResponseWriter, r *http.Request) {
@@ -938,17 +984,13 @@ func (h *PayrollHandler) UpdateAdvance(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	in.EditorEmployeeID = ownEmployeeID(r, scope)
 	a, err := h.svc.UpdateAdvance(r.Context(), scope.TenantID, id, in)
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "advance not found")
-		return
-	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the advance")
 		return
 	}
-	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, a.EmployeeID)
-	writeJSON(w, http.StatusOK, h.withRepayPlans(r.Context(), scope.TenantID, advanceView(a, name))[0])
+	writeJSON(w, http.StatusOK, h.advanceViews(r.Context(), scope.TenantID, a)[0])
 }
 
 func (h *PayrollHandler) DeleteAdvance(w http.ResponseWriter, r *http.Request) {
@@ -962,7 +1004,7 @@ func (h *PayrollHandler) DeleteAdvance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteAdvance(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		writeServiceError(w, h.log, err, "delete the advance")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1030,12 +1072,21 @@ func (h *PayrollHandler) ListLossDamages(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list loss-damages")
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, l := range rows {
-		name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, l.EmployeeID)
-		out = append(out, lossDamageView(l, name))
+	writePaginated(w, h.lossDamageViews(r.Context(), scope.TenantID, rows...), total, p)
+}
+
+// lossDamageViews is advanceViews for losses and damages.
+func (h *PayrollHandler) lossDamageViews(ctx context.Context, tenantID uuid.UUID, rows ...*ent.LossAndDamage) []map[string]any {
+	ids := make([]uuid.UUID, len(rows))
+	for i, l := range rows {
+		ids[i] = l.EmployeeID
 	}
-	writePaginated(w, h.withRepayPlans(r.Context(), scope.TenantID, out...), total, p)
+	people := h.svc.EmployeeLabels(ctx, tenantID, ids)
+	out := make([]map[string]any, len(rows))
+	for i, l := range rows {
+		out[i] = lossDamageView(l, people[l.EmployeeID].Name)
+	}
+	return h.withRepayPlans(ctx, tenantID, out...)
 }
 
 func (h *PayrollHandler) CreateLossDamage(w http.ResponseWriter, r *http.Request) {
@@ -1050,11 +1101,10 @@ func (h *PayrollHandler) CreateLossDamage(w http.ResponseWriter, r *http.Request
 	in.ApprovedBy = approvedOnSave(r, scope, in.EmployeeID)
 	l, err := h.svc.CreateLossDamage(r.Context(), scope.TenantID, in)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the loss")
 		return
 	}
-	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, l.EmployeeID)
-	writeJSON(w, http.StatusCreated, h.withRepayPlans(r.Context(), scope.TenantID, lossDamageView(l, name))[0])
+	writeJSON(w, http.StatusCreated, h.lossDamageViews(r.Context(), scope.TenantID, l)[0])
 }
 
 func (h *PayrollHandler) UpdateLossDamage(w http.ResponseWriter, r *http.Request) {
@@ -1071,17 +1121,13 @@ func (h *PayrollHandler) UpdateLossDamage(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	in.EditorEmployeeID = ownEmployeeID(r, scope)
 	l, err := h.svc.UpdateLossDamage(r.Context(), scope.TenantID, id, in)
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "loss-damage not found")
-		return
-	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the loss")
 		return
 	}
-	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, l.EmployeeID)
-	writeJSON(w, http.StatusOK, h.withRepayPlans(r.Context(), scope.TenantID, lossDamageView(l, name))[0])
+	writeJSON(w, http.StatusOK, h.lossDamageViews(r.Context(), scope.TenantID, l)[0])
 }
 
 func (h *PayrollHandler) DeleteLossDamage(w http.ResponseWriter, r *http.Request) {
@@ -1095,7 +1141,7 @@ func (h *PayrollHandler) DeleteLossDamage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := h.svc.DeleteLossDamage(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		writeServiceError(w, h.log, err, "delete the record")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1246,10 +1292,14 @@ func (h *PayrollHandler) ListClaims(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list claims")
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, c := range rows {
-		name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, c.EmployeeID)
-		out = append(out, h.claimView(c, name))
+	ids := make([]uuid.UUID, len(rows))
+	for i, c := range rows {
+		ids[i] = c.EmployeeID
+	}
+	people := h.svc.EmployeeLabels(r.Context(), scope.TenantID, ids)
+	out := make([]map[string]any, len(rows))
+	for i, c := range rows {
+		out[i] = h.claimView(c, people[c.EmployeeID].Name)
 	}
 	writePaginated(w, out, total, p)
 }

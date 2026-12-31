@@ -16,11 +16,19 @@ const ownLeaveMessage = "you cannot approve your own leave request"
 
 // isOwnEmployee reports whether an employee record belongs to the caller.
 func isOwnEmployee(r *http.Request, scope RequestScope, employeeID uuid.UUID) bool {
+	own := ownEmployeeID(r, scope)
+	return own != uuid.Nil && own == employeeID
+}
+
+// ownEmployeeID is the caller's own employee record, Nil when their login has none.
+func ownEmployeeID(r *http.Request, scope RequestScope) uuid.UUID {
 	if resolveSelfEmployee == nil || scope.Claims == nil {
-		return false
+		return uuid.Nil
 	}
-	id, ok := resolveSelfEmployee(r.Context(), scope.TenantID, scope.Claims.Subject)
-	return ok && id == employeeID
+	if id, ok := resolveSelfEmployee(r.Context(), scope.TenantID, scope.Claims.Subject); ok {
+		return id
+	}
+	return uuid.Nil
 }
 
 // leaveFiler decides whose leave this is. An empty employee_id, or the caller's own, is
