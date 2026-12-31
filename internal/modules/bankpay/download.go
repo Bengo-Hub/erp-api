@@ -15,14 +15,12 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/idempotencykey"
 	"github.com/Bengo-Hub/erp-api/internal/modules/inherited"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
 // downloadScope marks the payments that were in a downloaded file.
 const downloadScope = "payroll.bank_file"
-
-// auditAction is the entry in the history of a payslip.
-const auditAction = "Bank file"
 
 // File is a payment file ready to send.
 type File struct {
@@ -86,7 +84,7 @@ func (s *Service) record(ctx context.Context, tenantID, userID uuid.UUID, req Re
 		note := fmt.Sprintf("In the file %s of %d payments", p.Template.Value.Name, len(p.Batch.Payments))
 		history := make([]*ent.PayslipAuditCreate, len(ids))
 		for i, id := range ids {
-			history[i] = tx.PayslipAudit.Create().SetTenantID(tenantID).SetPayslipID(id).SetAction(auditAction).SetRemarks(note)
+			history[i] = tx.PayslipAudit.Create().SetTenantID(tenantID).SetPayslipID(id).SetAction(payroll.AuditBankFile).SetRemarks(note)
 			if userID != uuid.Nil {
 				history[i].SetActionBy(userID)
 			}

@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipaudit"
 	"github.com/Bengo-Hub/erp-api/internal/modules/bankfile"
 	"github.com/Bengo-Hub/erp-api/internal/modules/inherited"
+	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 	"github.com/Bengo-Hub/erp-api/internal/platform/testdb"
@@ -156,7 +157,7 @@ func TestBankPay(t *testing.T) {
 		if co.c.Payslip.GetX(co.ctx, first).Published {
 			t.Fatal("a download marked a payslip as paid")
 		}
-		if n := co.c.PayslipAudit.Query().Where(payslipaudit.TenantID(co.tenant), payslipaudit.PayslipID(first), payslipaudit.Action(auditAction)).CountX(co.ctx); n != 1 {
+		if n := co.c.PayslipAudit.Query().Where(payslipaudit.TenantID(co.tenant), payslipaudit.PayslipID(first), payslipaudit.Action(payroll.AuditBankFile)).CountX(co.ctx); n != 1 {
 			t.Fatalf("%d entries in the payslip history", n)
 		}
 		p = co.plan(kcb(SourcePayroll))

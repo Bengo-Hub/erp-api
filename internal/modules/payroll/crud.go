@@ -14,7 +14,6 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
-	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
 	"github.com/Bengo-Hub/erp-api/internal/ent/expenseclaim"
 	"github.com/Bengo-Hub/erp-api/internal/ent/lossanddamage"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslip"
@@ -98,20 +97,23 @@ func (s *Service) GetPayslip(ctx context.Context, tenantID, id uuid.UUID) (*ent.
 		Only(ctx)
 }
 
-// SoftDeletePayslip marks a payslip deleted (tenant-scoped).
+// SoftDeletePayslip marks a payslip deleted. What it carried is due again on the next run. A payslip
+// posted for payment or paid stays: the books and the bank know it.
 func (s *Service) SoftDeletePayslip(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.Payslip.Update().
-		Where(payslip.ID(id), payslip.TenantID(tenantID)).
-		SetDeleteStatus(true).Save(ctx)
+	err := withTx(ctx, s.orm, func(tx *ent.Tx) error {
+		row, err := tx.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.ID(id), payslip.DeleteStatus(false)).ForUpdate().Only(ctx)
+		if err != nil {
+			return err
+		}
+		if row.Published || (row.BatchRef != nil && row.ApprovalStatus == "approved") {
+			return refuse.Because("this payslip is already posted for payment, so it has to stay; correct it with a payroll reversal")
+		}
+		if err := row.Update().SetDeleteStatus(true).Exec(ctx); err != nil {
+			return err
+		}
+		return freePickedUp(ctx, tx, tenantID, []uuid.UUID{id})
+	})
 	if err != nil {
-		return fmt.Errorf("payroll: delete payslip: %w", err)
-	}
-	if n == 0 {
-		return fmt.Errorf("payroll: payslip not found")
-	}
-	// A final pay it carried is due again on the next run.
-	if err := s.orm.EmployeeExit.Update().Where(employeeexit.TenantID(tenantID), employeeexit.FinalPayslipID(id)).
-		ClearFinalPayslipID().Exec(ctx); err != nil {
 		return fmt.Errorf("payroll: delete payslip: %w", err)
 	}
 	return nil

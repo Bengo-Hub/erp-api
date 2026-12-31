@@ -81,7 +81,7 @@ func TestIntegration_PayByAttendance(t *testing.T) {
 		SetStartDate(day(12)).SetEndDate(day(18)).SetStatus(leaverequest.StatusApproved).SaveX(ctx)
 	// An absence HR approved under the old way does not come off a second time.
 	client.AttendanceDeduction.Create().SetTenantID(tenant).SetEmployeeID(missed.ID).SetPeriod(oct).SetKind(attendancededuction.KindAbsence).
-		SetOccurrences(3).SetAmount(d("4227.27")).SetStatus(attendancededuction.StatusApproved).SaveX(ctx)
+		SetOccurrences(3).SetBasis("3 days").SetAmount(d("4227.27")).SetStatus(attendancededuction.StatusApproved).SaveX(ctx)
 
 	run := func(persist bool) map[string]LineResult {
 		t.Helper()

@@ -349,7 +349,7 @@ func (h *PayrollHandler) DeletePayslip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.SoftDeletePayslip(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		writeServiceError(w, h.log, err, "delete the payslip")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -696,6 +696,12 @@ func (h *PayrollHandler) Command(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.rejectRun(w, r, scope, body)
+	case "delete_run":
+		if !isPlatformOwner(scope) {
+			writeError(w, http.StatusForbidden, "forbidden", "only the platform owner can delete a payroll run")
+			return
+		}
+		h.deleteRun(w, r, scope, body)
 	default:
 		writeError(w, http.StatusBadRequest, "bad_request", "unknown command")
 	}
@@ -779,7 +785,24 @@ func (h *PayrollHandler) RunStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load run status")
 		return
 	}
+	st.CanDelete = st.CanDelete && isPlatformOwner(scope)
 	writeJSON(w, http.StatusOK, st)
+}
+
+// deleteRun removes a month's payslips and everything the run wrote, so it can be run fresh.
+func (h *PayrollHandler) deleteRun(w http.ResponseWriter, r *http.Request, scope RequestScope, body commandBody) {
+	p, outlet, ok := runTarget(w, scope, body)
+	if !ok {
+		return
+	}
+	gone, err := h.svc.DeleteRun(r.Context(), scope.TenantID, p, outlet, scope.UserID)
+	if err != nil {
+		writeServiceError(w, h.log, err, "delete the payroll run")
+		return
+	}
+	h.log.Info("audit: payroll run deleted", zap.String("tenant_id", scope.TenantID.String()), zap.String("user_id", scope.UserID.String()),
+		zap.String("month", p.Format("2006-01")), zap.String("outlet_id", outlet.String()), zap.Int("payslips", gone.Payslips))
+	writeJSON(w, http.StatusOK, gone)
 }
 
 // reverse reverses a posted, unpaid payroll batch (emits erp.payroll.reversed for the treasury

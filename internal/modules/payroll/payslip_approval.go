@@ -243,30 +243,40 @@ func (s *Service) withdrawApproval(ctx context.Context, p RunParams, emps []*ent
 		}
 	}
 	for outlet := range outlets {
-		req, err := s.approvals.FindRequestForObject(ctx, p.TenantID, ModulePayroll, RunApprovalObjectID(p.TenantID, p.Period, outlet))
-		if ent.IsNotFound(err) {
-			continue
+		if err := s.withdrawRequest(ctx, p.TenantID, p.Period, outlet); err != nil {
+			return err
 		}
-		if err != nil {
-			return fmt.Errorf("payroll: load run approval: %w", err)
-		}
-		if req.Status != approvalrequest.StatusPending {
-			continue
-		}
-		if _, err := s.approvals.Cancel(ctx, p.TenantID, req.ID); err != nil {
-			return fmt.Errorf("payroll: withdraw run approval: %w", err)
-		}
+	}
+	return nil
+}
+
+// withdrawRequest cancels the request that waits for one run, if there is one.
+func (s *Service) withdrawRequest(ctx context.Context, tenantID uuid.UUID, period time.Time, outletID uuid.UUID) error {
+	if s.approvals == nil {
+		return nil
+	}
+	req, err := s.approvals.FindRequestForObject(ctx, tenantID, ModulePayroll, RunApprovalObjectID(tenantID, period, outletID))
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("payroll: load run approval: %w", err)
+	}
+	if req == nil || req.Status != approvalrequest.StatusPending {
+		return nil
+	}
+	if _, err := s.approvals.Cancel(ctx, tenantID, req.ID); err != nil {
+		return fmt.Errorf("payroll: withdraw run approval: %w", err)
 	}
 	return nil
 }
 
 // dropLeftBehind removes the unposted payslips of people an earlier run of the month paid and this one
 // does not: they left the payroll, or their pay cannot be worked out any more. A run narrowed to a
-// group or a department says nothing about the others, so it removes nobody.
+// group or a department says nothing about the others, so it removes only the payslips of staff records
+// that are gone.
 func (s *Service) dropLeftBehind(ctx context.Context, p RunParams, lines []LineResult) error {
-	if p.EmploymentType != "" || p.DepartmentID != uuid.Nil || p.RegionID != uuid.Nil || p.ProjectID != uuid.Nil {
-		return nil
-	}
+	narrowed := p.EmploymentType != "" || p.DepartmentID != uuid.Nil || p.RegionID != uuid.Nil || p.ProjectID != uuid.Nil
 	kept := make([]uuid.UUID, 0, len(lines))
 	for _, l := range lines {
 		if l.PayslipID != nil {
@@ -277,12 +287,29 @@ func (s *Service) dropLeftBehind(ctx context.Context, p RunParams, lines []LineR
 	if len(p.EmployeeIDs) > 0 {
 		q = q.Where(payslip.EmployeeIDIn(p.EmployeeIDs...))
 	}
-	ids, err := q.IDs(ctx)
+	rows, err := q.Select(payslip.FieldID, payslip.FieldEmployeeID).All(ctx)
 	if err != nil {
 		return fmt.Errorf("payroll: payslips left behind: %w", err)
 	}
-	for _, id := range ids {
-		if err := s.SoftDeletePayslip(ctx, p.TenantID, id); err != nil {
+	onFile := map[uuid.UUID]bool{}
+	if narrowed && len(rows) > 0 {
+		people := make([]uuid.UUID, len(rows))
+		for i, r := range rows {
+			people[i] = r.EmployeeID
+		}
+		ids, err := s.orm.Employee.Query().Where(employee.TenantID(p.TenantID), employee.IDIn(people...), employee.Deleted(false)).IDs(ctx)
+		if err != nil {
+			return fmt.Errorf("payroll: payslips left behind: %w", err)
+		}
+		for _, id := range ids {
+			onFile[id] = true
+		}
+	}
+	for _, r := range rows {
+		if onFile[r.EmployeeID] {
+			continue
+		}
+		if err := s.SoftDeletePayslip(ctx, p.TenantID, r.ID); err != nil {
 			return err
 		}
 	}
@@ -304,16 +331,8 @@ func (s *Service) RejectRun(ctx context.Context, tenantID uuid.UUID, period time
 	} else if n > 0 {
 		return 0, ErrRunPosted
 	}
-	if s.approvals != nil {
-		latest, err := s.approvals.FindRequestForObject(ctx, tenantID, ModulePayroll, RunApprovalObjectID(tenantID, period, outletID))
-		if err != nil && !ent.IsNotFound(err) {
-			return 0, fmt.Errorf("payroll: load run approval: %w", err)
-		}
-		if latest != nil && latest.Status == approvalrequest.StatusPending {
-			if _, err := s.approvals.Cancel(ctx, tenantID, latest.ID); err != nil {
-				return 0, fmt.Errorf("payroll: cancel run approval: %w", err)
-			}
-		}
+	if err := s.withdrawRequest(ctx, tenantID, period, outletID); err != nil {
+		return 0, err
 	}
 	return s.orm.Payslip.Update().Where(runScope(tenantID, period, outletID)...).SetApprovalStatus("rejected").Save(ctx)
 }
@@ -379,6 +398,8 @@ type RunStatus struct {
 	CanSubmit         bool       `json:"can_submit"`
 	CanDisburse       bool       `json:"can_disburse"`
 	CanReverse        bool       `json:"can_reverse"`
+	// CanDelete says the whole run may be removed for good. Only the platform owner is offered it.
+	CanDelete bool `json:"can_delete"`
 	// Shortfalls lists what the run could not deduct: recoveries the deduction limits deferred to
 	// later months (kind "deferred", the balance keeps them) and assigned deductions net pay or
 	// the limit could not cover (kind "not_deducted").
@@ -483,5 +504,6 @@ func (s *Service) GetRunStatus(ctx context.Context, tenantID uuid.UUID, period t
 	st.CanDisburse = st.Approved > 0 || st.Posted > 0
 	// Only a posted batch with nothing paid yet can be reversed.
 	st.CanReverse = st.Posted > 0 && st.Paid == 0
+	st.CanDelete = st.Payslips > 0 && st.Posted == 0 && st.Paid == 0
 	return st, nil
 }
