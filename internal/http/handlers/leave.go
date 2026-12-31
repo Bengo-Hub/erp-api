@@ -760,7 +760,7 @@ func (h *LeaveHandler) CreateRequest(w http.ResponseWriter, r *http.Request) {
 	row, err := h.svc.CreateRequest(r.Context(), scope.TenantID, leave.CreateRequestInput{
 		EmployeeID: empID, CategoryID: catID, StartDate: start, EndDate: end,
 		StartHalfDay: body.StartHalfDay, EndHalfDay: body.EndHalfDay,
-		Reason: body.Reason, ActingUserID: &uid, Sender: senderOf(r, scope, empID, permLeaveApprove),
+		Reason: body.Reason, ActingUserID: &uid, Sender: senderOf(r, scope, empID, hasPermission(scope, permLeaveApprove)),
 	})
 	if err != nil {
 		leaveRequestError(w, "create_failed", err)

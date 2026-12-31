@@ -94,7 +94,7 @@ func (h *AttendanceHandler) CreateRegularisation(w http.ResponseWriter, r *http.
 		return
 	}
 	in := attendance.RegularisationInput{EmployeeID: empID, Date: date, CheckIn: b.CheckIn, CheckOut: b.CheckOut, Reason: b.Reason,
-		Sender: senderOf(r, scope, empID, permApprovalDecide)}
+		Sender: senderOf(r, scope, empID, hasPermission(scope, permApprovalDecide))}
 	if scope.UserID != uuid.Nil {
 		uid := scope.UserID
 		in.RequestedBy = &uid
@@ -144,7 +144,7 @@ func (h *AttendanceHandler) CreateOvertimeRequest(w http.ResponseWriter, r *http
 		return
 	}
 	in := attendance.OvertimeInput{EmployeeID: empID, Date: date, Hours: b.Hours, Reason: b.Reason, Self: self,
-		Sender: senderOf(r, scope, empID, permApprovalDecide)}
+		Sender: senderOf(r, scope, empID, hasPermission(scope, permApprovalDecide))}
 	if scope.UserID != uuid.Nil {
 		uid := scope.UserID
 		in.RequestedBy = &uid

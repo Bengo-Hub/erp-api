@@ -122,7 +122,7 @@ func (b balanceCheck) refusal() error {
 
 // checkBalance compares days with the remaining balance less the person's pending requests of
 // the same type and year. withPending is false at approval, where only the request itself counts.
-// No balance row means no limit.
+// Where nobody set up a balance there is no limit.
 func (s *Service) checkBalance(ctx context.Context, c *ent.Client, tenantID, employeeID uuid.UUID, cat *ent.LeaveCategory, year int, days decimal.Decimal, withPending bool) (balanceCheck, error) {
 	return s.checkBalanceExcluding(ctx, c, tenantID, employeeID, cat, year, days, withPending, uuid.Nil)
 }
@@ -145,9 +145,9 @@ func (s *Service) checkBalanceExcluding(ctx context.Context, c *ent.Client, tena
 	if err != nil {
 		return out, fmt.Errorf("leave: load balance: %w", err)
 	}
-	// Approving leave with no balance records the days taken on a row with nothing entitled. For
-	// an inherited type that accrual does not cover, that row is not a balance anyone set up.
-	if bal.DaysEntitled.IsZero() && cat.TenantID != tenantID {
+	// Approving leave with no balance records the days taken on a row with nothing entitled. Without
+	// an entitlement behind it, that row is not a balance anyone set up.
+	if bal.DaysEntitled.IsZero() {
 		set, err := c.LeaveEntitlement.Query().Where(
 			leaveentitlement.TenantID(tenantID), leaveentitlement.EmployeeID(employeeID),
 			leaveentitlement.CategoryID(cat.ID), leaveentitlement.Year(year)).Exist(ctx)
