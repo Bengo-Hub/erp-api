@@ -448,6 +448,18 @@ func (_u *CasualPaymentUpdate) ClearAttachmentURL() *CasualPaymentUpdate {
 	return _u
 }
 
+// SetMetadata sets the "metadata" field.
+func (_u *CasualPaymentUpdate) SetMetadata(v map[string]interface{}) *CasualPaymentUpdate {
+	_u.mutation.SetMetadata(v)
+	return _u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (_u *CasualPaymentUpdate) ClearMetadata() *CasualPaymentUpdate {
+	_u.mutation.ClearMetadata()
+	return _u
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (_u *CasualPaymentUpdate) SetDeleteStatus(v bool) *CasualPaymentUpdate {
 	_u.mutation.SetDeleteStatus(v)
@@ -657,6 +669,12 @@ func (_u *CasualPaymentUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	}
 	if _u.mutation.AttachmentURLCleared() {
 		_spec.ClearField(casualpayment.FieldAttachmentURL, field.TypeString)
+	}
+	if value, ok := _u.mutation.Metadata(); ok {
+		_spec.SetField(casualpayment.FieldMetadata, field.TypeJSON, value)
+	}
+	if _u.mutation.MetadataCleared() {
+		_spec.ClearField(casualpayment.FieldMetadata, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.DeleteStatus(); ok {
 		_spec.SetField(casualpayment.FieldDeleteStatus, field.TypeBool, value)
@@ -1102,6 +1120,18 @@ func (_u *CasualPaymentUpdateOne) ClearAttachmentURL() *CasualPaymentUpdateOne {
 	return _u
 }
 
+// SetMetadata sets the "metadata" field.
+func (_u *CasualPaymentUpdateOne) SetMetadata(v map[string]interface{}) *CasualPaymentUpdateOne {
+	_u.mutation.SetMetadata(v)
+	return _u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (_u *CasualPaymentUpdateOne) ClearMetadata() *CasualPaymentUpdateOne {
+	_u.mutation.ClearMetadata()
+	return _u
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (_u *CasualPaymentUpdateOne) SetDeleteStatus(v bool) *CasualPaymentUpdateOne {
 	_u.mutation.SetDeleteStatus(v)
@@ -1341,6 +1371,12 @@ func (_u *CasualPaymentUpdateOne) sqlSave(ctx context.Context) (_node *CasualPay
 	}
 	if _u.mutation.AttachmentURLCleared() {
 		_spec.ClearField(casualpayment.FieldAttachmentURL, field.TypeString)
+	}
+	if value, ok := _u.mutation.Metadata(); ok {
+		_spec.SetField(casualpayment.FieldMetadata, field.TypeJSON, value)
+	}
+	if _u.mutation.MetadataCleared() {
+		_spec.ClearField(casualpayment.FieldMetadata, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.DeleteStatus(); ok {
 		_spec.SetField(casualpayment.FieldDeleteStatus, field.TypeBool, value)

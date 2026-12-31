@@ -87,6 +87,8 @@ type Payslip struct {
 	Published bool `json:"published,omitempty"`
 	// Disburse batch reference (set on disburse)
 	BatchRef *string `json:"batch_ref,omitempty"`
+	// Document number, drawn the first time the payslip is printed or sent
+	Number string `json:"number,omitempty"`
 	// KraPayeReference holds the value of the "kra_paye_reference" field.
 	KraPayeReference *string `json:"kra_paye_reference,omitempty"`
 	// KraFiledAt holds the value of the "kra_filed_at" field.
@@ -111,7 +113,7 @@ func (*Payslip) scanValues(columns []string) ([]any, error) {
 			values[i] = new(decimal.Decimal)
 		case payslip.FieldPublished, payslip.FieldDeleteStatus:
 			values[i] = new(sql.NullBool)
-		case payslip.FieldPayType, payslip.FieldPayrollStatus, payslip.FieldApprovalStatus, payslip.FieldBatchRef, payslip.FieldKraPayeReference:
+		case payslip.FieldPayType, payslip.FieldPayrollStatus, payslip.FieldApprovalStatus, payslip.FieldBatchRef, payslip.FieldNumber, payslip.FieldKraPayeReference:
 			values[i] = new(sql.NullString)
 		case payslip.FieldPaymentPeriod, payslip.FieldPeriodStart, payslip.FieldPeriodEnd, payslip.FieldKraFiledAt, payslip.FieldCreatedAt, payslip.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -349,6 +351,12 @@ func (_m *Payslip) assignValues(columns []string, values []any) error {
 				_m.BatchRef = new(string)
 				*_m.BatchRef = value.String
 			}
+		case payslip.FieldNumber:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field number", values[i])
+			} else if value.Valid {
+				_m.Number = value.String
+			}
 		case payslip.FieldKraPayeReference:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field kra_paye_reference", values[i])
@@ -532,6 +540,9 @@ func (_m *Payslip) String() string {
 		builder.WriteString("batch_ref=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	builder.WriteString("number=")
+	builder.WriteString(_m.Number)
 	builder.WriteString(", ")
 	if v := _m.KraPayeReference; v != nil {
 		builder.WriteString("kra_paye_reference=")

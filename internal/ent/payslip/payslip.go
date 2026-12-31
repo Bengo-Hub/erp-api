@@ -83,6 +83,8 @@ const (
 	FieldPublished = "published"
 	// FieldBatchRef holds the string denoting the batch_ref field in the database.
 	FieldBatchRef = "batch_ref"
+	// FieldNumber holds the string denoting the number field in the database.
+	FieldNumber = "number"
 	// FieldKraPayeReference holds the string denoting the kra_paye_reference field in the database.
 	FieldKraPayeReference = "kra_paye_reference"
 	// FieldKraFiledAt holds the string denoting the kra_filed_at field in the database.
@@ -134,6 +136,7 @@ var Columns = []string{
 	FieldApprovalStatus,
 	FieldPublished,
 	FieldBatchRef,
+	FieldNumber,
 	FieldKraPayeReference,
 	FieldKraFiledAt,
 	FieldDeleteStatus,
@@ -390,6 +393,11 @@ func ByPublished(opts ...sql.OrderTermOption) OrderOption {
 // ByBatchRef orders the results by the batch_ref field.
 func ByBatchRef(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBatchRef, opts...).ToFunc()
+}
+
+// ByNumber orders the results by the number field.
+func ByNumber(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldNumber, opts...).ToFunc()
 }
 
 // ByKraPayeReference orders the results by the kra_paye_reference field.

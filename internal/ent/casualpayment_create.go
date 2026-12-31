@@ -339,6 +339,12 @@ func (_c *CasualPaymentCreate) SetNillableAttachmentURL(v *string) *CasualPaymen
 	return _c
 }
 
+// SetMetadata sets the "metadata" field.
+func (_c *CasualPaymentCreate) SetMetadata(v map[string]interface{}) *CasualPaymentCreate {
+	_c.mutation.SetMetadata(v)
+	return _c
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (_c *CasualPaymentCreate) SetDeleteStatus(v bool) *CasualPaymentCreate {
 	_c.mutation.SetDeleteStatus(v)
@@ -646,6 +652,10 @@ func (_c *CasualPaymentCreate) createSpec() (*CasualPayment, *sqlgraph.CreateSpe
 	if value, ok := _c.mutation.AttachmentURL(); ok {
 		_spec.SetField(casualpayment.FieldAttachmentURL, field.TypeString, value)
 		_node.AttachmentURL = &value
+	}
+	if value, ok := _c.mutation.Metadata(); ok {
+		_spec.SetField(casualpayment.FieldMetadata, field.TypeJSON, value)
+		_node.Metadata = value
 	}
 	if value, ok := _c.mutation.DeleteStatus(); ok {
 		_spec.SetField(casualpayment.FieldDeleteStatus, field.TypeBool, value)
@@ -1080,6 +1090,24 @@ func (u *CasualPaymentUpsert) UpdateAttachmentURL() *CasualPaymentUpsert {
 // ClearAttachmentURL clears the value of the "attachment_url" field.
 func (u *CasualPaymentUpsert) ClearAttachmentURL() *CasualPaymentUpsert {
 	u.SetNull(casualpayment.FieldAttachmentURL)
+	return u
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *CasualPaymentUpsert) SetMetadata(v map[string]interface{}) *CasualPaymentUpsert {
+	u.Set(casualpayment.FieldMetadata, v)
+	return u
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *CasualPaymentUpsert) UpdateMetadata() *CasualPaymentUpsert {
+	u.SetExcluded(casualpayment.FieldMetadata)
+	return u
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *CasualPaymentUpsert) ClearMetadata() *CasualPaymentUpsert {
+	u.SetNull(casualpayment.FieldMetadata)
 	return u
 }
 
@@ -1589,6 +1617,27 @@ func (u *CasualPaymentUpsertOne) UpdateAttachmentURL() *CasualPaymentUpsertOne {
 func (u *CasualPaymentUpsertOne) ClearAttachmentURL() *CasualPaymentUpsertOne {
 	return u.Update(func(s *CasualPaymentUpsert) {
 		s.ClearAttachmentURL()
+	})
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *CasualPaymentUpsertOne) SetMetadata(v map[string]interface{}) *CasualPaymentUpsertOne {
+	return u.Update(func(s *CasualPaymentUpsert) {
+		s.SetMetadata(v)
+	})
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *CasualPaymentUpsertOne) UpdateMetadata() *CasualPaymentUpsertOne {
+	return u.Update(func(s *CasualPaymentUpsert) {
+		s.UpdateMetadata()
+	})
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *CasualPaymentUpsertOne) ClearMetadata() *CasualPaymentUpsertOne {
+	return u.Update(func(s *CasualPaymentUpsert) {
+		s.ClearMetadata()
 	})
 }
 
@@ -2269,6 +2318,27 @@ func (u *CasualPaymentUpsertBulk) UpdateAttachmentURL() *CasualPaymentUpsertBulk
 func (u *CasualPaymentUpsertBulk) ClearAttachmentURL() *CasualPaymentUpsertBulk {
 	return u.Update(func(s *CasualPaymentUpsert) {
 		s.ClearAttachmentURL()
+	})
+}
+
+// SetMetadata sets the "metadata" field.
+func (u *CasualPaymentUpsertBulk) SetMetadata(v map[string]interface{}) *CasualPaymentUpsertBulk {
+	return u.Update(func(s *CasualPaymentUpsert) {
+		s.SetMetadata(v)
+	})
+}
+
+// UpdateMetadata sets the "metadata" field to the value that was provided on create.
+func (u *CasualPaymentUpsertBulk) UpdateMetadata() *CasualPaymentUpsertBulk {
+	return u.Update(func(s *CasualPaymentUpsert) {
+		s.UpdateMetadata()
+	})
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (u *CasualPaymentUpsertBulk) ClearMetadata() *CasualPaymentUpsertBulk {
+	return u.Update(func(s *CasualPaymentUpsert) {
+		s.ClearMetadata()
 	})
 }
 

@@ -237,6 +237,9 @@ type OutboxEvent func(*sql.Selector)
 // OvertimeRequest is the predicate function for overtimerequest builders.
 type OvertimeRequest func(*sql.Selector)
 
+// PayEmail is the predicate function for payemail builders.
+type PayEmail func(*sql.Selector)
+
 // PayrollComponent is the predicate function for payrollcomponent builders.
 type PayrollComponent func(*sql.Selector)
 

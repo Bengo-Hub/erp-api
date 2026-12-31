@@ -226,6 +226,11 @@ func BatchRef(v string) predicate.Payslip {
 	return predicate.Payslip(sql.FieldEQ(FieldBatchRef, v))
 }
 
+// Number applies equality check predicate on the "number" field. It's identical to NumberEQ.
+func Number(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldEQ(FieldNumber, v))
+}
+
 // KraPayeReference applies equality check predicate on the "kra_paye_reference" field. It's identical to KraPayeReferenceEQ.
 func KraPayeReference(v string) predicate.Payslip {
 	return predicate.Payslip(sql.FieldEQ(FieldKraPayeReference, v))
@@ -1749,6 +1754,81 @@ func BatchRefEqualFold(v string) predicate.Payslip {
 // BatchRefContainsFold applies the ContainsFold predicate on the "batch_ref" field.
 func BatchRefContainsFold(v string) predicate.Payslip {
 	return predicate.Payslip(sql.FieldContainsFold(FieldBatchRef, v))
+}
+
+// NumberEQ applies the EQ predicate on the "number" field.
+func NumberEQ(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldEQ(FieldNumber, v))
+}
+
+// NumberNEQ applies the NEQ predicate on the "number" field.
+func NumberNEQ(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldNEQ(FieldNumber, v))
+}
+
+// NumberIn applies the In predicate on the "number" field.
+func NumberIn(vs ...string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldIn(FieldNumber, vs...))
+}
+
+// NumberNotIn applies the NotIn predicate on the "number" field.
+func NumberNotIn(vs ...string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldNotIn(FieldNumber, vs...))
+}
+
+// NumberGT applies the GT predicate on the "number" field.
+func NumberGT(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldGT(FieldNumber, v))
+}
+
+// NumberGTE applies the GTE predicate on the "number" field.
+func NumberGTE(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldGTE(FieldNumber, v))
+}
+
+// NumberLT applies the LT predicate on the "number" field.
+func NumberLT(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldLT(FieldNumber, v))
+}
+
+// NumberLTE applies the LTE predicate on the "number" field.
+func NumberLTE(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldLTE(FieldNumber, v))
+}
+
+// NumberContains applies the Contains predicate on the "number" field.
+func NumberContains(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldContains(FieldNumber, v))
+}
+
+// NumberHasPrefix applies the HasPrefix predicate on the "number" field.
+func NumberHasPrefix(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldHasPrefix(FieldNumber, v))
+}
+
+// NumberHasSuffix applies the HasSuffix predicate on the "number" field.
+func NumberHasSuffix(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldHasSuffix(FieldNumber, v))
+}
+
+// NumberIsNil applies the IsNil predicate on the "number" field.
+func NumberIsNil() predicate.Payslip {
+	return predicate.Payslip(sql.FieldIsNull(FieldNumber))
+}
+
+// NumberNotNil applies the NotNil predicate on the "number" field.
+func NumberNotNil() predicate.Payslip {
+	return predicate.Payslip(sql.FieldNotNull(FieldNumber))
+}
+
+// NumberEqualFold applies the EqualFold predicate on the "number" field.
+func NumberEqualFold(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldEqualFold(FieldNumber, v))
+}
+
+// NumberContainsFold applies the ContainsFold predicate on the "number" field.
+func NumberContainsFold(v string) predicate.Payslip {
+	return predicate.Payslip(sql.FieldContainsFold(FieldNumber, v))
 }
 
 // KraPayeReferenceEQ applies the EQ predicate on the "kra_paye_reference" field.

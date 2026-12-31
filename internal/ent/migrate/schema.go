@@ -911,6 +911,7 @@ var (
 		{Name: "approver_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "approved_at", Type: field.TypeTime, Nullable: true},
 		{Name: "attachment_url", Type: field.TypeString, Nullable: true},
+		{Name: "metadata", Type: field.TypeJSON, Nullable: true},
 		{Name: "delete_status", Type: field.TypeBool, Default: false},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
@@ -2808,6 +2809,51 @@ var (
 			},
 		},
 	}
+	// PayEmailsColumns holds the columns for the "pay_emails" table.
+	PayEmailsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "object_id", Type: field.TypeUUID},
+		{Name: "employee_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "period", Type: field.TypeTime},
+		{Name: "recipient_name", Type: field.TypeString, Nullable: true},
+		{Name: "email", Type: field.TypeString, Nullable: true},
+		{Name: "subject", Type: field.TypeString, Nullable: true},
+		{Name: "message", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "status", Type: field.TypeString, Default: "scheduled"},
+		{Name: "reason", Type: field.TypeString, Nullable: true},
+		{Name: "trigger", Type: field.TypeString, Default: "manual"},
+		{Name: "scheduled_at", Type: field.TypeTime},
+		{Name: "sent_at", Type: field.TypeTime, Nullable: true},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "created_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// PayEmailsTable holds the schema information for the "pay_emails" table.
+	PayEmailsTable = &schema.Table{
+		Name:       "pay_emails",
+		Columns:    PayEmailsColumns,
+		PrimaryKey: []*schema.Column{PayEmailsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "payemail_tenant_id_period",
+				Unique:  false,
+				Columns: []*schema.Column{PayEmailsColumns[1], PayEmailsColumns[5]},
+			},
+			{
+				Name:    "payemail_tenant_id_kind_object_id",
+				Unique:  false,
+				Columns: []*schema.Column{PayEmailsColumns[1], PayEmailsColumns[2], PayEmailsColumns[3]},
+			},
+			{
+				Name:    "payemail_status_scheduled_at",
+				Unique:  false,
+				Columns: []*schema.Column{PayEmailsColumns[10], PayEmailsColumns[13]},
+			},
+		},
+	}
 	// PayrollComponentsColumns holds the columns for the "payroll_components" table.
 	PayrollComponentsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -3084,6 +3130,7 @@ var (
 		{Name: "approval_status", Type: field.TypeString, Default: "draft"},
 		{Name: "published", Type: field.TypeBool, Default: false},
 		{Name: "batch_ref", Type: field.TypeString, Nullable: true},
+		{Name: "number", Type: field.TypeString, Nullable: true},
 		{Name: "kra_paye_reference", Type: field.TypeString, Nullable: true},
 		{Name: "kra_filed_at", Type: field.TypeTime, Nullable: true},
 		{Name: "delete_status", Type: field.TypeBool, Default: false},
@@ -4502,6 +4549,7 @@ var (
 		OnboardingTasksTable,
 		OutboxEventsTable,
 		OvertimeRequestsTable,
+		PayEmailsTable,
 		PayrollComponentsTable,
 		PayrollFormulasTable,
 		PayrollFormulaItemsTable,

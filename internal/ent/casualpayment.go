@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -65,6 +66,8 @@ type CasualPayment struct {
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
 	// AttachmentURL holds the value of the "attachment_url" field.
 	AttachmentURL *string `json:"attachment_url,omitempty"`
+	// Metadata holds the value of the "metadata" field.
+	Metadata map[string]interface{} `json:"metadata,omitempty"`
 	// DeleteStatus holds the value of the "delete_status" field.
 	DeleteStatus bool `json:"delete_status,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -81,6 +84,8 @@ func (*CasualPayment) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case casualpayment.FieldEmployeeID, casualpayment.FieldEngagedByEmployeeID, casualpayment.FieldImprestAdvanceID, casualpayment.FieldProjectID, casualpayment.FieldCostCenterID, casualpayment.FieldApproverID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case casualpayment.FieldMetadata:
+			values[i] = new([]byte)
 		case casualpayment.FieldQuantity, casualpayment.FieldRate, casualpayment.FieldAmount:
 			values[i] = new(decimal.Decimal)
 		case casualpayment.FieldDeleteStatus:
@@ -261,6 +266,14 @@ func (_m *CasualPayment) assignValues(columns []string, values []any) error {
 				_m.AttachmentURL = new(string)
 				*_m.AttachmentURL = value.String
 			}
+		case casualpayment.FieldMetadata:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field metadata", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Metadata); err != nil {
+					return fmt.Errorf("unmarshal field metadata: %w", err)
+				}
+			}
 		case casualpayment.FieldDeleteStatus:
 			if value, ok := values[i].(*sql.NullBool); !ok {
 				return fmt.Errorf("unexpected type %T for field delete_status", values[i])
@@ -405,6 +418,9 @@ func (_m *CasualPayment) String() string {
 		builder.WriteString("attachment_url=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	builder.WriteString("metadata=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Metadata))
 	builder.WriteString(", ")
 	builder.WriteString("delete_status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DeleteStatus))

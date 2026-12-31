@@ -93,6 +93,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/onboardingtask"
 	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/overtimerequest"
+	"github.com/Bengo-Hub/erp-api/internal/ent/payemail"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformula"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformulaitem"
@@ -299,6 +300,8 @@ type Client struct {
 	OutboxEvent *OutboxEventClient
 	// OvertimeRequest is the client for interacting with the OvertimeRequest builders.
 	OvertimeRequest *OvertimeRequestClient
+	// PayEmail is the client for interacting with the PayEmail builders.
+	PayEmail *PayEmailClient
 	// PayrollComponent is the client for interacting with the PayrollComponent builders.
 	PayrollComponent *PayrollComponentClient
 	// PayrollFormula is the client for interacting with the PayrollFormula builders.
@@ -473,6 +476,7 @@ func (c *Client) init() {
 	c.OnboardingTask = NewOnboardingTaskClient(c.config)
 	c.OutboxEvent = NewOutboxEventClient(c.config)
 	c.OvertimeRequest = NewOvertimeRequestClient(c.config)
+	c.PayEmail = NewPayEmailClient(c.config)
 	c.PayrollComponent = NewPayrollComponentClient(c.config)
 	c.PayrollFormula = NewPayrollFormulaClient(c.config)
 	c.PayrollFormulaItem = NewPayrollFormulaItemClient(c.config)
@@ -685,6 +689,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		OnboardingTask:            NewOnboardingTaskClient(cfg),
 		OutboxEvent:               NewOutboxEventClient(cfg),
 		OvertimeRequest:           NewOvertimeRequestClient(cfg),
+		PayEmail:                  NewPayEmailClient(cfg),
 		PayrollComponent:          NewPayrollComponentClient(cfg),
 		PayrollFormula:            NewPayrollFormulaClient(cfg),
 		PayrollFormulaItem:        NewPayrollFormulaItemClient(cfg),
@@ -824,6 +829,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		OnboardingTask:            NewOnboardingTaskClient(cfg),
 		OutboxEvent:               NewOutboxEventClient(cfg),
 		OvertimeRequest:           NewOvertimeRequestClient(cfg),
+		PayEmail:                  NewPayEmailClient(cfg),
 		PayrollComponent:          NewPayrollComponentClient(cfg),
 		PayrollFormula:            NewPayrollFormulaClient(cfg),
 		PayrollFormulaItem:        NewPayrollFormulaItemClient(cfg),
@@ -914,13 +920,13 @@ func (c *Client) Use(hooks ...Hook) {
 		c.JobPosting, c.JobTitle, c.LeaveBalance, c.LeaveCategory, c.LeaveEntitlement,
 		c.LeaveLog, c.LeaveRequest, c.LoanType, c.LossAndDamage, c.MetricCategory,
 		c.MetricTarget, c.MileageRoute, c.NextOfKin, c.OffDay, c.OnboardingTask,
-		c.OutboxEvent, c.OvertimeRequest, c.PayrollComponent, c.PayrollFormula,
-		c.PayrollFormulaItem, c.PayrollRelief, c.PayrollRunJob, c.PayrollSplitRatio,
-		c.Payslip, c.PayslipAudit, c.PayslipLine, c.PerformanceMetric,
-		c.PerformanceReview, c.Permission, c.PieceOutput, c.PieceRate, c.PublicHoliday,
-		c.RecoveryLine, c.Region, c.RepayOption, c.ReviewMetric, c.Role,
-		c.RolePermission, c.SalaryDetails, c.ShiftAssignment, c.ShiftRoster,
-		c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
+		c.OutboxEvent, c.OvertimeRequest, c.PayEmail, c.PayrollComponent,
+		c.PayrollFormula, c.PayrollFormulaItem, c.PayrollRelief, c.PayrollRunJob,
+		c.PayrollSplitRatio, c.Payslip, c.PayslipAudit, c.PayslipLine,
+		c.PerformanceMetric, c.PerformanceReview, c.Permission, c.PieceOutput,
+		c.PieceRate, c.PublicHoliday, c.RecoveryLine, c.Region, c.RepayOption,
+		c.ReviewMetric, c.Role, c.RolePermission, c.SalaryDetails, c.ShiftAssignment,
+		c.ShiftRoster, c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
 		c.StaffShiftOverride, c.SuccessionPlan, c.Task, c.TaskComment, c.TaskLog,
 		c.Timesheet, c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment,
 		c.TrainingEvaluation, c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift,
@@ -952,13 +958,13 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.JobPosting, c.JobTitle, c.LeaveBalance, c.LeaveCategory, c.LeaveEntitlement,
 		c.LeaveLog, c.LeaveRequest, c.LoanType, c.LossAndDamage, c.MetricCategory,
 		c.MetricTarget, c.MileageRoute, c.NextOfKin, c.OffDay, c.OnboardingTask,
-		c.OutboxEvent, c.OvertimeRequest, c.PayrollComponent, c.PayrollFormula,
-		c.PayrollFormulaItem, c.PayrollRelief, c.PayrollRunJob, c.PayrollSplitRatio,
-		c.Payslip, c.PayslipAudit, c.PayslipLine, c.PerformanceMetric,
-		c.PerformanceReview, c.Permission, c.PieceOutput, c.PieceRate, c.PublicHoliday,
-		c.RecoveryLine, c.Region, c.RepayOption, c.ReviewMetric, c.Role,
-		c.RolePermission, c.SalaryDetails, c.ShiftAssignment, c.ShiftRoster,
-		c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
+		c.OutboxEvent, c.OvertimeRequest, c.PayEmail, c.PayrollComponent,
+		c.PayrollFormula, c.PayrollFormulaItem, c.PayrollRelief, c.PayrollRunJob,
+		c.PayrollSplitRatio, c.Payslip, c.PayslipAudit, c.PayslipLine,
+		c.PerformanceMetric, c.PerformanceReview, c.Permission, c.PieceOutput,
+		c.PieceRate, c.PublicHoliday, c.RecoveryLine, c.Region, c.RepayOption,
+		c.ReviewMetric, c.Role, c.RolePermission, c.SalaryDetails, c.ShiftAssignment,
+		c.ShiftRoster, c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
 		c.StaffShiftOverride, c.SuccessionPlan, c.Task, c.TaskComment, c.TaskLog,
 		c.Timesheet, c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment,
 		c.TrainingEvaluation, c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift,
@@ -1125,6 +1131,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.OutboxEvent.mutate(ctx, m)
 	case *OvertimeRequestMutation:
 		return c.OvertimeRequest.mutate(ctx, m)
+	case *PayEmailMutation:
+		return c.PayEmail.mutate(ctx, m)
 	case *PayrollComponentMutation:
 		return c.PayrollComponent.mutate(ctx, m)
 	case *PayrollFormulaMutation:
@@ -11569,6 +11577,139 @@ func (c *OvertimeRequestClient) mutate(ctx context.Context, m *OvertimeRequestMu
 	}
 }
 
+// PayEmailClient is a client for the PayEmail schema.
+type PayEmailClient struct {
+	config
+}
+
+// NewPayEmailClient returns a client for the PayEmail from the given config.
+func NewPayEmailClient(c config) *PayEmailClient {
+	return &PayEmailClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `payemail.Hooks(f(g(h())))`.
+func (c *PayEmailClient) Use(hooks ...Hook) {
+	c.hooks.PayEmail = append(c.hooks.PayEmail, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `payemail.Intercept(f(g(h())))`.
+func (c *PayEmailClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PayEmail = append(c.inters.PayEmail, interceptors...)
+}
+
+// Create returns a builder for creating a PayEmail entity.
+func (c *PayEmailClient) Create() *PayEmailCreate {
+	mutation := newPayEmailMutation(c.config, OpCreate)
+	return &PayEmailCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PayEmail entities.
+func (c *PayEmailClient) CreateBulk(builders ...*PayEmailCreate) *PayEmailCreateBulk {
+	return &PayEmailCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PayEmailClient) MapCreateBulk(slice any, setFunc func(*PayEmailCreate, int)) *PayEmailCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PayEmailCreateBulk{err: fmt.Errorf("calling to PayEmailClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PayEmailCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PayEmailCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PayEmail.
+func (c *PayEmailClient) Update() *PayEmailUpdate {
+	mutation := newPayEmailMutation(c.config, OpUpdate)
+	return &PayEmailUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PayEmailClient) UpdateOne(_m *PayEmail) *PayEmailUpdateOne {
+	mutation := newPayEmailMutation(c.config, OpUpdateOne, withPayEmail(_m))
+	return &PayEmailUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PayEmailClient) UpdateOneID(id uuid.UUID) *PayEmailUpdateOne {
+	mutation := newPayEmailMutation(c.config, OpUpdateOne, withPayEmailID(id))
+	return &PayEmailUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PayEmail.
+func (c *PayEmailClient) Delete() *PayEmailDelete {
+	mutation := newPayEmailMutation(c.config, OpDelete)
+	return &PayEmailDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PayEmailClient) DeleteOne(_m *PayEmail) *PayEmailDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PayEmailClient) DeleteOneID(id uuid.UUID) *PayEmailDeleteOne {
+	builder := c.Delete().Where(payemail.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PayEmailDeleteOne{builder}
+}
+
+// Query returns a query builder for PayEmail.
+func (c *PayEmailClient) Query() *PayEmailQuery {
+	return &PayEmailQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePayEmail},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PayEmail entity by its id.
+func (c *PayEmailClient) Get(ctx context.Context, id uuid.UUID) (*PayEmail, error) {
+	return c.Query().Where(payemail.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PayEmailClient) GetX(ctx context.Context, id uuid.UUID) *PayEmail {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PayEmailClient) Hooks() []Hook {
+	return c.hooks.PayEmail
+}
+
+// Interceptors returns the client interceptors.
+func (c *PayEmailClient) Interceptors() []Interceptor {
+	return c.inters.PayEmail
+}
+
+func (c *PayEmailClient) mutate(ctx context.Context, m *PayEmailMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PayEmailCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PayEmailUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PayEmailUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PayEmailDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PayEmail mutation op: %q", m.Op())
+	}
+}
+
 // PayrollComponentClient is a client for the PayrollComponent schema.
 type PayrollComponentClient struct {
 	config
@@ -17515,7 +17656,7 @@ type (
 		JobGroup, JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement,
 		LeaveLog, LeaveRequest, LoanType, LossAndDamage, MetricCategory, MetricTarget,
 		MileageRoute, NextOfKin, OffDay, OnboardingTask, OutboxEvent, OvertimeRequest,
-		PayrollComponent, PayrollFormula, PayrollFormulaItem, PayrollRelief,
+		PayEmail, PayrollComponent, PayrollFormula, PayrollFormulaItem, PayrollRelief,
 		PayrollRunJob, PayrollSplitRatio, Payslip, PayslipAudit, PayslipLine,
 		PerformanceMetric, PerformanceReview, Permission, PieceOutput, PieceRate,
 		PublicHoliday, RecoveryLine, Region, RepayOption, ReviewMetric, Role,
@@ -17542,7 +17683,7 @@ type (
 		JobGroup, JobPosting, JobTitle, LeaveBalance, LeaveCategory, LeaveEntitlement,
 		LeaveLog, LeaveRequest, LoanType, LossAndDamage, MetricCategory, MetricTarget,
 		MileageRoute, NextOfKin, OffDay, OnboardingTask, OutboxEvent, OvertimeRequest,
-		PayrollComponent, PayrollFormula, PayrollFormulaItem, PayrollRelief,
+		PayEmail, PayrollComponent, PayrollFormula, PayrollFormulaItem, PayrollRelief,
 		PayrollRunJob, PayrollSplitRatio, Payslip, PayslipAudit, PayslipLine,
 		PerformanceMetric, PerformanceReview, Permission, PieceOutput, PieceRate,
 		PublicHoliday, RecoveryLine, Region, RepayOption, ReviewMetric, Role,

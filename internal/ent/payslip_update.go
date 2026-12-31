@@ -548,6 +548,26 @@ func (_u *PayslipUpdate) ClearBatchRef() *PayslipUpdate {
 	return _u
 }
 
+// SetNumber sets the "number" field.
+func (_u *PayslipUpdate) SetNumber(v string) *PayslipUpdate {
+	_u.mutation.SetNumber(v)
+	return _u
+}
+
+// SetNillableNumber sets the "number" field if the given value is not nil.
+func (_u *PayslipUpdate) SetNillableNumber(v *string) *PayslipUpdate {
+	if v != nil {
+		_u.SetNumber(*v)
+	}
+	return _u
+}
+
+// ClearNumber clears the value of the "number" field.
+func (_u *PayslipUpdate) ClearNumber() *PayslipUpdate {
+	_u.mutation.ClearNumber()
+	return _u
+}
+
 // SetKraPayeReference sets the "kra_paye_reference" field.
 func (_u *PayslipUpdate) SetKraPayeReference(v string) *PayslipUpdate {
 	_u.mutation.SetKraPayeReference(v)
@@ -780,6 +800,12 @@ func (_u *PayslipUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.BatchRefCleared() {
 		_spec.ClearField(payslip.FieldBatchRef, field.TypeString)
+	}
+	if value, ok := _u.mutation.Number(); ok {
+		_spec.SetField(payslip.FieldNumber, field.TypeString, value)
+	}
+	if _u.mutation.NumberCleared() {
+		_spec.ClearField(payslip.FieldNumber, field.TypeString)
 	}
 	if value, ok := _u.mutation.KraPayeReference(); ok {
 		_spec.SetField(payslip.FieldKraPayeReference, field.TypeString, value)
@@ -1337,6 +1363,26 @@ func (_u *PayslipUpdateOne) ClearBatchRef() *PayslipUpdateOne {
 	return _u
 }
 
+// SetNumber sets the "number" field.
+func (_u *PayslipUpdateOne) SetNumber(v string) *PayslipUpdateOne {
+	_u.mutation.SetNumber(v)
+	return _u
+}
+
+// SetNillableNumber sets the "number" field if the given value is not nil.
+func (_u *PayslipUpdateOne) SetNillableNumber(v *string) *PayslipUpdateOne {
+	if v != nil {
+		_u.SetNumber(*v)
+	}
+	return _u
+}
+
+// ClearNumber clears the value of the "number" field.
+func (_u *PayslipUpdateOne) ClearNumber() *PayslipUpdateOne {
+	_u.mutation.ClearNumber()
+	return _u
+}
+
 // SetKraPayeReference sets the "kra_paye_reference" field.
 func (_u *PayslipUpdateOne) SetKraPayeReference(v string) *PayslipUpdateOne {
 	_u.mutation.SetKraPayeReference(v)
@@ -1599,6 +1645,12 @@ func (_u *PayslipUpdateOne) sqlSave(ctx context.Context) (_node *Payslip, err er
 	}
 	if _u.mutation.BatchRefCleared() {
 		_spec.ClearField(payslip.FieldBatchRef, field.TypeString)
+	}
+	if value, ok := _u.mutation.Number(); ok {
+		_spec.SetField(payslip.FieldNumber, field.TypeString, value)
+	}
+	if _u.mutation.NumberCleared() {
+		_spec.ClearField(payslip.FieldNumber, field.TypeString)
 	}
 	if value, ok := _u.mutation.KraPayeReference(); ok {
 		_spec.SetField(payslip.FieldKraPayeReference, field.TypeString, value)

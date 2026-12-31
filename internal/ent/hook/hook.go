@@ -933,6 +933,18 @@ func (f OvertimeRequestFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Va
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OvertimeRequestMutation", m)
 }
 
+// The PayEmailFunc type is an adapter to allow the use of ordinary
+// function as PayEmail mutator.
+type PayEmailFunc func(context.Context, *ent.PayEmailMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PayEmailFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PayEmailMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PayEmailMutation", m)
+}
+
 // The PayrollComponentFunc type is an adapter to allow the use of ordinary
 // function as PayrollComponent mutator.
 type PayrollComponentFunc func(context.Context, *ent.PayrollComponentMutation) (ent.Value, error)

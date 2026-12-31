@@ -1,4 +1,4 @@
-h1:e5gjglC+zKmMtGzhTAy/F32wfkESosnBfQGHSjSHEnw=
+h1:SDXrFOF91BFQe116rHM0hevJctVBn+B0GdwgXT4WFXM=
 20260614111624_initial_schema.sql h1:tduj8h0RdEm+lMEI2bb30y3PuaaHSJmw5kPoJ1kC5jk=
 20260614165124_leave_schema.sql h1:nMX5BEZkndFmBfl63yvqIKFsnuuMwtZ90snrBefIfrE=
 20260614170337_attendance_schema.sql h1:z7tsaY/igRA6rGJJoBcVLgeuNS6Y8d8wR5vwdeQboAw=
@@ -55,3 +55,4 @@ h1:e5gjglC+zKmMtGzhTAy/F32wfkESosnBfQGHSjSHEnw=
 20261229221000_employee_clock_pin.sql h1:NO0qLNhw7UqBuzMQ+WnvmVXoVA8SsLI8V8DD6DbztXg=
 20261230120000_loan_terms_pay_type.sql h1:up/bADk/yBL9Hx8CQSENPSWEb3kJCUCwnTw2wVAwVcs=
 20261230200000_fringe_benefit_off.sql h1:hKeaXtswPzN7mvXdW3xC/bniFhuJpw85dZnjw+heIPU=
+20261231160000_pay_emails.sql h1:WUxC7xyb/LyLx/HP6OLBuXS58ZIqh7uzeTseIOHiJTc=

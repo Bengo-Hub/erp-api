@@ -89,6 +89,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/onboardingtask"
 	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/overtimerequest"
+	"github.com/Bengo-Hub/erp-api/internal/ent/payemail"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformula"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformulaitem"
@@ -225,6 +226,7 @@ const (
 	TypeOnboardingTask            = "OnboardingTask"
 	TypeOutboxEvent               = "OutboxEvent"
 	TypeOvertimeRequest           = "OvertimeRequest"
+	TypePayEmail                  = "PayEmail"
 	TypePayrollComponent          = "PayrollComponent"
 	TypePayrollFormula            = "PayrollFormula"
 	TypePayrollFormulaItem        = "PayrollFormulaItem"
@@ -25201,6 +25203,7 @@ type CasualPaymentMutation struct {
 	approver_id            *uuid.UUID
 	approved_at            *time.Time
 	attachment_url         *string
+	metadata               *map[string]interface{}
 	delete_status          *bool
 	created_at             *time.Time
 	updated_at             *time.Time
@@ -26350,6 +26353,55 @@ func (m *CasualPaymentMutation) ResetAttachmentURL() {
 	delete(m.clearedFields, casualpayment.FieldAttachmentURL)
 }
 
+// SetMetadata sets the "metadata" field.
+func (m *CasualPaymentMutation) SetMetadata(value map[string]interface{}) {
+	m.metadata = &value
+}
+
+// Metadata returns the value of the "metadata" field in the mutation.
+func (m *CasualPaymentMutation) Metadata() (r map[string]interface{}, exists bool) {
+	v := m.metadata
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMetadata returns the old "metadata" field's value of the CasualPayment entity.
+// If the CasualPayment object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CasualPaymentMutation) OldMetadata(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMetadata is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMetadata requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMetadata: %w", err)
+	}
+	return oldValue.Metadata, nil
+}
+
+// ClearMetadata clears the value of the "metadata" field.
+func (m *CasualPaymentMutation) ClearMetadata() {
+	m.metadata = nil
+	m.clearedFields[casualpayment.FieldMetadata] = struct{}{}
+}
+
+// MetadataCleared returns if the "metadata" field was cleared in this mutation.
+func (m *CasualPaymentMutation) MetadataCleared() bool {
+	_, ok := m.clearedFields[casualpayment.FieldMetadata]
+	return ok
+}
+
+// ResetMetadata resets all changes to the "metadata" field.
+func (m *CasualPaymentMutation) ResetMetadata() {
+	m.metadata = nil
+	delete(m.clearedFields, casualpayment.FieldMetadata)
+}
+
 // SetDeleteStatus sets the "delete_status" field.
 func (m *CasualPaymentMutation) SetDeleteStatus(b bool) {
 	m.delete_status = &b
@@ -26492,7 +26544,7 @@ func (m *CasualPaymentMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CasualPaymentMutation) Fields() []string {
-	fields := make([]string, 0, 26)
+	fields := make([]string, 0, 27)
 	if m.tenant_id != nil {
 		fields = append(fields, casualpayment.FieldTenantID)
 	}
@@ -26562,6 +26614,9 @@ func (m *CasualPaymentMutation) Fields() []string {
 	if m.attachment_url != nil {
 		fields = append(fields, casualpayment.FieldAttachmentURL)
 	}
+	if m.metadata != nil {
+		fields = append(fields, casualpayment.FieldMetadata)
+	}
 	if m.delete_status != nil {
 		fields = append(fields, casualpayment.FieldDeleteStatus)
 	}
@@ -26625,6 +26680,8 @@ func (m *CasualPaymentMutation) Field(name string) (ent.Value, bool) {
 		return m.ApprovedAt()
 	case casualpayment.FieldAttachmentURL:
 		return m.AttachmentURL()
+	case casualpayment.FieldMetadata:
+		return m.Metadata()
 	case casualpayment.FieldDeleteStatus:
 		return m.DeleteStatus()
 	case casualpayment.FieldCreatedAt:
@@ -26686,6 +26743,8 @@ func (m *CasualPaymentMutation) OldField(ctx context.Context, name string) (ent.
 		return m.OldApprovedAt(ctx)
 	case casualpayment.FieldAttachmentURL:
 		return m.OldAttachmentURL(ctx)
+	case casualpayment.FieldMetadata:
+		return m.OldMetadata(ctx)
 	case casualpayment.FieldDeleteStatus:
 		return m.OldDeleteStatus(ctx)
 	case casualpayment.FieldCreatedAt:
@@ -26862,6 +26921,13 @@ func (m *CasualPaymentMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAttachmentURL(v)
 		return nil
+	case casualpayment.FieldMetadata:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMetadata(v)
+		return nil
 	case casualpayment.FieldDeleteStatus:
 		v, ok := value.(bool)
 		if !ok {
@@ -26961,6 +27027,9 @@ func (m *CasualPaymentMutation) ClearedFields() []string {
 	if m.FieldCleared(casualpayment.FieldAttachmentURL) {
 		fields = append(fields, casualpayment.FieldAttachmentURL)
 	}
+	if m.FieldCleared(casualpayment.FieldMetadata) {
+		fields = append(fields, casualpayment.FieldMetadata)
+	}
 	return fields
 }
 
@@ -27022,6 +27091,9 @@ func (m *CasualPaymentMutation) ClearField(name string) error {
 		return nil
 	case casualpayment.FieldAttachmentURL:
 		m.ClearAttachmentURL()
+		return nil
+	case casualpayment.FieldMetadata:
+		m.ClearMetadata()
 		return nil
 	}
 	return fmt.Errorf("unknown CasualPayment nullable field %s", name)
@@ -27099,6 +27171,9 @@ func (m *CasualPaymentMutation) ResetField(name string) error {
 		return nil
 	case casualpayment.FieldAttachmentURL:
 		m.ResetAttachmentURL()
+		return nil
+	case casualpayment.FieldMetadata:
+		m.ResetMetadata()
 		return nil
 	case casualpayment.FieldDeleteStatus:
 		m.ResetDeleteStatus()
@@ -80603,6 +80678,1447 @@ func (m *OvertimeRequestMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown OvertimeRequest edge %s", name)
 }
 
+// PayEmailMutation represents an operation that mutates the PayEmail nodes in the graph.
+type PayEmailMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	tenant_id      *uuid.UUID
+	kind           *string
+	object_id      *uuid.UUID
+	employee_id    *uuid.UUID
+	period         *time.Time
+	recipient_name *string
+	email          *string
+	subject        *string
+	message        *string
+	status         *string
+	reason         *string
+	trigger        *string
+	scheduled_at   *time.Time
+	sent_at        *time.Time
+	attempts       *int
+	addattempts    *int
+	created_by     *uuid.UUID
+	created_at     *time.Time
+	updated_at     *time.Time
+	clearedFields  map[string]struct{}
+	done           bool
+	oldValue       func(context.Context) (*PayEmail, error)
+	predicates     []predicate.PayEmail
+}
+
+var _ ent.Mutation = (*PayEmailMutation)(nil)
+
+// payemailOption allows management of the mutation configuration using functional options.
+type payemailOption func(*PayEmailMutation)
+
+// newPayEmailMutation creates new mutation for the PayEmail entity.
+func newPayEmailMutation(c config, op Op, opts ...payemailOption) *PayEmailMutation {
+	m := &PayEmailMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePayEmail,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPayEmailID sets the ID field of the mutation.
+func withPayEmailID(id uuid.UUID) payemailOption {
+	return func(m *PayEmailMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PayEmail
+		)
+		m.oldValue = func(ctx context.Context) (*PayEmail, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PayEmail.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPayEmail sets the old PayEmail of the mutation.
+func withPayEmail(node *PayEmail) payemailOption {
+	return func(m *PayEmailMutation) {
+		m.oldValue = func(context.Context) (*PayEmail, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PayEmailMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PayEmailMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of PayEmail entities.
+func (m *PayEmailMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PayEmailMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PayEmailMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PayEmail.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *PayEmailMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *PayEmailMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *PayEmailMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *PayEmailMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *PayEmailMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *PayEmailMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetObjectID sets the "object_id" field.
+func (m *PayEmailMutation) SetObjectID(u uuid.UUID) {
+	m.object_id = &u
+}
+
+// ObjectID returns the value of the "object_id" field in the mutation.
+func (m *PayEmailMutation) ObjectID() (r uuid.UUID, exists bool) {
+	v := m.object_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldObjectID returns the old "object_id" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldObjectID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldObjectID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldObjectID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldObjectID: %w", err)
+	}
+	return oldValue.ObjectID, nil
+}
+
+// ResetObjectID resets all changes to the "object_id" field.
+func (m *PayEmailMutation) ResetObjectID() {
+	m.object_id = nil
+}
+
+// SetEmployeeID sets the "employee_id" field.
+func (m *PayEmailMutation) SetEmployeeID(u uuid.UUID) {
+	m.employee_id = &u
+}
+
+// EmployeeID returns the value of the "employee_id" field in the mutation.
+func (m *PayEmailMutation) EmployeeID() (r uuid.UUID, exists bool) {
+	v := m.employee_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmployeeID returns the old "employee_id" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldEmployeeID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmployeeID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmployeeID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmployeeID: %w", err)
+	}
+	return oldValue.EmployeeID, nil
+}
+
+// ClearEmployeeID clears the value of the "employee_id" field.
+func (m *PayEmailMutation) ClearEmployeeID() {
+	m.employee_id = nil
+	m.clearedFields[payemail.FieldEmployeeID] = struct{}{}
+}
+
+// EmployeeIDCleared returns if the "employee_id" field was cleared in this mutation.
+func (m *PayEmailMutation) EmployeeIDCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldEmployeeID]
+	return ok
+}
+
+// ResetEmployeeID resets all changes to the "employee_id" field.
+func (m *PayEmailMutation) ResetEmployeeID() {
+	m.employee_id = nil
+	delete(m.clearedFields, payemail.FieldEmployeeID)
+}
+
+// SetPeriod sets the "period" field.
+func (m *PayEmailMutation) SetPeriod(t time.Time) {
+	m.period = &t
+}
+
+// Period returns the value of the "period" field in the mutation.
+func (m *PayEmailMutation) Period() (r time.Time, exists bool) {
+	v := m.period
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPeriod returns the old "period" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldPeriod(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPeriod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPeriod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPeriod: %w", err)
+	}
+	return oldValue.Period, nil
+}
+
+// ResetPeriod resets all changes to the "period" field.
+func (m *PayEmailMutation) ResetPeriod() {
+	m.period = nil
+}
+
+// SetRecipientName sets the "recipient_name" field.
+func (m *PayEmailMutation) SetRecipientName(s string) {
+	m.recipient_name = &s
+}
+
+// RecipientName returns the value of the "recipient_name" field in the mutation.
+func (m *PayEmailMutation) RecipientName() (r string, exists bool) {
+	v := m.recipient_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRecipientName returns the old "recipient_name" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldRecipientName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRecipientName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRecipientName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRecipientName: %w", err)
+	}
+	return oldValue.RecipientName, nil
+}
+
+// ClearRecipientName clears the value of the "recipient_name" field.
+func (m *PayEmailMutation) ClearRecipientName() {
+	m.recipient_name = nil
+	m.clearedFields[payemail.FieldRecipientName] = struct{}{}
+}
+
+// RecipientNameCleared returns if the "recipient_name" field was cleared in this mutation.
+func (m *PayEmailMutation) RecipientNameCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldRecipientName]
+	return ok
+}
+
+// ResetRecipientName resets all changes to the "recipient_name" field.
+func (m *PayEmailMutation) ResetRecipientName() {
+	m.recipient_name = nil
+	delete(m.clearedFields, payemail.FieldRecipientName)
+}
+
+// SetEmail sets the "email" field.
+func (m *PayEmailMutation) SetEmail(s string) {
+	m.email = &s
+}
+
+// Email returns the value of the "email" field in the mutation.
+func (m *PayEmailMutation) Email() (r string, exists bool) {
+	v := m.email
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmail returns the old "email" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldEmail(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmail is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmail requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmail: %w", err)
+	}
+	return oldValue.Email, nil
+}
+
+// ClearEmail clears the value of the "email" field.
+func (m *PayEmailMutation) ClearEmail() {
+	m.email = nil
+	m.clearedFields[payemail.FieldEmail] = struct{}{}
+}
+
+// EmailCleared returns if the "email" field was cleared in this mutation.
+func (m *PayEmailMutation) EmailCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldEmail]
+	return ok
+}
+
+// ResetEmail resets all changes to the "email" field.
+func (m *PayEmailMutation) ResetEmail() {
+	m.email = nil
+	delete(m.clearedFields, payemail.FieldEmail)
+}
+
+// SetSubject sets the "subject" field.
+func (m *PayEmailMutation) SetSubject(s string) {
+	m.subject = &s
+}
+
+// Subject returns the value of the "subject" field in the mutation.
+func (m *PayEmailMutation) Subject() (r string, exists bool) {
+	v := m.subject
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubject returns the old "subject" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldSubject(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubject is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubject requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubject: %w", err)
+	}
+	return oldValue.Subject, nil
+}
+
+// ClearSubject clears the value of the "subject" field.
+func (m *PayEmailMutation) ClearSubject() {
+	m.subject = nil
+	m.clearedFields[payemail.FieldSubject] = struct{}{}
+}
+
+// SubjectCleared returns if the "subject" field was cleared in this mutation.
+func (m *PayEmailMutation) SubjectCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldSubject]
+	return ok
+}
+
+// ResetSubject resets all changes to the "subject" field.
+func (m *PayEmailMutation) ResetSubject() {
+	m.subject = nil
+	delete(m.clearedFields, payemail.FieldSubject)
+}
+
+// SetMessage sets the "message" field.
+func (m *PayEmailMutation) SetMessage(s string) {
+	m.message = &s
+}
+
+// Message returns the value of the "message" field in the mutation.
+func (m *PayEmailMutation) Message() (r string, exists bool) {
+	v := m.message
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMessage returns the old "message" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldMessage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMessage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMessage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMessage: %w", err)
+	}
+	return oldValue.Message, nil
+}
+
+// ClearMessage clears the value of the "message" field.
+func (m *PayEmailMutation) ClearMessage() {
+	m.message = nil
+	m.clearedFields[payemail.FieldMessage] = struct{}{}
+}
+
+// MessageCleared returns if the "message" field was cleared in this mutation.
+func (m *PayEmailMutation) MessageCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldMessage]
+	return ok
+}
+
+// ResetMessage resets all changes to the "message" field.
+func (m *PayEmailMutation) ResetMessage() {
+	m.message = nil
+	delete(m.clearedFields, payemail.FieldMessage)
+}
+
+// SetStatus sets the "status" field.
+func (m *PayEmailMutation) SetStatus(s string) {
+	m.status = &s
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *PayEmailMutation) Status() (r string, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *PayEmailMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetReason sets the "reason" field.
+func (m *PayEmailMutation) SetReason(s string) {
+	m.reason = &s
+}
+
+// Reason returns the value of the "reason" field in the mutation.
+func (m *PayEmailMutation) Reason() (r string, exists bool) {
+	v := m.reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReason returns the old "reason" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReason: %w", err)
+	}
+	return oldValue.Reason, nil
+}
+
+// ClearReason clears the value of the "reason" field.
+func (m *PayEmailMutation) ClearReason() {
+	m.reason = nil
+	m.clearedFields[payemail.FieldReason] = struct{}{}
+}
+
+// ReasonCleared returns if the "reason" field was cleared in this mutation.
+func (m *PayEmailMutation) ReasonCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldReason]
+	return ok
+}
+
+// ResetReason resets all changes to the "reason" field.
+func (m *PayEmailMutation) ResetReason() {
+	m.reason = nil
+	delete(m.clearedFields, payemail.FieldReason)
+}
+
+// SetTrigger sets the "trigger" field.
+func (m *PayEmailMutation) SetTrigger(s string) {
+	m.trigger = &s
+}
+
+// Trigger returns the value of the "trigger" field in the mutation.
+func (m *PayEmailMutation) Trigger() (r string, exists bool) {
+	v := m.trigger
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTrigger returns the old "trigger" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldTrigger(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTrigger is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTrigger requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTrigger: %w", err)
+	}
+	return oldValue.Trigger, nil
+}
+
+// ResetTrigger resets all changes to the "trigger" field.
+func (m *PayEmailMutation) ResetTrigger() {
+	m.trigger = nil
+}
+
+// SetScheduledAt sets the "scheduled_at" field.
+func (m *PayEmailMutation) SetScheduledAt(t time.Time) {
+	m.scheduled_at = &t
+}
+
+// ScheduledAt returns the value of the "scheduled_at" field in the mutation.
+func (m *PayEmailMutation) ScheduledAt() (r time.Time, exists bool) {
+	v := m.scheduled_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldScheduledAt returns the old "scheduled_at" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldScheduledAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldScheduledAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldScheduledAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldScheduledAt: %w", err)
+	}
+	return oldValue.ScheduledAt, nil
+}
+
+// ResetScheduledAt resets all changes to the "scheduled_at" field.
+func (m *PayEmailMutation) ResetScheduledAt() {
+	m.scheduled_at = nil
+}
+
+// SetSentAt sets the "sent_at" field.
+func (m *PayEmailMutation) SetSentAt(t time.Time) {
+	m.sent_at = &t
+}
+
+// SentAt returns the value of the "sent_at" field in the mutation.
+func (m *PayEmailMutation) SentAt() (r time.Time, exists bool) {
+	v := m.sent_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSentAt returns the old "sent_at" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldSentAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSentAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSentAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSentAt: %w", err)
+	}
+	return oldValue.SentAt, nil
+}
+
+// ClearSentAt clears the value of the "sent_at" field.
+func (m *PayEmailMutation) ClearSentAt() {
+	m.sent_at = nil
+	m.clearedFields[payemail.FieldSentAt] = struct{}{}
+}
+
+// SentAtCleared returns if the "sent_at" field was cleared in this mutation.
+func (m *PayEmailMutation) SentAtCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldSentAt]
+	return ok
+}
+
+// ResetSentAt resets all changes to the "sent_at" field.
+func (m *PayEmailMutation) ResetSentAt() {
+	m.sent_at = nil
+	delete(m.clearedFields, payemail.FieldSentAt)
+}
+
+// SetAttempts sets the "attempts" field.
+func (m *PayEmailMutation) SetAttempts(i int) {
+	m.attempts = &i
+	m.addattempts = nil
+}
+
+// Attempts returns the value of the "attempts" field in the mutation.
+func (m *PayEmailMutation) Attempts() (r int, exists bool) {
+	v := m.attempts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAttempts returns the old "attempts" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldAttempts(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAttempts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAttempts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAttempts: %w", err)
+	}
+	return oldValue.Attempts, nil
+}
+
+// AddAttempts adds i to the "attempts" field.
+func (m *PayEmailMutation) AddAttempts(i int) {
+	if m.addattempts != nil {
+		*m.addattempts += i
+	} else {
+		m.addattempts = &i
+	}
+}
+
+// AddedAttempts returns the value that was added to the "attempts" field in this mutation.
+func (m *PayEmailMutation) AddedAttempts() (r int, exists bool) {
+	v := m.addattempts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAttempts resets all changes to the "attempts" field.
+func (m *PayEmailMutation) ResetAttempts() {
+	m.attempts = nil
+	m.addattempts = nil
+}
+
+// SetCreatedBy sets the "created_by" field.
+func (m *PayEmailMutation) SetCreatedBy(u uuid.UUID) {
+	m.created_by = &u
+}
+
+// CreatedBy returns the value of the "created_by" field in the mutation.
+func (m *PayEmailMutation) CreatedBy() (r uuid.UUID, exists bool) {
+	v := m.created_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedBy returns the old "created_by" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldCreatedBy(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedBy: %w", err)
+	}
+	return oldValue.CreatedBy, nil
+}
+
+// ClearCreatedBy clears the value of the "created_by" field.
+func (m *PayEmailMutation) ClearCreatedBy() {
+	m.created_by = nil
+	m.clearedFields[payemail.FieldCreatedBy] = struct{}{}
+}
+
+// CreatedByCleared returns if the "created_by" field was cleared in this mutation.
+func (m *PayEmailMutation) CreatedByCleared() bool {
+	_, ok := m.clearedFields[payemail.FieldCreatedBy]
+	return ok
+}
+
+// ResetCreatedBy resets all changes to the "created_by" field.
+func (m *PayEmailMutation) ResetCreatedBy() {
+	m.created_by = nil
+	delete(m.clearedFields, payemail.FieldCreatedBy)
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *PayEmailMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *PayEmailMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *PayEmailMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *PayEmailMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *PayEmailMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the PayEmail entity.
+// If the PayEmail object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayEmailMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *PayEmailMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// Where appends a list predicates to the PayEmailMutation builder.
+func (m *PayEmailMutation) Where(ps ...predicate.PayEmail) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PayEmailMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PayEmailMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PayEmail, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PayEmailMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PayEmailMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PayEmail).
+func (m *PayEmailMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PayEmailMutation) Fields() []string {
+	fields := make([]string, 0, 18)
+	if m.tenant_id != nil {
+		fields = append(fields, payemail.FieldTenantID)
+	}
+	if m.kind != nil {
+		fields = append(fields, payemail.FieldKind)
+	}
+	if m.object_id != nil {
+		fields = append(fields, payemail.FieldObjectID)
+	}
+	if m.employee_id != nil {
+		fields = append(fields, payemail.FieldEmployeeID)
+	}
+	if m.period != nil {
+		fields = append(fields, payemail.FieldPeriod)
+	}
+	if m.recipient_name != nil {
+		fields = append(fields, payemail.FieldRecipientName)
+	}
+	if m.email != nil {
+		fields = append(fields, payemail.FieldEmail)
+	}
+	if m.subject != nil {
+		fields = append(fields, payemail.FieldSubject)
+	}
+	if m.message != nil {
+		fields = append(fields, payemail.FieldMessage)
+	}
+	if m.status != nil {
+		fields = append(fields, payemail.FieldStatus)
+	}
+	if m.reason != nil {
+		fields = append(fields, payemail.FieldReason)
+	}
+	if m.trigger != nil {
+		fields = append(fields, payemail.FieldTrigger)
+	}
+	if m.scheduled_at != nil {
+		fields = append(fields, payemail.FieldScheduledAt)
+	}
+	if m.sent_at != nil {
+		fields = append(fields, payemail.FieldSentAt)
+	}
+	if m.attempts != nil {
+		fields = append(fields, payemail.FieldAttempts)
+	}
+	if m.created_by != nil {
+		fields = append(fields, payemail.FieldCreatedBy)
+	}
+	if m.created_at != nil {
+		fields = append(fields, payemail.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, payemail.FieldUpdatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PayEmailMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case payemail.FieldTenantID:
+		return m.TenantID()
+	case payemail.FieldKind:
+		return m.Kind()
+	case payemail.FieldObjectID:
+		return m.ObjectID()
+	case payemail.FieldEmployeeID:
+		return m.EmployeeID()
+	case payemail.FieldPeriod:
+		return m.Period()
+	case payemail.FieldRecipientName:
+		return m.RecipientName()
+	case payemail.FieldEmail:
+		return m.Email()
+	case payemail.FieldSubject:
+		return m.Subject()
+	case payemail.FieldMessage:
+		return m.Message()
+	case payemail.FieldStatus:
+		return m.Status()
+	case payemail.FieldReason:
+		return m.Reason()
+	case payemail.FieldTrigger:
+		return m.Trigger()
+	case payemail.FieldScheduledAt:
+		return m.ScheduledAt()
+	case payemail.FieldSentAt:
+		return m.SentAt()
+	case payemail.FieldAttempts:
+		return m.Attempts()
+	case payemail.FieldCreatedBy:
+		return m.CreatedBy()
+	case payemail.FieldCreatedAt:
+		return m.CreatedAt()
+	case payemail.FieldUpdatedAt:
+		return m.UpdatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PayEmailMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case payemail.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case payemail.FieldKind:
+		return m.OldKind(ctx)
+	case payemail.FieldObjectID:
+		return m.OldObjectID(ctx)
+	case payemail.FieldEmployeeID:
+		return m.OldEmployeeID(ctx)
+	case payemail.FieldPeriod:
+		return m.OldPeriod(ctx)
+	case payemail.FieldRecipientName:
+		return m.OldRecipientName(ctx)
+	case payemail.FieldEmail:
+		return m.OldEmail(ctx)
+	case payemail.FieldSubject:
+		return m.OldSubject(ctx)
+	case payemail.FieldMessage:
+		return m.OldMessage(ctx)
+	case payemail.FieldStatus:
+		return m.OldStatus(ctx)
+	case payemail.FieldReason:
+		return m.OldReason(ctx)
+	case payemail.FieldTrigger:
+		return m.OldTrigger(ctx)
+	case payemail.FieldScheduledAt:
+		return m.OldScheduledAt(ctx)
+	case payemail.FieldSentAt:
+		return m.OldSentAt(ctx)
+	case payemail.FieldAttempts:
+		return m.OldAttempts(ctx)
+	case payemail.FieldCreatedBy:
+		return m.OldCreatedBy(ctx)
+	case payemail.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case payemail.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown PayEmail field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PayEmailMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case payemail.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case payemail.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case payemail.FieldObjectID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetObjectID(v)
+		return nil
+	case payemail.FieldEmployeeID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmployeeID(v)
+		return nil
+	case payemail.FieldPeriod:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPeriod(v)
+		return nil
+	case payemail.FieldRecipientName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRecipientName(v)
+		return nil
+	case payemail.FieldEmail:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmail(v)
+		return nil
+	case payemail.FieldSubject:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubject(v)
+		return nil
+	case payemail.FieldMessage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMessage(v)
+		return nil
+	case payemail.FieldStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case payemail.FieldReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReason(v)
+		return nil
+	case payemail.FieldTrigger:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTrigger(v)
+		return nil
+	case payemail.FieldScheduledAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetScheduledAt(v)
+		return nil
+	case payemail.FieldSentAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSentAt(v)
+		return nil
+	case payemail.FieldAttempts:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAttempts(v)
+		return nil
+	case payemail.FieldCreatedBy:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedBy(v)
+		return nil
+	case payemail.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case payemail.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PayEmail field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PayEmailMutation) AddedFields() []string {
+	var fields []string
+	if m.addattempts != nil {
+		fields = append(fields, payemail.FieldAttempts)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PayEmailMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case payemail.FieldAttempts:
+		return m.AddedAttempts()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PayEmailMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case payemail.FieldAttempts:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAttempts(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PayEmail numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PayEmailMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(payemail.FieldEmployeeID) {
+		fields = append(fields, payemail.FieldEmployeeID)
+	}
+	if m.FieldCleared(payemail.FieldRecipientName) {
+		fields = append(fields, payemail.FieldRecipientName)
+	}
+	if m.FieldCleared(payemail.FieldEmail) {
+		fields = append(fields, payemail.FieldEmail)
+	}
+	if m.FieldCleared(payemail.FieldSubject) {
+		fields = append(fields, payemail.FieldSubject)
+	}
+	if m.FieldCleared(payemail.FieldMessage) {
+		fields = append(fields, payemail.FieldMessage)
+	}
+	if m.FieldCleared(payemail.FieldReason) {
+		fields = append(fields, payemail.FieldReason)
+	}
+	if m.FieldCleared(payemail.FieldSentAt) {
+		fields = append(fields, payemail.FieldSentAt)
+	}
+	if m.FieldCleared(payemail.FieldCreatedBy) {
+		fields = append(fields, payemail.FieldCreatedBy)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PayEmailMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PayEmailMutation) ClearField(name string) error {
+	switch name {
+	case payemail.FieldEmployeeID:
+		m.ClearEmployeeID()
+		return nil
+	case payemail.FieldRecipientName:
+		m.ClearRecipientName()
+		return nil
+	case payemail.FieldEmail:
+		m.ClearEmail()
+		return nil
+	case payemail.FieldSubject:
+		m.ClearSubject()
+		return nil
+	case payemail.FieldMessage:
+		m.ClearMessage()
+		return nil
+	case payemail.FieldReason:
+		m.ClearReason()
+		return nil
+	case payemail.FieldSentAt:
+		m.ClearSentAt()
+		return nil
+	case payemail.FieldCreatedBy:
+		m.ClearCreatedBy()
+		return nil
+	}
+	return fmt.Errorf("unknown PayEmail nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PayEmailMutation) ResetField(name string) error {
+	switch name {
+	case payemail.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case payemail.FieldKind:
+		m.ResetKind()
+		return nil
+	case payemail.FieldObjectID:
+		m.ResetObjectID()
+		return nil
+	case payemail.FieldEmployeeID:
+		m.ResetEmployeeID()
+		return nil
+	case payemail.FieldPeriod:
+		m.ResetPeriod()
+		return nil
+	case payemail.FieldRecipientName:
+		m.ResetRecipientName()
+		return nil
+	case payemail.FieldEmail:
+		m.ResetEmail()
+		return nil
+	case payemail.FieldSubject:
+		m.ResetSubject()
+		return nil
+	case payemail.FieldMessage:
+		m.ResetMessage()
+		return nil
+	case payemail.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case payemail.FieldReason:
+		m.ResetReason()
+		return nil
+	case payemail.FieldTrigger:
+		m.ResetTrigger()
+		return nil
+	case payemail.FieldScheduledAt:
+		m.ResetScheduledAt()
+		return nil
+	case payemail.FieldSentAt:
+		m.ResetSentAt()
+		return nil
+	case payemail.FieldAttempts:
+		m.ResetAttempts()
+		return nil
+	case payemail.FieldCreatedBy:
+		m.ResetCreatedBy()
+		return nil
+	case payemail.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case payemail.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown PayEmail field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PayEmailMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PayEmailMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PayEmailMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PayEmailMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PayEmailMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PayEmailMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PayEmailMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown PayEmail unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PayEmailMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown PayEmail edge %s", name)
+}
+
 // PayrollComponentMutation represents an operation that mutates the PayrollComponent nodes in the graph.
 type PayrollComponentMutation struct {
 	config
@@ -87835,6 +89351,7 @@ type PayslipMutation struct {
 	approval_status            *string
 	published                  *bool
 	batch_ref                  *string
+	number                     *string
 	kra_paye_reference         *string
 	kra_filed_at               *time.Time
 	delete_status              *bool
@@ -89265,6 +90782,55 @@ func (m *PayslipMutation) ResetBatchRef() {
 	delete(m.clearedFields, payslip.FieldBatchRef)
 }
 
+// SetNumber sets the "number" field.
+func (m *PayslipMutation) SetNumber(s string) {
+	m.number = &s
+}
+
+// Number returns the value of the "number" field in the mutation.
+func (m *PayslipMutation) Number() (r string, exists bool) {
+	v := m.number
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNumber returns the old "number" field's value of the Payslip entity.
+// If the Payslip object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PayslipMutation) OldNumber(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNumber is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNumber requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNumber: %w", err)
+	}
+	return oldValue.Number, nil
+}
+
+// ClearNumber clears the value of the "number" field.
+func (m *PayslipMutation) ClearNumber() {
+	m.number = nil
+	m.clearedFields[payslip.FieldNumber] = struct{}{}
+}
+
+// NumberCleared returns if the "number" field was cleared in this mutation.
+func (m *PayslipMutation) NumberCleared() bool {
+	_, ok := m.clearedFields[payslip.FieldNumber]
+	return ok
+}
+
+// ResetNumber resets all changes to the "number" field.
+func (m *PayslipMutation) ResetNumber() {
+	m.number = nil
+	delete(m.clearedFields, payslip.FieldNumber)
+}
+
 // SetKraPayeReference sets the "kra_paye_reference" field.
 func (m *PayslipMutation) SetKraPayeReference(s string) {
 	m.kra_paye_reference = &s
@@ -89505,7 +91071,7 @@ func (m *PayslipMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PayslipMutation) Fields() []string {
-	fields := make([]string, 0, 39)
+	fields := make([]string, 0, 40)
 	if m.tenant_id != nil {
 		fields = append(fields, payslip.FieldTenantID)
 	}
@@ -89608,6 +91174,9 @@ func (m *PayslipMutation) Fields() []string {
 	if m.batch_ref != nil {
 		fields = append(fields, payslip.FieldBatchRef)
 	}
+	if m.number != nil {
+		fields = append(fields, payslip.FieldNumber)
+	}
 	if m.kra_paye_reference != nil {
 		fields = append(fields, payslip.FieldKraPayeReference)
 	}
@@ -89699,6 +91268,8 @@ func (m *PayslipMutation) Field(name string) (ent.Value, bool) {
 		return m.Published()
 	case payslip.FieldBatchRef:
 		return m.BatchRef()
+	case payslip.FieldNumber:
+		return m.Number()
 	case payslip.FieldKraPayeReference:
 		return m.KraPayeReference()
 	case payslip.FieldKraFiledAt:
@@ -89786,6 +91357,8 @@ func (m *PayslipMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldPublished(ctx)
 	case payslip.FieldBatchRef:
 		return m.OldBatchRef(ctx)
+	case payslip.FieldNumber:
+		return m.OldNumber(ctx)
 	case payslip.FieldKraPayeReference:
 		return m.OldKraPayeReference(ctx)
 	case payslip.FieldKraFiledAt:
@@ -90043,6 +91616,13 @@ func (m *PayslipMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetBatchRef(v)
 		return nil
+	case payslip.FieldNumber:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNumber(v)
+		return nil
 	case payslip.FieldKraPayeReference:
 		v, ok := value.(string)
 		if !ok {
@@ -90129,6 +91709,9 @@ func (m *PayslipMutation) ClearedFields() []string {
 	if m.FieldCleared(payslip.FieldBatchRef) {
 		fields = append(fields, payslip.FieldBatchRef)
 	}
+	if m.FieldCleared(payslip.FieldNumber) {
+		fields = append(fields, payslip.FieldNumber)
+	}
 	if m.FieldCleared(payslip.FieldKraPayeReference) {
 		fields = append(fields, payslip.FieldKraPayeReference)
 	}
@@ -90169,6 +91752,9 @@ func (m *PayslipMutation) ClearField(name string) error {
 		return nil
 	case payslip.FieldBatchRef:
 		m.ClearBatchRef()
+		return nil
+	case payslip.FieldNumber:
+		m.ClearNumber()
 		return nil
 	case payslip.FieldKraPayeReference:
 		m.ClearKraPayeReference()
@@ -90285,6 +91871,9 @@ func (m *PayslipMutation) ResetField(name string) error {
 		return nil
 	case payslip.FieldBatchRef:
 		m.ResetBatchRef()
+		return nil
+	case payslip.FieldNumber:
+		m.ResetNumber()
 		return nil
 	case payslip.FieldKraPayeReference:
 		m.ResetKraPayeReference()

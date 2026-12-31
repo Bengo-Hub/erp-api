@@ -82,6 +82,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/onboardingtask"
 	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/overtimerequest"
+	"github.com/Bengo-Hub/erp-api/internal/ent/payemail"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformula"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformulaitem"
@@ -748,15 +749,15 @@ func init() {
 	// casualpayment.DefaultAmount holds the default value on creation for the amount field.
 	casualpayment.DefaultAmount = casualpaymentDescAmount.Default.(decimal.Decimal)
 	// casualpaymentDescDeleteStatus is the schema descriptor for delete_status field.
-	casualpaymentDescDeleteStatus := casualpaymentFields[24].Descriptor()
+	casualpaymentDescDeleteStatus := casualpaymentFields[25].Descriptor()
 	// casualpayment.DefaultDeleteStatus holds the default value on creation for the delete_status field.
 	casualpayment.DefaultDeleteStatus = casualpaymentDescDeleteStatus.Default.(bool)
 	// casualpaymentDescCreatedAt is the schema descriptor for created_at field.
-	casualpaymentDescCreatedAt := casualpaymentFields[25].Descriptor()
+	casualpaymentDescCreatedAt := casualpaymentFields[26].Descriptor()
 	// casualpayment.DefaultCreatedAt holds the default value on creation for the created_at field.
 	casualpayment.DefaultCreatedAt = casualpaymentDescCreatedAt.Default.(func() time.Time)
 	// casualpaymentDescUpdatedAt is the schema descriptor for updated_at field.
-	casualpaymentDescUpdatedAt := casualpaymentFields[26].Descriptor()
+	casualpaymentDescUpdatedAt := casualpaymentFields[27].Descriptor()
 	// casualpayment.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	casualpayment.DefaultUpdatedAt = casualpaymentDescUpdatedAt.Default.(func() time.Time)
 	// casualpayment.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -2221,6 +2222,38 @@ func init() {
 	overtimerequestDescID := overtimerequestFields[0].Descriptor()
 	// overtimerequest.DefaultID holds the default value on creation for the id field.
 	overtimerequest.DefaultID = overtimerequestDescID.Default.(func() uuid.UUID)
+	payemailFields := schema.PayEmail{}.Fields()
+	_ = payemailFields
+	// payemailDescStatus is the schema descriptor for status field.
+	payemailDescStatus := payemailFields[10].Descriptor()
+	// payemail.DefaultStatus holds the default value on creation for the status field.
+	payemail.DefaultStatus = payemailDescStatus.Default.(string)
+	// payemailDescTrigger is the schema descriptor for trigger field.
+	payemailDescTrigger := payemailFields[12].Descriptor()
+	// payemail.DefaultTrigger holds the default value on creation for the trigger field.
+	payemail.DefaultTrigger = payemailDescTrigger.Default.(string)
+	// payemailDescScheduledAt is the schema descriptor for scheduled_at field.
+	payemailDescScheduledAt := payemailFields[13].Descriptor()
+	// payemail.DefaultScheduledAt holds the default value on creation for the scheduled_at field.
+	payemail.DefaultScheduledAt = payemailDescScheduledAt.Default.(func() time.Time)
+	// payemailDescAttempts is the schema descriptor for attempts field.
+	payemailDescAttempts := payemailFields[15].Descriptor()
+	// payemail.DefaultAttempts holds the default value on creation for the attempts field.
+	payemail.DefaultAttempts = payemailDescAttempts.Default.(int)
+	// payemailDescCreatedAt is the schema descriptor for created_at field.
+	payemailDescCreatedAt := payemailFields[17].Descriptor()
+	// payemail.DefaultCreatedAt holds the default value on creation for the created_at field.
+	payemail.DefaultCreatedAt = payemailDescCreatedAt.Default.(func() time.Time)
+	// payemailDescUpdatedAt is the schema descriptor for updated_at field.
+	payemailDescUpdatedAt := payemailFields[18].Descriptor()
+	// payemail.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	payemail.DefaultUpdatedAt = payemailDescUpdatedAt.Default.(func() time.Time)
+	// payemail.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	payemail.UpdateDefaultUpdatedAt = payemailDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// payemailDescID is the schema descriptor for id field.
+	payemailDescID := payemailFields[0].Descriptor()
+	// payemail.DefaultID holds the default value on creation for the id field.
+	payemail.DefaultID = payemailDescID.Default.(func() uuid.UUID)
 	payrollcomponentFields := schema.PayrollComponent{}.Fields()
 	_ = payrollcomponentFields
 	// payrollcomponentDescTitle is the schema descriptor for title field.
@@ -2560,15 +2593,15 @@ func init() {
 	// payslip.DefaultPublished holds the default value on creation for the published field.
 	payslip.DefaultPublished = payslipDescPublished.Default.(bool)
 	// payslipDescDeleteStatus is the schema descriptor for delete_status field.
-	payslipDescDeleteStatus := payslipFields[37].Descriptor()
+	payslipDescDeleteStatus := payslipFields[38].Descriptor()
 	// payslip.DefaultDeleteStatus holds the default value on creation for the delete_status field.
 	payslip.DefaultDeleteStatus = payslipDescDeleteStatus.Default.(bool)
 	// payslipDescCreatedAt is the schema descriptor for created_at field.
-	payslipDescCreatedAt := payslipFields[38].Descriptor()
+	payslipDescCreatedAt := payslipFields[39].Descriptor()
 	// payslip.DefaultCreatedAt holds the default value on creation for the created_at field.
 	payslip.DefaultCreatedAt = payslipDescCreatedAt.Default.(func() time.Time)
 	// payslipDescUpdatedAt is the schema descriptor for updated_at field.
-	payslipDescUpdatedAt := payslipFields[39].Descriptor()
+	payslipDescUpdatedAt := payslipFields[40].Descriptor()
 	// payslip.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	payslip.DefaultUpdatedAt = payslipDescUpdatedAt.Default.(func() time.Time)
 	// payslip.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

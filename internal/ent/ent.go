@@ -89,6 +89,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/onboardingtask"
 	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/overtimerequest"
+	"github.com/Bengo-Hub/erp-api/internal/ent/payemail"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollcomponent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformula"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payrollformulaitem"
@@ -269,6 +270,7 @@ func checkColumn(t, c string) error {
 			onboardingtask.Table:            onboardingtask.ValidColumn,
 			outboxevent.Table:               outboxevent.ValidColumn,
 			overtimerequest.Table:           overtimerequest.ValidColumn,
+			payemail.Table:                  payemail.ValidColumn,
 			payrollcomponent.Table:          payrollcomponent.ValidColumn,
 			payrollformula.Table:            payrollformula.ValidColumn,
 			payrollformulaitem.Table:        payrollformulaitem.ValidColumn,

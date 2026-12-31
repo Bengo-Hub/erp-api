@@ -411,9 +411,6 @@ func (_c *EmployeeLoanCreate) check() error {
 	if _, ok := _c.mutation.InterestPeriod(); !ok {
 		return &ValidationError{Name: "interest_period", err: errors.New(`ent: missing required field "EmployeeLoan.interest_period"`)}
 	}
-	if _, ok := _c.mutation.TotalInterest(); !ok {
-		return &ValidationError{Name: "total_interest", err: errors.New(`ent: missing required field "EmployeeLoan.total_interest"`)}
-	}
 	if _, ok := _c.mutation.Installments(); !ok {
 		return &ValidationError{Name: "installments", err: errors.New(`ent: missing required field "EmployeeLoan.installments"`)}
 	}

@@ -221,9 +221,6 @@ func (_c *RecoveryLineCreate) check() error {
 	if _, ok := _c.mutation.Amount(); !ok {
 		return &ValidationError{Name: "amount", err: errors.New(`ent: missing required field "RecoveryLine.amount"`)}
 	}
-	if _, ok := _c.mutation.Interest(); !ok {
-		return &ValidationError{Name: "interest", err: errors.New(`ent: missing required field "RecoveryLine.interest"`)}
-	}
 	if _, ok := _c.mutation.Applied(); !ok {
 		return &ValidationError{Name: "applied", err: errors.New(`ent: missing required field "RecoveryLine.applied"`)}
 	}

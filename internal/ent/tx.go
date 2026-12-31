@@ -168,6 +168,8 @@ type Tx struct {
 	OutboxEvent *OutboxEventClient
 	// OvertimeRequest is the client for interacting with the OvertimeRequest builders.
 	OvertimeRequest *OvertimeRequestClient
+	// PayEmail is the client for interacting with the PayEmail builders.
+	PayEmail *PayEmailClient
 	// PayrollComponent is the client for interacting with the PayrollComponent builders.
 	PayrollComponent *PayrollComponentClient
 	// PayrollFormula is the client for interacting with the PayrollFormula builders.
@@ -462,6 +464,7 @@ func (tx *Tx) init() {
 	tx.OnboardingTask = NewOnboardingTaskClient(tx.config)
 	tx.OutboxEvent = NewOutboxEventClient(tx.config)
 	tx.OvertimeRequest = NewOvertimeRequestClient(tx.config)
+	tx.PayEmail = NewPayEmailClient(tx.config)
 	tx.PayrollComponent = NewPayrollComponentClient(tx.config)
 	tx.PayrollFormula = NewPayrollFormulaClient(tx.config)
 	tx.PayrollFormulaItem = NewPayrollFormulaItemClient(tx.config)

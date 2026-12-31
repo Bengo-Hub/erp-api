@@ -485,6 +485,20 @@ func (_c *PayslipCreate) SetNillableBatchRef(v *string) *PayslipCreate {
 	return _c
 }
 
+// SetNumber sets the "number" field.
+func (_c *PayslipCreate) SetNumber(v string) *PayslipCreate {
+	_c.mutation.SetNumber(v)
+	return _c
+}
+
+// SetNillableNumber sets the "number" field if the given value is not nil.
+func (_c *PayslipCreate) SetNillableNumber(v *string) *PayslipCreate {
+	if v != nil {
+		_c.SetNumber(*v)
+	}
+	return _c
+}
+
 // SetKraPayeReference sets the "kra_paye_reference" field.
 func (_c *PayslipCreate) SetKraPayeReference(v string) *PayslipCreate {
 	_c.mutation.SetKraPayeReference(v)
@@ -985,6 +999,10 @@ func (_c *PayslipCreate) createSpec() (*Payslip, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.BatchRef(); ok {
 		_spec.SetField(payslip.FieldBatchRef, field.TypeString, value)
 		_node.BatchRef = &value
+	}
+	if value, ok := _c.mutation.Number(); ok {
+		_spec.SetField(payslip.FieldNumber, field.TypeString, value)
+		_node.Number = value
 	}
 	if value, ok := _c.mutation.KraPayeReference(); ok {
 		_spec.SetField(payslip.FieldKraPayeReference, field.TypeString, value)
@@ -1505,6 +1523,24 @@ func (u *PayslipUpsert) UpdateBatchRef() *PayslipUpsert {
 // ClearBatchRef clears the value of the "batch_ref" field.
 func (u *PayslipUpsert) ClearBatchRef() *PayslipUpsert {
 	u.SetNull(payslip.FieldBatchRef)
+	return u
+}
+
+// SetNumber sets the "number" field.
+func (u *PayslipUpsert) SetNumber(v string) *PayslipUpsert {
+	u.Set(payslip.FieldNumber, v)
+	return u
+}
+
+// UpdateNumber sets the "number" field to the value that was provided on create.
+func (u *PayslipUpsert) UpdateNumber() *PayslipUpsert {
+	u.SetExcluded(payslip.FieldNumber)
+	return u
+}
+
+// ClearNumber clears the value of the "number" field.
+func (u *PayslipUpsert) ClearNumber() *PayslipUpsert {
+	u.SetNull(payslip.FieldNumber)
 	return u
 }
 
@@ -2141,6 +2177,27 @@ func (u *PayslipUpsertOne) UpdateBatchRef() *PayslipUpsertOne {
 func (u *PayslipUpsertOne) ClearBatchRef() *PayslipUpsertOne {
 	return u.Update(func(s *PayslipUpsert) {
 		s.ClearBatchRef()
+	})
+}
+
+// SetNumber sets the "number" field.
+func (u *PayslipUpsertOne) SetNumber(v string) *PayslipUpsertOne {
+	return u.Update(func(s *PayslipUpsert) {
+		s.SetNumber(v)
+	})
+}
+
+// UpdateNumber sets the "number" field to the value that was provided on create.
+func (u *PayslipUpsertOne) UpdateNumber() *PayslipUpsertOne {
+	return u.Update(func(s *PayslipUpsert) {
+		s.UpdateNumber()
+	})
+}
+
+// ClearNumber clears the value of the "number" field.
+func (u *PayslipUpsertOne) ClearNumber() *PayslipUpsertOne {
+	return u.Update(func(s *PayslipUpsert) {
+		s.ClearNumber()
 	})
 }
 
@@ -2954,6 +3011,27 @@ func (u *PayslipUpsertBulk) UpdateBatchRef() *PayslipUpsertBulk {
 func (u *PayslipUpsertBulk) ClearBatchRef() *PayslipUpsertBulk {
 	return u.Update(func(s *PayslipUpsert) {
 		s.ClearBatchRef()
+	})
+}
+
+// SetNumber sets the "number" field.
+func (u *PayslipUpsertBulk) SetNumber(v string) *PayslipUpsertBulk {
+	return u.Update(func(s *PayslipUpsert) {
+		s.SetNumber(v)
+	})
+}
+
+// UpdateNumber sets the "number" field to the value that was provided on create.
+func (u *PayslipUpsertBulk) UpdateNumber() *PayslipUpsertBulk {
+	return u.Update(func(s *PayslipUpsert) {
+		s.UpdateNumber()
+	})
+}
+
+// ClearNumber clears the value of the "number" field.
+func (u *PayslipUpsertBulk) ClearNumber() *PayslipUpsertBulk {
+	return u.Update(func(s *PayslipUpsert) {
+		s.ClearNumber()
 	})
 }
 

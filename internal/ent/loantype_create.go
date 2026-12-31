@@ -301,9 +301,6 @@ func (_c *LoanTypeCreate) check() error {
 	if _, ok := _c.mutation.RoundOff(); !ok {
 		return &ValidationError{Name: "round_off", err: errors.New(`ent: missing required field "LoanType.round_off"`)}
 	}
-	if _, ok := _c.mutation.InterestRate(); !ok {
-		return &ValidationError{Name: "interest_rate", err: errors.New(`ent: missing required field "LoanType.interest_rate"`)}
-	}
 	if _, ok := _c.mutation.InterestMethod(); !ok {
 		return &ValidationError{Name: "interest_method", err: errors.New(`ent: missing required field "LoanType.interest_method"`)}
 	}

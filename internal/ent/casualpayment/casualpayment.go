@@ -62,6 +62,8 @@ const (
 	FieldApprovedAt = "approved_at"
 	// FieldAttachmentURL holds the string denoting the attachment_url field in the database.
 	FieldAttachmentURL = "attachment_url"
+	// FieldMetadata holds the string denoting the metadata field in the database.
+	FieldMetadata = "metadata"
 	// FieldDeleteStatus holds the string denoting the delete_status field in the database.
 	FieldDeleteStatus = "delete_status"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
@@ -98,6 +100,7 @@ var Columns = []string{
 	FieldApproverID,
 	FieldApprovedAt,
 	FieldAttachmentURL,
+	FieldMetadata,
 	FieldDeleteStatus,
 	FieldCreatedAt,
 	FieldUpdatedAt,

@@ -1341,6 +1341,16 @@ func AttachmentURLContainsFold(v string) predicate.CasualPayment {
 	return predicate.CasualPayment(sql.FieldContainsFold(FieldAttachmentURL, v))
 }
 
+// MetadataIsNil applies the IsNil predicate on the "metadata" field.
+func MetadataIsNil() predicate.CasualPayment {
+	return predicate.CasualPayment(sql.FieldIsNull(FieldMetadata))
+}
+
+// MetadataNotNil applies the NotNil predicate on the "metadata" field.
+func MetadataNotNil() predicate.CasualPayment {
+	return predicate.CasualPayment(sql.FieldNotNull(FieldMetadata))
+}
+
 // DeleteStatusEQ applies the EQ predicate on the "delete_status" field.
 func DeleteStatusEQ(v bool) predicate.CasualPayment {
 	return predicate.CasualPayment(sql.FieldEQ(FieldDeleteStatus, v))
