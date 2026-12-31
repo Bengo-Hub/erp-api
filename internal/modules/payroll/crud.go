@@ -223,13 +223,13 @@ func (s *Service) removable(ctx context.Context, tenantID uuid.UUID, kind recove
 	return nil
 }
 
-// Approver is who decides on an advance or a loss: their login, and their employee record (Nil when
+// Decider is who decides on an advance or a loss: their login, and their employee record (Nil when
 // they have none).
-type Approver struct{ UserID, EmployeeID uuid.UUID }
+type Decider struct{ UserID, EmployeeID uuid.UUID }
 
 // decide refuses a decision about oneself: another person approves or turns down what is yours.
-func (a Approver) decide(employeeID uuid.UUID) error {
-	if a.EmployeeID != uuid.Nil && a.EmployeeID == employeeID {
+func (d Decider) decide(employeeID uuid.UUID) error {
+	if d.EmployeeID != uuid.Nil && d.EmployeeID == employeeID {
 		return refuse.Because("This record is about you, so somebody else with the payroll permission has to approve or decline it.")
 	}
 	return nil
@@ -352,7 +352,7 @@ func (s *Service) UpdateAdvance(ctx context.Context, tenantID, id uuid.UUID, in 
 //	approve    -> approved=true,  is_active=true  (Scheduled for recovery)
 //	disapprove -> approved=false, is_active=false (Disapproved)
 //	null       -> approved=false, is_active=false (Nulled / withdrawn)
-func (s *Service) SetAdvanceApproval(ctx context.Context, tenantID, id uuid.UUID, by Approver, approve bool) (*ent.Advance, error) {
+func (s *Service) SetAdvanceApproval(ctx context.Context, tenantID, id uuid.UUID, by Decider, approve bool) (*ent.Advance, error) {
 	existing, err := s.orm.Advance.Query().Where(advance.ID(id), advance.TenantID(tenantID)).Only(ctx)
 	if err != nil {
 		return nil, err
@@ -466,7 +466,7 @@ func (s *Service) UpdateLossDamage(ctx context.Context, tenantID, id uuid.UUID, 
 }
 
 // SetLossDamageApproval mirrors SetAdvanceApproval for the loss/damage status tabs.
-func (s *Service) SetLossDamageApproval(ctx context.Context, tenantID, id uuid.UUID, by Approver, approve bool) (*ent.LossAndDamage, error) {
+func (s *Service) SetLossDamageApproval(ctx context.Context, tenantID, id uuid.UUID, by Decider, approve bool) (*ent.LossAndDamage, error) {
 	existing, err := s.orm.LossAndDamage.Query().Where(lossanddamage.ID(id), lossanddamage.TenantID(tenantID)).Only(ctx)
 	if err != nil {
 		return nil, err

@@ -68,8 +68,8 @@ func (h *PayrollHandler) setAdvanceApproval(w http.ResponseWriter, r *http.Reque
 }
 
 // approverFrom is the caller as somebody who approves or declines an advance or a loss.
-func approverFrom(r *http.Request, scope RequestScope) payroll.Approver {
-	return payroll.Approver{UserID: scope.UserID, EmployeeID: ownEmployeeID(r, scope)}
+func approverFrom(r *http.Request, scope RequestScope) payroll.Decider {
+	return payroll.Decider{UserID: scope.UserID, EmployeeID: ownEmployeeID(r, scope)}
 }
 
 func (h *PayrollHandler) ApproveLossDamage(w http.ResponseWriter, r *http.Request) {
