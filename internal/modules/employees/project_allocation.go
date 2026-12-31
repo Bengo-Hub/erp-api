@@ -3,6 +3,7 @@ package employees
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -12,7 +13,8 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
 
-// AllocationInput is the create/update payload for an employee↔project allocation.
+// AllocationInput is the create/update payload for an employee↔project allocation. On update nil keeps a
+// value; uuid.Nil, a fixed amount of zero (the share counts again) and a zero date take it off.
 type AllocationInput struct {
 	EmployeeID        uuid.UUID
 	ProjectID         uuid.UUID
@@ -20,6 +22,27 @@ type AllocationInput struct {
 	CostCenterID      *uuid.UUID
 	AllocationPercent decimal.Decimal
 	FixedAmount       *float64
+	StartDate         *time.Time
+	EndDate           *time.Time
+}
+
+// fill writes the parts of an allocation that can also be taken off again.
+func (in AllocationInput) fill(m *ent.EmployeeProjectAllocationMutation) {
+	change(in.CostCenterID, m.SetCostCenterID, m.ClearCostCenterID)
+	change(in.FixedAmount, m.SetFixedAmount, m.ClearFixedAmount)
+	change(in.StartDate, m.SetStartDate, m.ClearStartDate)
+	change(in.EndDate, m.SetEndDate, m.ClearEndDate)
+}
+
+func change[T comparable](v *T, set func(T), clear func()) {
+	var zero T
+	switch {
+	case v == nil:
+	case *v == zero:
+		clear()
+	default:
+		set(*v)
+	}
 }
 
 // ListAllocations returns project allocations, optionally filtered by employee or project.
@@ -46,13 +69,10 @@ func (s *Service) CreateAllocation(ctx context.Context, tenantID uuid.UUID, in A
 		SetTenantID(tenantID).
 		SetEmployeeID(in.EmployeeID).
 		SetProjectID(in.ProjectID).
-		SetAllocationPercent(in.AllocationPercent).
-		SetNillableCostCenterID(in.CostCenterID)
+		SetAllocationPercent(in.AllocationPercent)
+	in.fill(c.Mutation())
 	if in.ProjectName != "" {
 		c = c.SetProjectName(in.ProjectName)
-	}
-	if in.FixedAmount != nil {
-		c = c.SetFixedAmount(*in.FixedAmount)
 	}
 	return c.Save(ctx)
 }
@@ -66,12 +86,7 @@ func (s *Service) UpdateAllocation(ctx context.Context, tenantID, id uuid.UUID, 
 	if in.ProjectName != "" {
 		u = u.SetProjectName(in.ProjectName)
 	}
-	if in.CostCenterID != nil {
-		u = u.SetCostCenterID(*in.CostCenterID)
-	}
-	if in.FixedAmount != nil {
-		u = u.SetFixedAmount(*in.FixedAmount)
-	}
+	in.fill(u.Mutation())
 	return u.Save(ctx)
 }
 

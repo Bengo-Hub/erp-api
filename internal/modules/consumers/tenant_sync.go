@@ -28,6 +28,8 @@ type TenantSyncConsumer struct {
 	// Entitled reports whether the tenant's plan includes the erp service. Tenants outside it get
 	// no AuthTenant or AuthOutlet shadow. Nil lets every tenant through (local development).
 	Entitled func(ctx context.Context, tenantID uuid.UUID) bool
+	// Changed is called with the slug of a company whose details changed.
+	Changed func(ctx context.Context, slug string)
 }
 
 func (c *TenantSyncConsumer) entitled(ctx context.Context, tenantID uuid.UUID) bool {
@@ -72,6 +74,9 @@ func (c *TenantSyncConsumer) handleTenantEvent(ctx context.Context, evt *sharede
 	}
 	if !c.entitled(ctx, id) {
 		return nil // not in the erp plan: no shadow row
+	}
+	if c.Changed != nil {
+		c.Changed(ctx, str(evt.Payload, "slug"))
 	}
 	in := usersync.TenantInput{
 		ID:         id,

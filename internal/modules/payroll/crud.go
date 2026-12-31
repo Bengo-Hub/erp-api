@@ -3,6 +3,7 @@ package payroll
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -159,7 +160,7 @@ func (s *Service) EmployeeLabels(ctx context.Context, tenantID uuid.UUID, ids []
 type RecoverableInput struct {
 	EmployeeID  uuid.UUID
 	Amount      decimal.Decimal
-	Description string
+	Description *string // nil keeps it on update, "" clears it
 	IssueDate   *time.Time
 	IsActive    *bool // nil: active on create, unchanged on update
 	// NoOfInstallments drives the RepayOption installment plan (installment_amount = amount/n).
@@ -237,11 +238,11 @@ func (d Decider) decide(employeeID uuid.UUID) error {
 	return nil
 }
 
-// recordedBetween keeps the advances or losses dated in the period: the date the lists show, which is
-// the issue date, or the day of recording where none was given.
-func recordedBetween(from, to *time.Time) func(*entsql.Selector) {
+// recordedBetween keeps the records dated in the period: the date the lists show, which is dateField, or
+// the day of recording where none was given.
+func recordedBetween(dateField string, from, to *time.Time) func(*entsql.Selector) {
 	return func(s *entsql.Selector) {
-		day := "COALESCE(" + s.C(advance.FieldIssueDate) + ", " + s.C(advance.FieldCreatedAt) + ")"
+		day := "COALESCE(" + s.C(dateField) + ", " + s.C(advance.FieldCreatedAt) + ")"
 		if from != nil {
 			s.Where(entsql.P(func(b *entsql.Builder) { b.WriteString(day + " >= ").Arg(*from) }))
 		}
@@ -251,19 +252,21 @@ func recordedBetween(from, to *time.Time) func(*entsql.Selector) {
 	}
 }
 
-// ListFilter narrows the lists of advances, losses and damages, and expense claims. The dates are those
-// the lists show: the issue date of an advance or a loss, the day a claim was recorded.
+// ListFilter narrows the lists of advances, losses and damages, and expense claims. The status and the
+// dates are those the lists show.
 type ListFilter struct {
 	People   people.Filter
-	Status   string // not used by claims
+	Status   string
 	From, To *time.Time
 }
 
 func (s *Service) ListAdvances(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.Advance, int, error) {
-	q := s.orm.Advance.Query().Where(advance.TenantID(tenantID), f.People.On(tenantID, advance.FieldEmployeeID), recordedBetween(f.From, f.To))
+	q := s.orm.Advance.Query().Where(advance.TenantID(tenantID), f.People.On(tenantID, advance.FieldEmployeeID), recordedBetween(advance.FieldIssueDate, f.From, f.To))
 	switch f.Status {
 	case "scheduled":
 		q = q.Where(advance.Approved(true), advance.IsActive(true))
+	case "recovered":
+		q = q.Where(advance.Approved(true), advance.IsActive(false))
 	case "approved":
 		q = q.Where(advance.Approved(true))
 	case "pending":
@@ -306,8 +309,8 @@ func (s *Service) CreateAdvance(ctx context.Context, tenantID uuid.UUID, in Reco
 	if in.IssueDate != nil {
 		b = b.SetIssueDate(*in.IssueDate)
 	}
-	if in.Description != "" {
-		b = b.SetMetadata(map[string]any{"reason": in.Description})
+	if in.Description != nil {
+		b = b.SetMetadata(withText(nil, "reason", *in.Description))
 	}
 	return b.Save(ctx)
 }
@@ -335,13 +338,8 @@ func (s *Service) UpdateAdvance(ctx context.Context, tenantID, id uuid.UUID, in 
 	if in.IssueDate != nil {
 		u = u.SetIssueDate(*in.IssueDate)
 	}
-	if in.Description != "" {
-		meta := map[string]any{}
-		for k, v := range existing.Metadata {
-			meta[k] = v
-		}
-		meta["reason"] = in.Description
-		u = u.SetMetadata(meta)
+	if in.Description != nil {
+		u = u.SetMetadata(withText(existing.Metadata, "reason", *in.Description))
 	}
 	if in.EditorEmployeeID == existing.EmployeeID {
 		u = u.SetApproved(false).ClearApproverID()
@@ -383,10 +381,12 @@ func (s *Service) DeleteAdvance(ctx context.Context, tenantID, id uuid.UUID) err
 // ---- Loss & damages ----
 
 func (s *Service) ListLossDamages(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.LossAndDamage, int, error) {
-	q := s.orm.LossAndDamage.Query().Where(lossanddamage.TenantID(tenantID), f.People.On(tenantID, lossanddamage.FieldEmployeeID), recordedBetween(f.From, f.To))
+	q := s.orm.LossAndDamage.Query().Where(lossanddamage.TenantID(tenantID), f.People.On(tenantID, lossanddamage.FieldEmployeeID), recordedBetween(lossanddamage.FieldIssueDate, f.From, f.To))
 	switch f.Status {
 	case "scheduled":
 		q = q.Where(lossanddamage.Approved(true), lossanddamage.IsActive(true))
+	case "recovered":
+		q = q.Where(lossanddamage.Approved(true), lossanddamage.IsActive(false))
 	case "approved":
 		q = q.Where(lossanddamage.Approved(true))
 	case "pending":
@@ -426,8 +426,8 @@ func (s *Service) CreateLossDamage(ctx context.Context, tenantID uuid.UUID, in R
 		SetApproved(in.ApprovedBy != nil).
 		SetNillableApproverID(in.ApprovedBy).
 		SetNillableRepayOptionID(repayID)
-	if in.Description != "" {
-		b = b.SetDescription(in.Description)
+	if in.Description != nil {
+		b = b.SetDescription(strings.TrimSpace(*in.Description))
 	}
 	if in.IssueDate != nil {
 		b = b.SetIssueDate(*in.IssueDate)
@@ -455,8 +455,8 @@ func (s *Service) UpdateLossDamage(ctx context.Context, tenantID, id uuid.UUID, 
 	if !in.Amount.IsZero() {
 		u = u.SetDamageAmount(in.Amount)
 	}
-	if in.Description != "" {
-		u = u.SetDescription(in.Description)
+	if in.Description != nil {
+		u = u.SetDescription(strings.TrimSpace(*in.Description))
 	}
 	if in.IssueDate != nil {
 		u = u.SetIssueDate(*in.IssueDate)
@@ -503,37 +503,82 @@ type ClaimInput struct {
 	Category        string
 	ApplicationDate *time.Time
 	// Analytic + tax linkage (additive). ClaimType drives tax treatment; Taxable marks the
-	// (portion treated as) taxable income. ProjectID/CostCenterID tag the cost for treasury.
+	// (portion treated as) taxable income. ProjectID/CostCenterID tag the cost for treasury; nil keeps
+	// them on update, uuid.Nil takes them off.
 	ProjectID    *uuid.UUID
 	CostCenterID *uuid.UUID
 	ClaimType    string
 	Taxable      *bool
-	// Description is kept in the claim's metadata; nil keeps it, "" clears it.
-	Description *string
+	// Description, Days and DailyRate are kept in the claim's metadata; nil keeps them, "" or zero
+	// clears them. Days say how much of a per diem is free of tax (perDiemTaxable).
+	Description     *string
+	Days, DailyRate *decimal.Decimal
 }
 
-// claimMetadata returns existing metadata with the description applied.
-func (in ClaimInput) claimMetadata(existing map[string]any) map[string]any {
-	out := map[string]any{}
-	for k, v := range existing {
-		out[k] = v
+// tag writes the project and the cost centre the claim is for.
+func (in ClaimInput) tag(m *ent.ExpenseClaimMutation) {
+	switch {
+	case in.ProjectID == nil:
+	case *in.ProjectID == uuid.Nil:
+		m.ClearProjectID()
+	default:
+		m.SetProjectID(*in.ProjectID)
 	}
-	if d := strings.TrimSpace(*in.Description); d == "" {
-		delete(out, "description")
+	switch {
+	case in.CostCenterID == nil:
+	case *in.CostCenterID == uuid.Nil:
+		m.ClearCostCenterID()
+	default:
+		m.SetCostCenterID(*in.CostCenterID)
+	}
+}
+
+// metadata returns the claim's metadata with the changes applied, and whether there are any.
+func (in ClaimInput) metadata(existing map[string]any) (map[string]any, bool) {
+	out := existing
+	if in.Description != nil {
+		out = withText(out, "description", *in.Description)
+	}
+	if in.DailyRate != nil {
+		rate := ""
+		if in.DailyRate.IsPositive() {
+			rate = in.DailyRate.StringFixed(2)
+		}
+		out = withText(out, "daily_rate", rate)
+	}
+	if in.Days != nil {
+		out = withText(out, "days", "")
+		if in.Days.IsPositive() {
+			out["days"] = in.Days.InexactFloat64() // a number, as claims from other services have it
+		}
+	}
+	return out, in.Description != nil || in.DailyRate != nil || in.Days != nil
+}
+
+// withText returns a copy of metadata with one text set, or removed when it is empty.
+func withText(meta map[string]any, key, text string) map[string]any {
+	out := maps.Clone(meta)
+	if out == nil {
+		out = map[string]any{}
+	}
+	if text = strings.TrimSpace(text); text == "" {
+		delete(out, key)
 	} else {
-		out["description"] = d
+		out[key] = text
 	}
 	return out
 }
 
 func (s *Service) ListClaims(ctx context.Context, tenantID uuid.UUID, f ListFilter, limit, offset int) ([]*ent.ExpenseClaim, int, error) {
 	q := s.orm.ExpenseClaim.Query().Where(expenseclaim.TenantID(tenantID), expenseclaim.DeleteStatus(false),
-		f.People.On(tenantID, expenseclaim.FieldEmployeeID))
-	if f.From != nil {
-		q = q.Where(expenseclaim.CreatedAtGTE(*f.From))
-	}
-	if f.To != nil {
-		q = q.Where(expenseclaim.CreatedAtLT(f.To.AddDate(0, 0, 1)))
+		f.People.On(tenantID, expenseclaim.FieldEmployeeID), recordedBetween(expenseclaim.FieldApplicationDate, f.From, f.To))
+	switch f.Status {
+	case "pending":
+		q = q.Where(expenseclaim.Approved(false), expenseclaim.IsPaid(false))
+	case "approved":
+		q = q.Where(expenseclaim.Approved(true), expenseclaim.IsPaid(false))
+	case "paid":
+		q = q.Where(expenseclaim.IsPaid(true))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
@@ -562,9 +607,8 @@ func (s *Service) CreateClaim(ctx context.Context, tenantID uuid.UUID, in ClaimI
 	b := s.orm.ExpenseClaim.Create().
 		SetTenantID(tenantID).
 		SetEmployeeID(in.EmployeeID).
-		SetAmount(in.Amount).
-		SetNillableProjectID(in.ProjectID).
-		SetNillableCostCenterID(in.CostCenterID)
+		SetAmount(in.Amount)
+	in.tag(b.Mutation())
 	if in.Category != "" {
 		b = b.SetCategory(in.Category)
 	}
@@ -577,8 +621,8 @@ func (s *Service) CreateClaim(ctx context.Context, tenantID uuid.UUID, in ClaimI
 	if in.ApplicationDate != nil {
 		b = b.SetApplicationDate(*in.ApplicationDate)
 	}
-	if in.Description != nil && strings.TrimSpace(*in.Description) != "" {
-		b = b.SetMetadata(in.claimMetadata(nil))
+	if meta, given := in.metadata(nil); given {
+		b = b.SetMetadata(meta)
 	}
 	c, err := b.Save(ctx)
 	if err != nil {
@@ -589,7 +633,7 @@ func (s *Service) CreateClaim(ctx context.Context, tenantID uuid.UUID, in ClaimI
 }
 
 func (s *Service) UpdateClaim(ctx context.Context, tenantID, id uuid.UUID, in ClaimInput) (*ent.ExpenseClaim, error) {
-	existing, err := s.GetClaim(ctx, tenantID, id)
+	existing, err := s.openClaim(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -606,25 +650,18 @@ func (s *Service) UpdateClaim(ctx context.Context, tenantID, id uuid.UUID, in Cl
 	if in.Taxable != nil {
 		u = u.SetTaxable(*in.Taxable)
 	}
-	if in.ProjectID != nil {
-		u = u.SetProjectID(*in.ProjectID)
-	}
-	if in.CostCenterID != nil {
-		u = u.SetCostCenterID(*in.CostCenterID)
-	}
+	in.tag(u.Mutation())
 	if in.ApplicationDate != nil {
 		u = u.SetApplicationDate(*in.ApplicationDate)
 	}
-	if in.Description != nil {
-		u = u.SetMetadata(in.claimMetadata(existing.Metadata))
+	if meta, given := in.metadata(existing.Metadata); given {
+		u = u.SetMetadata(meta)
 	}
 	c, err := u.Save(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !c.Approved { // an approved claim is already booked; only pending ones are commitments
-		s.publishClaimBestEffort(ctx, tenantID, c.ID, "expense_claim.updated", claimPayload(c))
-	}
+	s.publishClaimBestEffort(ctx, tenantID, c.ID, "expense_claim.updated", claimPayload(c))
 	return c, nil
 }
 
@@ -632,18 +669,21 @@ func (s *Service) UpdateClaim(ctx context.Context, tenantID, id uuid.UUID, in Cl
 // the reimbursement to the GL. The NON-taxable amount is paid via treasury AP (employee payable),
 // NOT through payroll gross — so it never inflates PAYE; the taxable portion (when taxable=true)
 // is handled through the payslip taxable lane. Idempotent: re-approving an already-approved claim
-// does not re-emit.
+// does not re-emit. Nobody approves a claim of their own.
 //
 // With a budget checker wired, the claim is checked against treasury budgets first: a budget set
 // to Stop returns *OverBudgetError (nothing changes) unless overrideBudget is set; the caller
 // decides who may override.
-func (s *Service) ApproveClaim(ctx context.Context, tenantID, id, approverID uuid.UUID, overrideBudget bool) (*ent.ExpenseClaim, error) {
+func (s *Service) ApproveClaim(ctx context.Context, tenantID, id uuid.UUID, by Decider, overrideBudget bool) (*ent.ExpenseClaim, error) {
 	existing, err := s.GetClaim(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
 	if existing.Approved {
 		return existing, nil // already approved — idempotent, no re-emit
+	}
+	if err := by.decide(existing.EmployeeID); err != nil {
+		return nil, err
 	}
 	if s.budgets != nil && !overrideBudget {
 		if res := s.budgets.CheckClaimBudget(ctx, tenantID, claimCheckOf(existing)); res.Action == "stop" {
@@ -652,7 +692,7 @@ func (s *Service) ApproveClaim(ctx context.Context, tenantID, id, approverID uui
 	}
 	updated, err := existing.Update().
 		SetApproved(true).
-		SetNillableApproverID(&approverID).
+		SetApproverID(by.UserID).
 		Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("payroll: approve claim: %w", err)
@@ -669,14 +709,12 @@ func (s *Service) ApproveClaim(ctx context.Context, tenantID, id, approverID uui
 }
 
 func (s *Service) DeleteClaim(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.ExpenseClaim.Update().
-		Where(expenseclaim.ID(id), expenseclaim.TenantID(tenantID)).
-		SetDeleteStatus(true).Save(ctx)
+	c, err := s.openClaim(ctx, tenantID, id)
 	if err != nil {
-		return fmt.Errorf("payroll: delete claim: %w", err)
+		return err
 	}
-	if n == 0 {
-		return fmt.Errorf("payroll: claim not found")
+	if err := c.Update().SetDeleteStatus(true).Exec(ctx); err != nil {
+		return fmt.Errorf("payroll: delete claim: %w", err)
 	}
 	s.publishClaimBestEffort(ctx, tenantID, id, "expense_claim.deleted", map[string]any{"claim_id": id.String(), "tenant_id": tenantID.String()})
 	return nil

@@ -19,6 +19,8 @@ func TestIntegration_AuthShadowPartialEvents(t *testing.T) {
 	ctx := context.Background()
 	c := &TenantSyncConsumer{log: zap.NewNop(), syncer: usersync.NewTenantSyncer(client, zap.NewNop())}
 	tenant, outlet := uuid.New(), uuid.New()
+	var changed []string
+	c.Changed = func(_ context.Context, slug string) { changed = append(changed, slug) }
 
 	full := sharedevents.NewEvent("created", "auth", tenant, tenant, map[string]any{
 		"tenant_id": tenant.String(), "slug": "acme", "name": "Acme", "status": "suspended", "is_platform": true,
@@ -37,6 +39,9 @@ func TestIntegration_AuthShadowPartialEvents(t *testing.T) {
 	})
 	if err := c.handleTenantEvent(ctx, notify); err != nil {
 		t.Fatal(err)
+	}
+	if len(changed) != 2 || changed[0] != "acme" {
+		t.Errorf("told of changed companies %q, want acme first and nothing for the founder notice", changed)
 	}
 	tn := client.AuthTenant.GetX(ctx, tenant)
 	if tn.Status != "suspended" || !tn.IsPlatform || tn.Name != "Acme Ltd" || tn.Slug != "acme" {

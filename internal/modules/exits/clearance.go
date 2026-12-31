@@ -299,7 +299,7 @@ func (s *Service) Charge(ctx context.Context, tenantID, id uuid.UUID, amount dec
 	if own := people[x.EmployeeID].UserID; by != nil && own != nil && *own == *by {
 		approver = nil
 	}
-	charge, err := s.pay.CreateLossDamage(ctx, tenantID, payroll.RecoverableInput{EmployeeID: x.EmployeeID, Amount: amount, Description: desc, IssueDate: &issued, ApprovedBy: approver})
+	charge, err := s.pay.CreateLossDamage(ctx, tenantID, payroll.RecoverableInput{EmployeeID: x.EmployeeID, Amount: amount, Description: &desc, IssueDate: &issued, ApprovedBy: approver})
 	if err != nil {
 		return nil, fmt.Errorf("exits: charge: %w", err)
 	}

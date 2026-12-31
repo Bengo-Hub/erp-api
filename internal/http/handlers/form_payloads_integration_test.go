@@ -277,19 +277,58 @@ func TestIntegration_PostingCourseClaimAdvanceForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, _ = decodeBody[claimBody](t, `{"amount":"150"}`).toInput()
+	project := uuid.NewString()
+	in, _ = decodeBody[claimBody](t, `{"amount":"150","project_id":"`+project+`","days":3,"daily_rate":"50"}`).toInput()
 	if claim, err = pay.UpdateClaim(ctx, tenant, claim.ID, in); err != nil || claim.Metadata["description"] != "Taxi to site" {
-		t.Errorf("claim description after an edit = %v %v", claim.Metadata, err)
+		t.Fatalf("claim description after an edit = %v %v", claim, err)
+	}
+	if claim.ProjectID == nil || claim.ProjectID.String() != project || claim.Metadata["days"] != 3.0 || claim.Metadata["daily_rate"] != "50.00" {
+		t.Errorf("project, days and rate = %v %v", claim.ProjectID, claim.Metadata)
+	}
+	in, _ = decodeBody[claimBody](t, `{"project_id":"","description":"","days":0}`).toInput()
+	if claim, err = pay.UpdateClaim(ctx, tenant, claim.ID, in); err != nil || claim.ProjectID != nil || claim.Metadata["description"] != nil || claim.Metadata["days"] != nil || claim.Metadata["daily_rate"] != "50.00" {
+		t.Errorf("cleared claim = %+v %v", claim, err)
+	}
+	if _, err := pay.ApproveClaim(ctx, tenant, claim.ID, payroll.Decider{UserID: uuid.New()}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pay.UpdateClaim(ctx, tenant, claim.ID, in); err == nil {
+		t.Error("an approved claim was changed")
+	}
+	if err := pay.DeleteClaim(ctx, tenant, claim.ID); err == nil {
+		t.Error("an approved claim was deleted")
+	}
+	for status, want := range map[string]int{"pending": 0, "approved": 1, "paid": 0, "": 1} {
+		if _, n, err := pay.ListClaims(ctx, tenant, payroll.ListFilter{Status: status}, 10, 0); err != nil || n != want {
+			t.Errorf("claims with status %q = %d %v, want %d", status, n, err, want)
+		}
 	}
 
-	rin, _ := decodeBody[recoverableBody](t, `{"employee_id":"`+emp.ID.String()+`","amount":"1000","no_of_installments":2}`).toInput()
+	rin, _ := decodeBody[recoverableBody](t, `{"employee_id":"`+emp.ID.String()+`","amount":"1000","no_of_installments":2,"reason":"School fees"}`).toInput()
 	adv, err := pay.CreateAdvance(ctx, tenant, rin)
 	if err != nil || !adv.IsActive {
 		t.Fatalf("advance = %+v %v", adv, err)
 	}
 	client.Advance.UpdateOneID(adv.ID).SetIsActive(false).ExecX(ctx) // disapproved
 	rin, _ = decodeBody[recoverableBody](t, `{"amount":"1200","no_of_installments":2}`).toInput()
-	if adv, err = pay.UpdateAdvance(ctx, tenant, adv.ID, rin); err != nil || adv.IsActive || !adv.AmountIssued.Equal(decimal.NewFromInt(1200)) {
-		t.Errorf("editing a disapproved advance = %+v %v, want it still inactive", adv, err)
+	if adv, err = pay.UpdateAdvance(ctx, tenant, adv.ID, rin); err != nil || adv.IsActive || !adv.AmountIssued.Equal(decimal.NewFromInt(1200)) || adv.Metadata["reason"] != "School fees" {
+		t.Errorf("editing a disapproved advance = %+v %v, want it still inactive with its reason", adv, err)
+	}
+	rin, _ = decodeBody[recoverableBody](t, `{"amount":"1200","reason":""}`).toInput()
+	if adv, err = pay.UpdateAdvance(ctx, tenant, adv.ID, rin); err != nil || adv.Metadata["reason"] != nil {
+		t.Errorf("cleared reason = %+v %v", adv, err)
+	}
+
+	// A share of pay goes from a fixed amount back to a percentage, and loses its cost centre and end.
+	staff := employees.NewService(client)
+	share, err := staff.CreateAllocation(ctx, tenant, decodeBody[allocationBody](t, `{"employee_id":"`+emp.ID.String()+`","project_id":"`+project+`","cost_center_id":"`+uuid.NewString()+`","fixed_amount":5000,"end_date":"2026-12-31"}`).toInput())
+	if err != nil || share.FixedAmount == nil || share.CostCenterID == nil || share.EndDate == nil {
+		t.Fatalf("share = %+v %v", share, err)
+	}
+	if share, err = staff.UpdateAllocation(ctx, tenant, share.ID, decodeBody[allocationBody](t, `{"allocation_percent":"40"}`).toInput()); err != nil || share.FixedAmount == nil || share.CostCenterID == nil || share.EndDate == nil {
+		t.Errorf("share after an edit of the percentage only = %+v %v", share, err)
+	}
+	if share, err = staff.UpdateAllocation(ctx, tenant, share.ID, decodeBody[allocationBody](t, `{"fixed_amount":0,"cost_center_id":"","end_date":""}`).toInput()); err != nil || share.FixedAmount != nil || share.CostCenterID != nil || share.EndDate != nil || share.AllocationPercent.String() != "40" {
+		t.Errorf("share after clearing = %+v %v", share, err)
 	}
 }

@@ -3,6 +3,8 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -13,24 +15,25 @@ import (
 )
 
 type allocationBody struct {
-	EmployeeID        string   `json:"employee_id"`
-	ProjectID         string   `json:"project_id"`
-	ProjectName       string   `json:"project_name"`
-	CostCenterID      string   `json:"cost_center_id"`
-	AllocationPercent string   `json:"allocation_percent"`
-	FixedAmount       *float64 `json:"fixed_amount"`
+	EmployeeID        string `json:"employee_id"`
+	ProjectID         string `json:"project_id"`
+	ProjectName       string `json:"project_name"`
+	AllocationPercent string `json:"allocation_percent"`
+	// "" or 0 takes these off again; without a fixed amount the percentage counts.
+	CostCenterID *string  `json:"cost_center_id"`
+	FixedAmount  *float64 `json:"fixed_amount"`
+	StartDate    *string  `json:"start_date"`
+	EndDate      *string  `json:"end_date"`
 }
 
 func (b allocationBody) toInput() employees.AllocationInput {
-	in := employees.AllocationInput{ProjectName: b.ProjectName, FixedAmount: b.FixedAmount}
+	in := employees.AllocationInput{ProjectName: b.ProjectName, FixedAmount: b.FixedAmount, CostCenterID: refChange(b.CostCenterID),
+		StartDate: dateChange(b.StartDate), EndDate: dateChange(b.EndDate)}
 	if id, err := uuid.Parse(b.EmployeeID); err == nil {
 		in.EmployeeID = id
 	}
 	if id, err := uuid.Parse(b.ProjectID); err == nil {
 		in.ProjectID = id
-	}
-	if id, err := uuid.Parse(b.CostCenterID); err == nil {
-		in.CostCenterID = &id
 	}
 	if b.AllocationPercent != "" {
 		if p, err := decimal.NewFromString(b.AllocationPercent); err == nil {
@@ -38,6 +41,22 @@ func (b allocationBody) toInput() employees.AllocationInput {
 		}
 	}
 	return in
+}
+
+// dateChange reads a date a form may change: not sent or unreadable keeps it (nil), "" clears it (the
+// zero time).
+func dateChange(s *string) *time.Time {
+	if s == nil {
+		return nil
+	}
+	if strings.TrimSpace(*s) == "" {
+		return &time.Time{}
+	}
+	d, err := parseDate(*s)
+	if err != nil {
+		return nil
+	}
+	return &d
 }
 
 func allocationView(a *ent.EmployeeProjectAllocation) map[string]any {
@@ -51,6 +70,12 @@ func allocationView(a *ent.EmployeeProjectAllocation) map[string]any {
 	}
 	if a.FixedAmount != nil {
 		v["fixed_amount"] = *a.FixedAmount
+	}
+	if a.StartDate != nil {
+		v["start_date"] = a.StartDate.Format("2006-01-02")
+	}
+	if a.EndDate != nil {
+		v["end_date"] = a.EndDate.Format("2006-01-02")
 	}
 	return v
 }

@@ -81,6 +81,33 @@ day, A absent, O day off, L approved leave. `PUT` writes P, A, O or an empty mar
 themselves cannot be changed here, only through a correction, and is listed under `skipped`. A present day from
 the sheet has no times, so it never makes anyone late and adds no overtime.
 
+### What the sheet does to the pay
+
+The monthly pay follows the month sheet for every company unless it chose a fixed pay (owner's decision,
+30 December 2026). The rule is the inherited setting `payroll.attendance_pay`, `GET`, `PUT` and `DELETE
+/hrm/payroll-settings/attendance-pay` (`?scope=platform` for platform owners):
+
+| Field | Values | Built in |
+|---|---|---|
+| `basis` | `attendance`, `fixed` | `attendance` |
+| `day_rate` | `calendar_days`, `working_days`, `fixed_days` with `days_per_month` (20 to 31) | `calendar_days` |
+| `half_day_percent` | what a half day takes off, 0 to 100 | 50 |
+| `empty_days` | days without any mark: `paid` with a warning, `unpaid`, `block` stops the run | `paid` |
+
+- A day marked absent, approved unpaid leave and half days come off the basic pay. Allowances stay whole. Days off,
+  holidays and paid leave cost nothing.
+- Nobody worked at all in the month: no pay. Consultants are paid their fee, and somebody whose hours are not kept is
+  paid in full.
+- The run and the preview list the days without a mark (`empty_days`), staff without a start date (`no_start_date`)
+  and two records that look like one person (`same_person`) before anybody is paid.
+- With a fixed pay only what HR approved under `/hrm/payroll/attendance-deductions` comes off. Penalties for coming
+  late use the same day rate in both cases.
+
+Sources: Employment Act section 19(1)(c), at most a day's pay for each day away
+(<https://www.sheriaplex.com/kenya-acts/1433-section-19-deduction-of-wages>); Frappe HR
+(<https://docs.frappe.io/hr/payroll-settings>) and Zoho Payroll
+(<https://www.zoho.com/in/payroll/kb/employer/general/how-calculate-payable-days.html>), read on 31 December 2026.
+
 ## 5. Whose hours are kept
 
 Stations, rosters, the shift planner, the month sheet and the absence check all use the same list

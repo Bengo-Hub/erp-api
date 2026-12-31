@@ -16,7 +16,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// brandingTTL matches the JWT/tenant lifetime — branding rarely changes.
+// brandingTTL is long because a change in auth-api clears the entry (Forget).
 const brandingTTL = 6 * time.Hour
 
 // Branding is the subset of the auth-api tenant payload the ERP surfaces (login page +
@@ -94,6 +94,17 @@ func NewBrandingClient(baseURL string, cache *sharedcache.Aside, log *zap.Logger
 	}
 }
 
+// Forget drops what is remembered of a company, so its next document shows the name, logo and address
+// it has now.
+func (c *BrandingClient) Forget(ctx context.Context, slug string) {
+	if c != nil && slug != "" {
+		c.cache.Invalidate(ctx, brandingKey(slug))
+	}
+}
+
+// "branding2" leaves entries cached under the old flat decode (empty brand colours) behind.
+func brandingKey(slug string) string { return sharedcache.Key("erp", "branding2", slug) }
+
 // GetBySlug returns branding for a tenant slug, serving from the shared cache when warm
 // and falling back to the auth-api public endpoint (then caching). Returns (nil, nil)
 // when not found.
@@ -102,9 +113,7 @@ func (c *BrandingClient) GetBySlug(ctx context.Context, slug string) (*Branding,
 		return nil, nil
 	}
 	if c.cache != nil {
-		// "branding2" busts entries cached under the old flat-decode (empty brand colours).
-		key := sharedcache.Key("erp", "branding2", slug)
-		b, err := sharedcache.GetOrSet(ctx, c.cache, key, brandingTTL, func(ctx context.Context) (*Branding, error) {
+		b, err := sharedcache.GetOrSet(ctx, c.cache, brandingKey(slug), brandingTTL, func(ctx context.Context) (*Branding, error) {
 			return c.fetch(ctx, slug)
 		})
 		if err != nil {

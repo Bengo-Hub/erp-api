@@ -113,7 +113,7 @@ func (h *PayrollHandler) CreateClaimItem(w http.ResponseWriter, r *http.Request)
 	}
 	it, err := h.svc.CreateClaimItem(r.Context(), scope.TenantID, id, in)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
+		writeServiceError(w, h.log, err, "add the line")
 		return
 	}
 	writeJSON(w, http.StatusCreated, claimItemView(it))
@@ -134,7 +134,7 @@ func (h *PayrollHandler) DeleteClaimItem(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.svc.DeleteClaimItem(r.Context(), scope.TenantID, id, itemID); err != nil {
-		writeError(w, http.StatusBadRequest, "delete_failed", err.Error())
+		writeServiceError(w, h.log, err, "delete the line")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -229,7 +229,7 @@ func (h *PayrollHandler) CreateMileageRoute(w http.ResponseWriter, r *http.Reque
 	}
 	rt, err := h.svc.CreateMileageRoute(r.Context(), scope.TenantID, id, in)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
+		writeServiceError(w, h.log, err, "add the trip")
 		return
 	}
 	writeJSON(w, http.StatusCreated, mileageRouteView(rt))
@@ -250,7 +250,7 @@ func (h *PayrollHandler) DeleteMileageRoute(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := h.svc.DeleteMileageRoute(r.Context(), scope.TenantID, id, routeID); err != nil {
-		writeError(w, http.StatusBadRequest, "delete_failed", err.Error())
+		writeServiceError(w, h.log, err, "delete the trip")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -189,9 +189,6 @@ func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	if booked(existing) {
-		return nil, errCasualBooked
-	}
 	if in.SettlementMode == "" {
 		in.SettlementMode = existing.SettlementMode.String()
 	}
@@ -199,8 +196,35 @@ func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 		return nil, err
 	}
 	u := existing.Update()
-	in.fill(u.Mutation())
+	if !booked(existing) {
+		in.fill(u.Mutation())
+		return u.Save(ctx)
+	}
+	if existing.Status == casualpayment.StatusPaid || !in.sameCost(existing) {
+		return nil, errCasualBooked
+	}
+	// The cost is in the books, the money has not left yet: the day of payment and a wrong phone number
+	// can still be put right.
+	m := u.Mutation()
+	setOrClear(in.PaymentDate, m.SetPaymentDate, m.ClearPaymentDate)
+	if in.WorkerPhone != "" {
+		m.SetWorkerPhone(in.WorkerPhone)
+	}
+	if in.PaymentOption != "" {
+		m.SetPaymentOption(in.PaymentOption)
+	}
 	return u.Save(ctx)
+}
+
+// sameCost reports whether an edited form leaves what treasury booked as it is: who is paid, how much,
+// and what for.
+func (in *CasualPaymentInput) sameCost(c *ent.CasualPayment) bool {
+	same := func(given, saved *uuid.UUID) bool {
+		return given == saved || given != nil && saved != nil && *given == *saved
+	}
+	return in.SettlementMode == c.SettlementMode.String() && in.WorkerName == c.WorkerName && in.amount().Equal(c.Amount) &&
+		same(in.EmployeeID, c.EmployeeID) && same(in.EngagedByEmployeeID, c.EngagedByEmployeeID) && same(in.ProjectID, c.ProjectID) &&
+		(in.CostCenterID == nil || same(in.CostCenterID, c.CostCenterID))
 }
 
 // booked reports whether treasury already has the cost of a payment.
@@ -208,7 +232,7 @@ func booked(c *ent.CasualPayment) bool {
 	return c.Status == casualpayment.StatusApproved || c.Status == casualpayment.StatusPaid
 }
 
-var errCasualBooked = refuse.Because("This payment is approved and in the books, so it cannot be changed or deleted.")
+var errCasualBooked = refuse.Because("This payment is approved and in the books, so it cannot be deleted. Until it is paid you can still change the payment date, the phone number and how it is paid.")
 
 // DeleteCasualPayment soft-deletes a record that is not in the books yet.
 func (s *Service) DeleteCasualPayment(ctx context.Context, tenantID, id uuid.UUID) error {

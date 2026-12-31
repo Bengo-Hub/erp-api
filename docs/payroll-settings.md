@@ -78,6 +78,16 @@ reference (`reference_label` on the component says which number). A payroll run 
   person makes to their own approved record sends it back to waiting.
 - Staff purchases from their payroll month on, in installments or in full.
 
+**Expense claims.** An approved claim is booked in treasury, so it can no longer be changed or deleted, and
+nobody approves a claim of their own. On an edit, an empty project, cost centre or description is taken off
+and a field that is not sent stays. `days` and `daily_rate` of a per diem are kept on the claim: the days
+decide how much of it is free of tax.
+
+**Deleting a run.** `POST /hrm/payroll/payroll` with `{"command": "delete_run"}` removes every payslip of a month
+and what the run recorded, so it can be run fresh. Only a platform owner may do it, and a run that is posted,
+paid or in a bank file stays (`can_delete` in the run status). Loans, advances and staff purchases get back
+what the run had taken.
+
 The lists of advances and losses filter by the date they show (the issue date, or the day the record was
 made when it has none).
 
@@ -154,6 +164,8 @@ changed by the platform owner, then by the company. A company keeps only the fie
   `POST /formula-management` with `update_relief` or `revert_relief`.
 - `GET`, `PUT`, `DELETE /final-pay`: the inherited rates of a leaver's final pay (AppSetting
   `payroll.final_pay`), with the source of each field. See [people-lifecycle.md](people-lifecycle.md).
+- `GET`, `PUT`, `DELETE /attendance-pay`: whether the monthly pay follows the month sheet (AppSetting
+  `payroll.attendance_pay`). See [time-attendance.md](time-attendance.md), section 4.
 - `PUT /general-hr-settings/{id}` with `partial_months`: how the month somebody joins or leaves in is paid
   (`prorate_calendar`, the default, `prorate_working_days` or `no_proration`). Payroll applies it.
 - `POST /platform/treasury-rate-sync`: platform owner, applies treasury's approved rates now.

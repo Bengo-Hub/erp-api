@@ -12,6 +12,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/claimitem"
 	"github.com/Bengo-Hub/erp-api/internal/ent/expenseclaim"
 	"github.com/Bengo-Hub/erp-api/internal/ent/mileageroute"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
 // This file wires the (previously dormant) ClaimItem line table and the NEW MileageRoute table
@@ -33,15 +34,6 @@ type ClaimItemInput struct {
 	Date *time.Time
 }
 
-// ErrClaimLineAmountMismatch: a line gave a quantity, a unit cost and an amount that is not their
-// product. The error text is shown to the user as it is.
-type ErrClaimLineAmountMismatch struct{ Amount, Expected decimal.Decimal }
-
-func (e ErrClaimLineAmountMismatch) Error() string {
-	return fmt.Sprintf("the amount %s is not the quantity times the unit cost (%s); correct one of the three",
-		e.Amount.StringFixed(2), e.Expected.StringFixed(2))
-}
-
 // checkAmount refuses an amount that differs from quantity × unit_cost to 2 decimals when all three
 // are given. With either figure missing the amount stands alone.
 func (in ClaimItemInput) checkAmount() error {
@@ -50,7 +42,8 @@ func (in ClaimItemInput) checkAmount() error {
 	}
 	want := in.Quantity.Mul(in.UnitCost).Round(2)
 	if !in.Amount.Round(2).Equal(want) {
-		return ErrClaimLineAmountMismatch{Amount: in.Amount, Expected: want}
+		return refuse.Because("the amount %s is not the quantity times the unit cost (%s); correct one of the three",
+			in.Amount.StringFixed(2), want.StringFixed(2))
 	}
 	return nil
 }
@@ -81,22 +74,22 @@ func (in ClaimItemInput) amount() decimal.Decimal {
 	return in.Amount
 }
 
-func (s *Service) claimBelongs(ctx context.Context, tenantID, claimID uuid.UUID) error {
-	ok, err := s.orm.ExpenseClaim.Query().
-		Where(expenseclaim.ID(claimID), expenseclaim.TenantID(tenantID), expenseclaim.DeleteStatus(false)).
-		Exist(ctx)
+// openClaim returns a claim that may still be changed. An approved one is booked in treasury with its
+// amount, so it stays as it is.
+func (s *Service) openClaim(ctx context.Context, tenantID, id uuid.UUID) (*ent.ExpenseClaim, error) {
+	c, err := s.GetClaim(ctx, tenantID, id)
 	if err != nil {
-		return fmt.Errorf("payroll: claim check: %w", err)
+		return nil, err
 	}
-	if !ok {
-		return fmt.Errorf("payroll: claim not found for tenant")
+	if c.Approved || c.IsPaid {
+		return nil, refuse.Because("This claim is approved and in the books, so it can no longer be changed or deleted.")
 	}
-	return nil
+	return c, nil
 }
 
 // ListClaimItems returns the itemized lines for a claim.
 func (s *Service) ListClaimItems(ctx context.Context, tenantID, claimID uuid.UUID) ([]*ent.ClaimItem, error) {
-	if err := s.claimBelongs(ctx, tenantID, claimID); err != nil {
+	if _, err := s.GetClaim(ctx, tenantID, claimID); err != nil {
 		return nil, err
 	}
 	return s.orm.ClaimItem.Query().
@@ -106,7 +99,7 @@ func (s *Service) ListClaimItems(ctx context.Context, tenantID, claimID uuid.UUI
 
 // CreateClaimItem appends one itemized line and re-totals the claim amount.
 func (s *Service) CreateClaimItem(ctx context.Context, tenantID, claimID uuid.UUID, in ClaimItemInput) (*ent.ClaimItem, error) {
-	if err := s.claimBelongs(ctx, tenantID, claimID); err != nil {
+	if _, err := s.openClaim(ctx, tenantID, claimID); err != nil {
 		return nil, err
 	}
 	b := s.orm.ClaimItem.Create().
@@ -140,13 +133,16 @@ func (s *Service) CreateClaimItem(ctx context.Context, tenantID, claimID uuid.UU
 
 // DeleteClaimItem removes one itemized line and re-totals the claim amount.
 func (s *Service) DeleteClaimItem(ctx context.Context, tenantID, claimID, itemID uuid.UUID) error {
+	if _, err := s.openClaim(ctx, tenantID, claimID); err != nil {
+		return err
+	}
 	n, err := s.orm.ClaimItem.Delete().
 		Where(claimitem.ID(itemID), claimitem.TenantID(tenantID), claimitem.ExpenseClaimID(claimID)).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("payroll: delete claim item: %w", err)
 	}
 	if n == 0 {
-		return fmt.Errorf("payroll: claim item not found")
+		return refuse.Because("This line is already gone. Reload the claim.")
 	}
 	return s.recomputeClaimFromItems(ctx, tenantID, claimID)
 }
@@ -193,7 +189,7 @@ func (in MileageRouteInput) amount() decimal.Decimal {
 
 // ListMileageRoutes returns the mileage legs for a claim.
 func (s *Service) ListMileageRoutes(ctx context.Context, tenantID, claimID uuid.UUID) ([]*ent.MileageRoute, error) {
-	if err := s.claimBelongs(ctx, tenantID, claimID); err != nil {
+	if _, err := s.GetClaim(ctx, tenantID, claimID); err != nil {
 		return nil, err
 	}
 	return s.orm.MileageRoute.Query().
@@ -203,7 +199,7 @@ func (s *Service) ListMileageRoutes(ctx context.Context, tenantID, claimID uuid.
 
 // CreateMileageRoute appends a mileage leg and re-totals the claim amount.
 func (s *Service) CreateMileageRoute(ctx context.Context, tenantID, claimID uuid.UUID, in MileageRouteInput) (*ent.MileageRoute, error) {
-	if err := s.claimBelongs(ctx, tenantID, claimID); err != nil {
+	if _, err := s.openClaim(ctx, tenantID, claimID); err != nil {
 		return nil, err
 	}
 	b := s.orm.MileageRoute.Create().
@@ -233,13 +229,16 @@ func (s *Service) CreateMileageRoute(ctx context.Context, tenantID, claimID uuid
 
 // DeleteMileageRoute removes a mileage leg and re-totals the claim amount.
 func (s *Service) DeleteMileageRoute(ctx context.Context, tenantID, claimID, routeID uuid.UUID) error {
+	if _, err := s.openClaim(ctx, tenantID, claimID); err != nil {
+		return err
+	}
 	n, err := s.orm.MileageRoute.Delete().
 		Where(mileageroute.ID(routeID), mileageroute.TenantID(tenantID), mileageroute.ExpenseClaimID(claimID)).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("payroll: delete mileage route: %w", err)
 	}
 	if n == 0 {
-		return fmt.Errorf("payroll: mileage route not found")
+		return refuse.Because("This trip is already gone. Reload the claim.")
 	}
 	return s.recomputeClaimFromMileage(ctx, tenantID, claimID)
 }

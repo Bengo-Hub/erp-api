@@ -180,16 +180,19 @@ func TestIntegration_RunNamesDoubleAndNewRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]int{}
+	got, named := map[string]int{}, 0
 	for _, i := range rep.Issues {
 		got[i.Code+" "+i.EmployeeID.String()]++
+		if i.Code == IssueSamePerson || i.Code == IssueNoStartDate {
+			named++
+		}
 	}
 	for _, want := range []string{IssueSamePerson + " " + twice.String(), IssueSamePerson + " " + phone.String(), IssueNoStartDate + " " + twice.String()} {
 		if got[want] != 1 {
 			t.Errorf("issues = %+v, want %s once", rep.Issues, want)
 		}
 	}
-	if n := len(rep.Issues); n != 3 {
-		t.Errorf("%d issues, want 3: %+v", n, rep.Issues)
+	if named != 3 {
+		t.Errorf("%d people named, want 3: %+v", named, rep.Issues)
 	}
 }

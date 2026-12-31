@@ -15,6 +15,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
+	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/lookups"
@@ -852,14 +853,14 @@ func (h *PayrollHandler) disburse(w http.ResponseWriter, r *http.Request, scope 
 // ---- Advances / loss-damages / claims ----
 
 type recoverableBody struct {
-	Employee         string `json:"employee"`
-	EmployeeID       string `json:"employee_id"`
-	Amount           string `json:"amount"`
-	Description      string `json:"description"`
-	Reason           string `json:"reason"`
-	Date             string `json:"date"`
-	IsActive         *bool  `json:"is_active"`
-	NoOfInstallments int    `json:"no_of_installments"`
+	Employee         string  `json:"employee"`
+	EmployeeID       string  `json:"employee_id"`
+	Amount           string  `json:"amount"`
+	Description      *string `json:"description"`
+	Reason           *string `json:"reason"`
+	Date             string  `json:"date"`
+	IsActive         *bool   `json:"is_active"`
+	NoOfInstallments int     `json:"no_of_installments"`
 }
 
 func (b recoverableBody) toInput() (payroll.RecoverableInput, error) {
@@ -882,9 +883,10 @@ func (b recoverableBody) toInput() (payroll.RecoverableInput, error) {
 		}
 		in.Amount = amt
 	}
-	// The short reason is what the lists show; the longer notes are kept when no reason is given.
-	in.Description = strings.TrimSpace(b.Reason)
-	if in.Description == "" {
+	// The short reason is what the lists show; the longer notes are kept when no reason is given. A
+	// text sent empty clears it, one not sent stays.
+	in.Description = b.Reason
+	if b.Description != nil && (b.Reason == nil || strings.TrimSpace(*b.Reason) == "") {
 		in.Description = b.Description
 	}
 	if b.Date != "" {
@@ -1187,17 +1189,21 @@ func (h *PayrollHandler) decodeRecoverable(w http.ResponseWriter, r *http.Reques
 // ---- Claims ----
 
 type claimBody struct {
-	Employee     string `json:"employee"`
-	EmployeeID   string `json:"employee_id"`
-	Amount       string `json:"amount"`
-	ClaimType    string `json:"claim_type"`
-	Category     string `json:"category"`
-	Date         string `json:"date"`
-	ProjectID    string `json:"project_id"`
-	CostCenterID string `json:"cost_center_id"`
-	Taxable      *bool  `json:"taxable"`
-	// Description is kept in the claim's metadata; "" clears it.
-	Description *string `json:"description"`
+	Employee   string `json:"employee"`
+	EmployeeID string `json:"employee_id"`
+	Amount     string `json:"amount"`
+	ClaimType  string `json:"claim_type"`
+	Category   string `json:"category"`
+	Date       string `json:"date"`
+	Taxable    *bool  `json:"taxable"`
+	// "" takes the project or the cost centre off the claim.
+	ProjectID    *string `json:"project_id"`
+	CostCenterID *string `json:"cost_center_id"`
+	// Description, days and daily rate are kept in the claim's metadata; "" or 0 clears them. The days
+	// of a per diem say how much of it is free of tax.
+	Description *string          `json:"description"`
+	Days        *decimal.Decimal `json:"days"`
+	DailyRate   *decimal.Decimal `json:"daily_rate"`
 }
 
 func (b claimBody) toInput() (payroll.ClaimInput, error) {
@@ -1226,23 +1232,30 @@ func (b claimBody) toInput() (payroll.ClaimInput, error) {
 		in.Category = b.ClaimType
 	}
 	in.Taxable = b.Taxable
-	in.Description = b.Description
-	if b.ProjectID != "" {
-		if pid, err := uuid.Parse(b.ProjectID); err == nil {
-			in.ProjectID = &pid
-		}
-	}
-	if b.CostCenterID != "" {
-		if cid, err := uuid.Parse(b.CostCenterID); err == nil {
-			in.CostCenterID = &cid
-		}
-	}
+	in.Description, in.Days, in.DailyRate = b.Description, b.Days, b.DailyRate
+	in.ProjectID, in.CostCenterID = refChange(b.ProjectID), refChange(b.CostCenterID)
 	if b.Date != "" {
 		if d, err := parseDate(b.Date); err == nil {
 			in.ApplicationDate = &d
 		}
 	}
 	return in, nil
+}
+
+// refChange reads a reference a form may change: not sent or unreadable keeps it (nil), "" clears it
+// (uuid.Nil).
+func refChange(s *string) *uuid.UUID {
+	if s == nil {
+		return nil
+	}
+	if strings.TrimSpace(*s) == "" {
+		return &uuid.UUID{}
+	}
+	id, err := uuid.Parse(*s)
+	if err != nil {
+		return nil
+	}
+	return &id
 }
 
 func (h *PayrollHandler) claimView(c *ent.ExpenseClaim, name string) map[string]any {
@@ -1273,8 +1286,10 @@ func (h *PayrollHandler) claimView(c *ent.ExpenseClaim, name string) map[string]
 		// Receipts are private: a short-lived presigned link (an older external link is kept).
 		v["attachment_url"] = h.media.URL(*c.AttachmentURL)
 	}
-	if d, _ := c.Metadata["description"].(string); d != "" {
-		v["description"] = d
+	for _, k := range []string{"description", "days", "daily_rate"} {
+		if val, ok := c.Metadata[k]; ok {
+			v[k] = val
+		}
 	}
 	// Claims raised by another service (POST /hrm/claims/external) say where they came from and
 	// what the trip was, so HR can see a logistics per diem next to the trip it pays for.
@@ -1511,7 +1526,7 @@ func (h *PayrollHandler) CreateCasualPayment(w http.ResponseWriter, r *http.Requ
 	}
 	c, err := h.svc.CreateCasualPayment(r.Context(), scope.TenantID, body.toInput())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the payment")
 		return
 	}
 	writeJSON(w, http.StatusCreated, h.casualPaymentView(r.Context(), scope.TenantID, c))
@@ -1534,8 +1549,11 @@ func (h *PayrollHandler) UpdateCasualPayment(w http.ResponseWriter, r *http.Requ
 	}
 	c, err := h.svc.UpdateCasualPayment(r.Context(), scope.TenantID, id, body.toInput())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the payment")
 		return
+	}
+	if c.Status != casualpayment.StatusPending {
+		h.log.Info("payment details of an approved casual payment changed", zap.String("payment", c.ID.String()), zap.String("by", scope.UserID.String()))
 	}
 	writeJSON(w, http.StatusOK, h.casualPaymentView(r.Context(), scope.TenantID, c))
 }
@@ -1573,7 +1591,7 @@ func (h *PayrollHandler) DeleteCasualPayment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := h.svc.DeleteCasualPayment(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusBadRequest, "delete_failed", err.Error())
+		writeServiceError(w, h.log, err, "delete the payment")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -1593,11 +1611,8 @@ func (h *PayrollHandler) ApproveClaim(w http.ResponseWriter, r *http.Request) {
 	// A budget set to Stop blocks approval; an approver with approvals.decide may push it through
 	// with ?override_budget=true (the same approver rule inventory applies to purchase orders).
 	override := strings.EqualFold(r.URL.Query().Get("override_budget"), "true") && hasPermission(scope, permApprovalDecide)
-	c, err := h.svc.ApproveClaim(r.Context(), scope.TenantID, id, scope.UserID, override)
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "claim not found")
-		return
-	}
+	by := payroll.Decider{UserID: scope.UserID, EmployeeID: ownEmployeeID(r, scope)}
+	c, err := h.svc.ApproveClaim(r.Context(), scope.TenantID, id, by, override)
 	var over *payroll.OverBudgetError
 	if errors.As(err, &over) {
 		writeJSON(w, http.StatusConflict, map[string]any{
@@ -1609,7 +1624,7 @@ func (h *PayrollHandler) ApproveClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to approve claim")
+		writeServiceError(w, h.log, err, "approve the claim")
 		return
 	}
 	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, c.EmployeeID)
@@ -1661,12 +1676,8 @@ func (h *PayrollHandler) UpdateClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.UpdateClaim(r.Context(), scope.TenantID, id, in)
-	if ent.IsNotFound(err) {
-		writeError(w, http.StatusNotFound, "not_found", "claim not found")
-		return
-	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "update_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the claim")
 		return
 	}
 	name, _ := h.svc.EmployeeLabel(r.Context(), scope.TenantID, c.EmployeeID)
@@ -1684,7 +1695,7 @@ func (h *PayrollHandler) DeleteClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteClaim(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", err.Error())
+		writeServiceError(w, h.log, err, "delete the claim")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

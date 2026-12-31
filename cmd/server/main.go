@@ -211,6 +211,8 @@ func run() error {
 	// without employees gets a plan with erp.
 	staffSync := staffsync.New(platformauth.NewMemberDirectory(cfg.Auth.ServiceURL, cfg.Auth.APIKey).WithTimeout(20*time.Second),
 		authUserEmployeesSvc, tenantSyncer, log)
+	// Branding read-through: auth-api SoT, Redis-cached.
+	brandingClient := platformauth.NewBrandingClient(cfg.Auth.ServiceURL, cacheAside, log)
 	if natsConn != nil {
 		idem := eventslib.NewIdempotencyStore(sqlDB)
 		if err := staffSync.SubscribePlanChanges(ctx, natsConn, func(ctx context.Context, tenantID uuid.UUID) bool {
@@ -223,6 +225,7 @@ func run() error {
 		}
 		tenantConsumer := consumers.NewTenantSyncConsumer(log, tenantSyncer, idem)
 		tenantConsumer.Entitled = erpEntitled
+		tenantConsumer.Changed = brandingClient.Forget
 		if err := tenantConsumer.Start(ctx, natsConn); err != nil {
 			log.Warn("tenant-sync consumer start failed", zap.Error(err))
 		}
@@ -272,8 +275,6 @@ func run() error {
 	// Tenant backups are made from the SSO client area (auth-api collects this service's
 	// /api/v1/s2s/tenant-export); the platform pg_dumpall covers disaster recovery.
 	healthHandler := handlers.NewHealthHandler(log, dbPool, redisClient, natsConn)
-	// Branding read-through: auth-api SoT, Redis-cached.
-	brandingClient := platformauth.NewBrandingClient(cfg.Auth.ServiceURL, cacheAside, log)
 	brandingHandler := handlers.NewBrandingHandler(log, brandingClient)
 
 	// HRM modules (Sprint 2 employees + Sprint 3 leave/attendance/recruitment/training/appraisals).

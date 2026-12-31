@@ -423,7 +423,7 @@ func (s *Service) ListAttendanceDeductions(ctx context.Context, tenantID uuid.UU
 	if len(agg) > 0 && agg[0].Sum.Valid {
 		amount = agg[0].Sum.Decimal
 	}
-	if f.Limit <= 0 || f.Limit > 200 {
+	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 50
 	}
 	rows, err := q.Order(ent.Desc(attendancededuction.FieldAmount), ent.Asc(attendancededuction.FieldID)).

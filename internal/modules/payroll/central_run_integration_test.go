@@ -202,8 +202,25 @@ func TestIntegration_CasualPaymentByName(t *testing.T) {
 	if _, err := svc.ApproveCasualPayment(ctx, tenant, c.ID, uuid.New()); err != nil {
 		t.Fatal(err)
 	}
+	// Approved, not paid yet: the day of payment and the phone can be put right, the cost cannot.
+	day := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	in.PaymentDate, in.WorkerPhone, in.PaymentOption = &day, "0700000001", "mobile_money"
+	if c, err = svc.UpdateCasualPayment(ctx, tenant, c.ID, in); err != nil || c.PaymentDate == nil || !c.PaymentDate.Equal(day) || c.WorkerPhone != "0700000001" || c.Status != "approved" {
+		t.Errorf("payment date of an approved payment = %+v, %v", c, err)
+	}
+	for what, change := range map[string]func(*CasualPaymentInput){
+		"amount": func(i *CasualPaymentInput) { i.Rate = decimal.NewFromInt(5000) },
+		"person": func(i *CasualPaymentInput) { i.WorkerName = "Somebody Else" },
+	} {
+		other := in
+		change(&other)
+		if _, err := svc.UpdateCasualPayment(ctx, tenant, c.ID, other); err == nil {
+			t.Errorf("the %s of an approved payment was changed", what)
+		}
+	}
+	client.CasualPayment.UpdateOneID(c.ID).SetStatus("paid").ExecX(ctx)
 	if _, err := svc.UpdateCasualPayment(ctx, tenant, c.ID, in); err == nil {
-		t.Error("an approved payment was changed")
+		t.Error("a paid payment was changed")
 	}
 	if err := svc.DeleteCasualPayment(ctx, tenant, c.ID); err == nil {
 		t.Error("an approved payment was deleted")

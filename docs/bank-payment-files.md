@@ -39,6 +39,10 @@ Branch, BIC/SORT Code (Mpesa 99999), Account No./ Phone Number, Net Pay/Amount. 
 has the word Mpesa as bank and branch, 99999 as code and the phone number as 254 and nine digits. The
 same template pays salaries and casual work.
 
+An approved casual payment keeps its amount and its person, because treasury has booked them. Until it is paid,
+`PUT /hrm/payroll/casual-payments/{id}` still takes another payment date, phone number and way of paying, so a wrong
+number never has to be paid by hand.
+
 These banks publish no layout, so they are not built in. The company asks its bank for the layout and
 makes its own template (read in December 2026):
 
