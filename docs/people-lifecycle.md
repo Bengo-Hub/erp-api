@@ -49,6 +49,9 @@ last month is paid. The `terminated` field of `PUT /hrm/employees/{id}` stays fo
    company's address is missing. It is signed by the staff member who prints it, else by whoever opened the
    exit, with the job title and the signature from their account; with neither, the lines stay blank to be
    signed by hand.
+6. Closing the exit schedules an e-mail with the certificate and the final payslip to the address HR keeps for
+   the person. When a fact for the certificate is missing the e-mail fails with that message, and HR sends it
+   again once the fact is there. See [pay-emails.md](pay-emails.md).
 
 Reinstating a person clears the exit, brings back the contract that the exit ended and opens the login again.
 The till PIN is set anew in POS.

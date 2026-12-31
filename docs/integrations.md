@@ -91,7 +91,9 @@ Subject = `{aggregate_type}.{event_type}` (for example `erp.payroll.processed`).
 | `erp.notification.requested` | `platform/events` notifications publisher | notifications-api |
 
 `erp.email.requested` payload: `{subject, message, recipient_list[], html_message, from_email, cc[], bcc[],
-reply_to, attachments[{filename, content(base64), mimetype, encoding}]}`.
+reply_to, attachments[{filename, content(base64), mimetype, encoding}]}`. A letter adds `data`
+(`{heading, greeting, facts[{label, value}], files[], closing, sign_name, sign_role, note}`), and `reference`
+(`{type, id}`) comes back with the outcome on `notifications.delivery.status`.
 `erp.notification.requested` payload: `{user_id, name, email, phone, title, message, notification_type,
 channels[], data{}, image_url, action_url, email_subject, templates, context}`. `phone` is sent only when
 `channels` has `whatsapp`, which approval notices ask for (`events.WithWhatsApp`). notifications-api sends
@@ -114,6 +116,8 @@ from each employee's project allocations and department cost centre.
 | `pos.shift.opened`, `pos.shift.closed` | `modules/consumers/till_shifts` | a shift started on the till clocks the person in when they have not clocked in yet, a shift they end themselves clocks them out. Only for companies with ERP in their plan, and only while the attendance setting `till_clock` is on. Payload `user_id`, `at`, `outlet_name` |
 | `tenant.subscription.updated` | `modules/staffsync` | the first time a company has ERP and no employee yet, its outlets and staff logins are read from auth-api, because the events sent before that were ignored. HR can repeat it with `POST /hrm/employees/sync-staff` |
 | `auth.user.signature_updated` | `platform/signatures.SubscribeInvalidation` | drops the user's cached signature metadata on every pod (plain core NATS subscription, not a queue group, because each pod holds its own cache); fixed copies on approvals are never touched |
+| `notifications.delivery.status` | `modules/consumers/pay_emails` | the outcome of an e-mail about pay (`source_service` erp, `reference_type` pay_email). See [pay-emails.md](pay-emails.md) |
+| `treasury.approval.decided` | `modules/consumers/pay_emails` | finance approved the payout of a payroll (`object_ref` `PAYROLL-<batch>`): the waiting payslips go at once |
 
 Treasury's payout completion event is not consumed: the disburse flow marks payslips published
 synchronously when the S2S call succeeds.
@@ -389,6 +393,8 @@ rows for the forward and reverse pairs. This is the only finance-adjacent config
 | `erp.payroll.processed`, `erp.payroll.reversed` | OUT | treasury-api |
 | `erp.expense_claim.*`, `erp.casual_payment.approved`, `erp.consultant_voucher.approved`, `erp.staff_purchase.*` | OUT | treasury-api |
 | `erp.email.requested`, `erp.notification.requested` | OUT | notifications-api |
+| `notifications.delivery.status` | IN | notifications-api |
+| `treasury.approval.decided` | IN | treasury-api |
 | `auth.tenant.*`, `auth.outlet.*` | IN | auth-api |
 | `auth.user.created`, `.updated`, `.deleted` | IN | auth-api (employee projection) |
 

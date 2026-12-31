@@ -11,7 +11,8 @@ Before planning or building any item here, research the products people already 
 - Calculation preview (`POST /hrm/payroll/calculation-preview`) still runs inside the request. Since the run inputs are batched it costs a few grouped reads plus pure computation, so it fits the 20s write timeout for normal payrolls; move it to the background job too if a tenant with several thousand employees hits the limit. Source: 2026-10-16 review.
 - Per-employee writes in a persisted run (payslip upsert, payslip lines, recovery lines, attendance applied) are still one small batch per employee; acceptable now the run is a background job. Source: 2026-10-16 review.
 
-- The payslip number is drawn from the company's sequence on every download, so the same payslip prints a new number each time. Store it on the payslip the first time (needs a column) and print the stored one after that. Source: 2026-12-31 payslip review.
+- The tax deduction card (P9) as a PDF per person, sent by e-mail and with reminders before the filing date, which is 30 April from 2027. It needs a place for the months a company paid before it used the ERP. Source: 2026-12-31 owner request.
+- `POST /hrm/payroll/email-payslips` and `POST /hrm/payroll/consultant-vouchers/email` stay until the redesigned page is live, then they go. Source: 2026-12-31, [pay-emails.md](pay-emails.md).
 - Money, rate, day and hour columns made before 30 December 2026 have no default in the database, only in the Ent schema. A new column of that kind needs `addedMoneyField` or `addedRateField`; give the old ones a default in one calm schema change, and drop the unused table `shift_rotations` with it. Source: 2026-12-30 release.
 - Statutory reports leave out a casual worker's or consultant's payslip that carries no statutory line. Decide per report whether it should name them with zero. Source: 2026-12-31 review.
 - An attendance deduction that still waits for its review is not named on the payroll preview. Source: 2026-12-31 review.
@@ -54,6 +55,7 @@ Before planning or building any item here, research the products people already 
 
 Source: [cash control and commerce backlog](https://github.com/Bengo-Hub/codevertex-private-docs/blob/main/shared-docs-internal/backlog/2026-12-cash-control-commerce-backlog.md) (private), raised from a client proposal in December 2026. Item numbers (C1, C2 ...) match that doc.
 
+- [x] E-mails about pay (2026-12-31): payslips, final payslips, vouchers, payment advices and a leaver's documents go out after the approval or by hand, with a history, wording per employment type and settings per company. A payslip keeps its number. See [pay-emails.md](pay-emails.md).
 - [x] Bank payment files (2026-12-31): one file per bank for salaries, casual work, consultant vouchers and advances, with templates a company can change. KCB and the M-PESA portal are built in. The bank and branch code of an employee's account are saved now. See [bank-payment-files.md](bank-payment-files.md).
 - [x] C16 (2026-12-29): exits with clearance list, final pay on the last payslip and certificate of service; grievances; staffing plan; succession; checklists a company can change. The default staff role no longer opens other people's payslips and private records. See [people-lifecycle.md](people-lifecycle.md).
 - [x] C16 (2026-12-29): the yearly cost of the staffing plan is shown against the salary budget in treasury (C15). The figure appears once treasury-api `de6bed5d` is deployed; until then the tile says it cannot be read.

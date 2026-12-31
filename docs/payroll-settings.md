@@ -166,6 +166,8 @@ changed by the platform owner, then by the company. A company keeps only the fie
   `payroll.final_pay`), with the source of each field. See [people-lifecycle.md](people-lifecycle.md).
 - `GET`, `PUT`, `DELETE /attendance-pay`: whether the monthly pay follows the month sheet (AppSetting
   `payroll.attendance_pay`). See [time-attendance.md](time-attendance.md), section 4.
+- `GET`, `PUT`, `DELETE /pay-emails`: when payslips and the other papers about pay are e-mailed by themselves and
+  what the e-mails say (AppSetting `payroll.pay_emails`). See [pay-emails.md](pay-emails.md).
 - `PUT /general-hr-settings/{id}` with `partial_months`: how the month somebody joins or leaves in is paid
   (`prorate_calendar`, the default, `prorate_working_days` or `no_proration`). Payroll applies it.
 - `POST /platform/treasury-rate-sync`: platform owner, applies treasury's approved rates now.
