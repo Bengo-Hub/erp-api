@@ -1329,6 +1329,18 @@ func (f TaskLogFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, err
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TaskLogMutation", m)
 }
 
+// The TaxCardFunc type is an adapter to allow the use of ordinary
+// function as TaxCard mutator.
+type TaxCardFunc func(context.Context, *ent.TaxCardMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f TaxCardFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.TaxCardMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TaxCardMutation", m)
+}
+
 // The TimesheetFunc type is an adapter to allow the use of ordinary
 // function as Timesheet mutator.
 type TimesheetFunc func(context.Context, *ent.TimesheetMutation) (ent.Value, error)

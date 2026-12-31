@@ -124,6 +124,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
+	"github.com/Bengo-Hub/erp-api/internal/ent/taxcard"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheet"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheetentry"
 	"github.com/Bengo-Hub/erp-api/internal/ent/trainingcourse"
@@ -259,6 +260,7 @@ const (
 	TypeTask                      = "Task"
 	TypeTaskComment               = "TaskComment"
 	TypeTaskLog                   = "TaskLog"
+	TypeTaxCard                   = "TaxCard"
 	TypeTimesheet                 = "Timesheet"
 	TypeTimesheetEntry            = "TimesheetEntry"
 	TypeTrainingCourse            = "TrainingCourse"
@@ -115217,6 +115219,919 @@ func (m *TaskLogMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown TaskLog edge %s", name)
+}
+
+// TaxCardMutation represents an operation that mutates the TaxCard nodes in the graph.
+type TaxCardMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *uuid.UUID
+	tenant_id        *uuid.UUID
+	employee_id      *uuid.UUID
+	year             *int
+	addyear          *int
+	earlier          *map[int]schema.TaxCardMonth
+	filed_at         *time.Time
+	reminded_days    *int
+	addreminded_days *int
+	updated_by       *uuid.UUID
+	created_at       *time.Time
+	updated_at       *time.Time
+	clearedFields    map[string]struct{}
+	done             bool
+	oldValue         func(context.Context) (*TaxCard, error)
+	predicates       []predicate.TaxCard
+}
+
+var _ ent.Mutation = (*TaxCardMutation)(nil)
+
+// taxcardOption allows management of the mutation configuration using functional options.
+type taxcardOption func(*TaxCardMutation)
+
+// newTaxCardMutation creates new mutation for the TaxCard entity.
+func newTaxCardMutation(c config, op Op, opts ...taxcardOption) *TaxCardMutation {
+	m := &TaxCardMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeTaxCard,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withTaxCardID sets the ID field of the mutation.
+func withTaxCardID(id uuid.UUID) taxcardOption {
+	return func(m *TaxCardMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *TaxCard
+		)
+		m.oldValue = func(ctx context.Context) (*TaxCard, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().TaxCard.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withTaxCard sets the old TaxCard of the mutation.
+func withTaxCard(node *TaxCard) taxcardOption {
+	return func(m *TaxCardMutation) {
+		m.oldValue = func(context.Context) (*TaxCard, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m TaxCardMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m TaxCardMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of TaxCard entities.
+func (m *TaxCardMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *TaxCardMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *TaxCardMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().TaxCard.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *TaxCardMutation) SetTenantID(u uuid.UUID) {
+	m.tenant_id = &u
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *TaxCardMutation) TenantID() (r uuid.UUID, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldTenantID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *TaxCardMutation) ResetTenantID() {
+	m.tenant_id = nil
+}
+
+// SetEmployeeID sets the "employee_id" field.
+func (m *TaxCardMutation) SetEmployeeID(u uuid.UUID) {
+	m.employee_id = &u
+}
+
+// EmployeeID returns the value of the "employee_id" field in the mutation.
+func (m *TaxCardMutation) EmployeeID() (r uuid.UUID, exists bool) {
+	v := m.employee_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmployeeID returns the old "employee_id" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldEmployeeID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmployeeID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmployeeID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmployeeID: %w", err)
+	}
+	return oldValue.EmployeeID, nil
+}
+
+// ResetEmployeeID resets all changes to the "employee_id" field.
+func (m *TaxCardMutation) ResetEmployeeID() {
+	m.employee_id = nil
+}
+
+// SetYear sets the "year" field.
+func (m *TaxCardMutation) SetYear(i int) {
+	m.year = &i
+	m.addyear = nil
+}
+
+// Year returns the value of the "year" field in the mutation.
+func (m *TaxCardMutation) Year() (r int, exists bool) {
+	v := m.year
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldYear returns the old "year" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldYear(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldYear is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldYear requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldYear: %w", err)
+	}
+	return oldValue.Year, nil
+}
+
+// AddYear adds i to the "year" field.
+func (m *TaxCardMutation) AddYear(i int) {
+	if m.addyear != nil {
+		*m.addyear += i
+	} else {
+		m.addyear = &i
+	}
+}
+
+// AddedYear returns the value that was added to the "year" field in this mutation.
+func (m *TaxCardMutation) AddedYear() (r int, exists bool) {
+	v := m.addyear
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetYear resets all changes to the "year" field.
+func (m *TaxCardMutation) ResetYear() {
+	m.year = nil
+	m.addyear = nil
+}
+
+// SetEarlier sets the "earlier" field.
+func (m *TaxCardMutation) SetEarlier(mcm map[int]schema.TaxCardMonth) {
+	m.earlier = &mcm
+}
+
+// Earlier returns the value of the "earlier" field in the mutation.
+func (m *TaxCardMutation) Earlier() (r map[int]schema.TaxCardMonth, exists bool) {
+	v := m.earlier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEarlier returns the old "earlier" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldEarlier(ctx context.Context) (v map[int]schema.TaxCardMonth, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEarlier is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEarlier requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEarlier: %w", err)
+	}
+	return oldValue.Earlier, nil
+}
+
+// ClearEarlier clears the value of the "earlier" field.
+func (m *TaxCardMutation) ClearEarlier() {
+	m.earlier = nil
+	m.clearedFields[taxcard.FieldEarlier] = struct{}{}
+}
+
+// EarlierCleared returns if the "earlier" field was cleared in this mutation.
+func (m *TaxCardMutation) EarlierCleared() bool {
+	_, ok := m.clearedFields[taxcard.FieldEarlier]
+	return ok
+}
+
+// ResetEarlier resets all changes to the "earlier" field.
+func (m *TaxCardMutation) ResetEarlier() {
+	m.earlier = nil
+	delete(m.clearedFields, taxcard.FieldEarlier)
+}
+
+// SetFiledAt sets the "filed_at" field.
+func (m *TaxCardMutation) SetFiledAt(t time.Time) {
+	m.filed_at = &t
+}
+
+// FiledAt returns the value of the "filed_at" field in the mutation.
+func (m *TaxCardMutation) FiledAt() (r time.Time, exists bool) {
+	v := m.filed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFiledAt returns the old "filed_at" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldFiledAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFiledAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFiledAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFiledAt: %w", err)
+	}
+	return oldValue.FiledAt, nil
+}
+
+// ClearFiledAt clears the value of the "filed_at" field.
+func (m *TaxCardMutation) ClearFiledAt() {
+	m.filed_at = nil
+	m.clearedFields[taxcard.FieldFiledAt] = struct{}{}
+}
+
+// FiledAtCleared returns if the "filed_at" field was cleared in this mutation.
+func (m *TaxCardMutation) FiledAtCleared() bool {
+	_, ok := m.clearedFields[taxcard.FieldFiledAt]
+	return ok
+}
+
+// ResetFiledAt resets all changes to the "filed_at" field.
+func (m *TaxCardMutation) ResetFiledAt() {
+	m.filed_at = nil
+	delete(m.clearedFields, taxcard.FieldFiledAt)
+}
+
+// SetRemindedDays sets the "reminded_days" field.
+func (m *TaxCardMutation) SetRemindedDays(i int) {
+	m.reminded_days = &i
+	m.addreminded_days = nil
+}
+
+// RemindedDays returns the value of the "reminded_days" field in the mutation.
+func (m *TaxCardMutation) RemindedDays() (r int, exists bool) {
+	v := m.reminded_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRemindedDays returns the old "reminded_days" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldRemindedDays(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRemindedDays is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRemindedDays requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRemindedDays: %w", err)
+	}
+	return oldValue.RemindedDays, nil
+}
+
+// AddRemindedDays adds i to the "reminded_days" field.
+func (m *TaxCardMutation) AddRemindedDays(i int) {
+	if m.addreminded_days != nil {
+		*m.addreminded_days += i
+	} else {
+		m.addreminded_days = &i
+	}
+}
+
+// AddedRemindedDays returns the value that was added to the "reminded_days" field in this mutation.
+func (m *TaxCardMutation) AddedRemindedDays() (r int, exists bool) {
+	v := m.addreminded_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRemindedDays clears the value of the "reminded_days" field.
+func (m *TaxCardMutation) ClearRemindedDays() {
+	m.reminded_days = nil
+	m.addreminded_days = nil
+	m.clearedFields[taxcard.FieldRemindedDays] = struct{}{}
+}
+
+// RemindedDaysCleared returns if the "reminded_days" field was cleared in this mutation.
+func (m *TaxCardMutation) RemindedDaysCleared() bool {
+	_, ok := m.clearedFields[taxcard.FieldRemindedDays]
+	return ok
+}
+
+// ResetRemindedDays resets all changes to the "reminded_days" field.
+func (m *TaxCardMutation) ResetRemindedDays() {
+	m.reminded_days = nil
+	m.addreminded_days = nil
+	delete(m.clearedFields, taxcard.FieldRemindedDays)
+}
+
+// SetUpdatedBy sets the "updated_by" field.
+func (m *TaxCardMutation) SetUpdatedBy(u uuid.UUID) {
+	m.updated_by = &u
+}
+
+// UpdatedBy returns the value of the "updated_by" field in the mutation.
+func (m *TaxCardMutation) UpdatedBy() (r uuid.UUID, exists bool) {
+	v := m.updated_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedBy returns the old "updated_by" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldUpdatedBy(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedBy: %w", err)
+	}
+	return oldValue.UpdatedBy, nil
+}
+
+// ClearUpdatedBy clears the value of the "updated_by" field.
+func (m *TaxCardMutation) ClearUpdatedBy() {
+	m.updated_by = nil
+	m.clearedFields[taxcard.FieldUpdatedBy] = struct{}{}
+}
+
+// UpdatedByCleared returns if the "updated_by" field was cleared in this mutation.
+func (m *TaxCardMutation) UpdatedByCleared() bool {
+	_, ok := m.clearedFields[taxcard.FieldUpdatedBy]
+	return ok
+}
+
+// ResetUpdatedBy resets all changes to the "updated_by" field.
+func (m *TaxCardMutation) ResetUpdatedBy() {
+	m.updated_by = nil
+	delete(m.clearedFields, taxcard.FieldUpdatedBy)
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *TaxCardMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *TaxCardMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *TaxCardMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *TaxCardMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *TaxCardMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the TaxCard entity.
+// If the TaxCard object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TaxCardMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *TaxCardMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// Where appends a list predicates to the TaxCardMutation builder.
+func (m *TaxCardMutation) Where(ps ...predicate.TaxCard) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the TaxCardMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *TaxCardMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.TaxCard, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *TaxCardMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *TaxCardMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (TaxCard).
+func (m *TaxCardMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *TaxCardMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.tenant_id != nil {
+		fields = append(fields, taxcard.FieldTenantID)
+	}
+	if m.employee_id != nil {
+		fields = append(fields, taxcard.FieldEmployeeID)
+	}
+	if m.year != nil {
+		fields = append(fields, taxcard.FieldYear)
+	}
+	if m.earlier != nil {
+		fields = append(fields, taxcard.FieldEarlier)
+	}
+	if m.filed_at != nil {
+		fields = append(fields, taxcard.FieldFiledAt)
+	}
+	if m.reminded_days != nil {
+		fields = append(fields, taxcard.FieldRemindedDays)
+	}
+	if m.updated_by != nil {
+		fields = append(fields, taxcard.FieldUpdatedBy)
+	}
+	if m.created_at != nil {
+		fields = append(fields, taxcard.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, taxcard.FieldUpdatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *TaxCardMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case taxcard.FieldTenantID:
+		return m.TenantID()
+	case taxcard.FieldEmployeeID:
+		return m.EmployeeID()
+	case taxcard.FieldYear:
+		return m.Year()
+	case taxcard.FieldEarlier:
+		return m.Earlier()
+	case taxcard.FieldFiledAt:
+		return m.FiledAt()
+	case taxcard.FieldRemindedDays:
+		return m.RemindedDays()
+	case taxcard.FieldUpdatedBy:
+		return m.UpdatedBy()
+	case taxcard.FieldCreatedAt:
+		return m.CreatedAt()
+	case taxcard.FieldUpdatedAt:
+		return m.UpdatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *TaxCardMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case taxcard.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case taxcard.FieldEmployeeID:
+		return m.OldEmployeeID(ctx)
+	case taxcard.FieldYear:
+		return m.OldYear(ctx)
+	case taxcard.FieldEarlier:
+		return m.OldEarlier(ctx)
+	case taxcard.FieldFiledAt:
+		return m.OldFiledAt(ctx)
+	case taxcard.FieldRemindedDays:
+		return m.OldRemindedDays(ctx)
+	case taxcard.FieldUpdatedBy:
+		return m.OldUpdatedBy(ctx)
+	case taxcard.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case taxcard.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown TaxCard field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *TaxCardMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case taxcard.FieldTenantID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case taxcard.FieldEmployeeID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmployeeID(v)
+		return nil
+	case taxcard.FieldYear:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetYear(v)
+		return nil
+	case taxcard.FieldEarlier:
+		v, ok := value.(map[int]schema.TaxCardMonth)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEarlier(v)
+		return nil
+	case taxcard.FieldFiledAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFiledAt(v)
+		return nil
+	case taxcard.FieldRemindedDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRemindedDays(v)
+		return nil
+	case taxcard.FieldUpdatedBy:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedBy(v)
+		return nil
+	case taxcard.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case taxcard.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown TaxCard field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *TaxCardMutation) AddedFields() []string {
+	var fields []string
+	if m.addyear != nil {
+		fields = append(fields, taxcard.FieldYear)
+	}
+	if m.addreminded_days != nil {
+		fields = append(fields, taxcard.FieldRemindedDays)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *TaxCardMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case taxcard.FieldYear:
+		return m.AddedYear()
+	case taxcard.FieldRemindedDays:
+		return m.AddedRemindedDays()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *TaxCardMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case taxcard.FieldYear:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddYear(v)
+		return nil
+	case taxcard.FieldRemindedDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRemindedDays(v)
+		return nil
+	}
+	return fmt.Errorf("unknown TaxCard numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *TaxCardMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(taxcard.FieldEarlier) {
+		fields = append(fields, taxcard.FieldEarlier)
+	}
+	if m.FieldCleared(taxcard.FieldFiledAt) {
+		fields = append(fields, taxcard.FieldFiledAt)
+	}
+	if m.FieldCleared(taxcard.FieldRemindedDays) {
+		fields = append(fields, taxcard.FieldRemindedDays)
+	}
+	if m.FieldCleared(taxcard.FieldUpdatedBy) {
+		fields = append(fields, taxcard.FieldUpdatedBy)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *TaxCardMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *TaxCardMutation) ClearField(name string) error {
+	switch name {
+	case taxcard.FieldEarlier:
+		m.ClearEarlier()
+		return nil
+	case taxcard.FieldFiledAt:
+		m.ClearFiledAt()
+		return nil
+	case taxcard.FieldRemindedDays:
+		m.ClearRemindedDays()
+		return nil
+	case taxcard.FieldUpdatedBy:
+		m.ClearUpdatedBy()
+		return nil
+	}
+	return fmt.Errorf("unknown TaxCard nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *TaxCardMutation) ResetField(name string) error {
+	switch name {
+	case taxcard.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case taxcard.FieldEmployeeID:
+		m.ResetEmployeeID()
+		return nil
+	case taxcard.FieldYear:
+		m.ResetYear()
+		return nil
+	case taxcard.FieldEarlier:
+		m.ResetEarlier()
+		return nil
+	case taxcard.FieldFiledAt:
+		m.ResetFiledAt()
+		return nil
+	case taxcard.FieldRemindedDays:
+		m.ResetRemindedDays()
+		return nil
+	case taxcard.FieldUpdatedBy:
+		m.ResetUpdatedBy()
+		return nil
+	case taxcard.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case taxcard.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown TaxCard field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *TaxCardMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *TaxCardMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *TaxCardMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *TaxCardMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *TaxCardMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *TaxCardMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *TaxCardMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown TaxCard unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *TaxCardMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown TaxCard edge %s", name)
 }
 
 // TimesheetMutation represents an operation that mutates the Timesheet nodes in the graph.

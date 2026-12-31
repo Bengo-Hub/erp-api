@@ -122,6 +122,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
+	"github.com/Bengo-Hub/erp-api/internal/ent/taxcard"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheet"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheetentry"
 	"github.com/Bengo-Hub/erp-api/internal/ent/trainingcourse"
@@ -303,6 +304,7 @@ func checkColumn(t, c string) error {
 			task.Table:                      task.ValidColumn,
 			taskcomment.Table:               taskcomment.ValidColumn,
 			tasklog.Table:                   tasklog.ValidColumn,
+			taxcard.Table:                   taxcard.ValidColumn,
 			timesheet.Table:                 timesheet.ValidColumn,
 			timesheetentry.Table:            timesheetentry.ValidColumn,
 			trainingcourse.Table:            trainingcourse.ValidColumn,

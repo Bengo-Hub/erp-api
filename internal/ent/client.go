@@ -126,6 +126,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
+	"github.com/Bengo-Hub/erp-api/internal/ent/taxcard"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheet"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheetentry"
 	"github.com/Bengo-Hub/erp-api/internal/ent/trainingcourse"
@@ -366,6 +367,8 @@ type Client struct {
 	TaskComment *TaskCommentClient
 	// TaskLog is the client for interacting with the TaskLog builders.
 	TaskLog *TaskLogClient
+	// TaxCard is the client for interacting with the TaxCard builders.
+	TaxCard *TaxCardClient
 	// Timesheet is the client for interacting with the Timesheet builders.
 	Timesheet *TimesheetClient
 	// TimesheetEntry is the client for interacting with the TimesheetEntry builders.
@@ -509,6 +512,7 @@ func (c *Client) init() {
 	c.Task = NewTaskClient(c.config)
 	c.TaskComment = NewTaskCommentClient(c.config)
 	c.TaskLog = NewTaskLogClient(c.config)
+	c.TaxCard = NewTaxCardClient(c.config)
 	c.Timesheet = NewTimesheetClient(c.config)
 	c.TimesheetEntry = NewTimesheetEntryClient(c.config)
 	c.TrainingCourse = NewTrainingCourseClient(c.config)
@@ -722,6 +726,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Task:                      NewTaskClient(cfg),
 		TaskComment:               NewTaskCommentClient(cfg),
 		TaskLog:                   NewTaskLogClient(cfg),
+		TaxCard:                   NewTaxCardClient(cfg),
 		Timesheet:                 NewTimesheetClient(cfg),
 		TimesheetEntry:            NewTimesheetEntryClient(cfg),
 		TrainingCourse:            NewTrainingCourseClient(cfg),
@@ -862,6 +867,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Task:                      NewTaskClient(cfg),
 		TaskComment:               NewTaskCommentClient(cfg),
 		TaskLog:                   NewTaskLogClient(cfg),
+		TaxCard:                   NewTaxCardClient(cfg),
 		Timesheet:                 NewTimesheetClient(cfg),
 		TimesheetEntry:            NewTimesheetEntryClient(cfg),
 		TrainingCourse:            NewTrainingCourseClient(cfg),
@@ -928,9 +934,9 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ReviewMetric, c.Role, c.RolePermission, c.SalaryDetails, c.ShiftAssignment,
 		c.ShiftRoster, c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
 		c.StaffShiftOverride, c.SuccessionPlan, c.Task, c.TaskComment, c.TaskLog,
-		c.Timesheet, c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment,
-		c.TrainingEvaluation, c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift,
-		c.WorkShiftSchedule, c.WorkSite, c.WorkersUnion,
+		c.TaxCard, c.Timesheet, c.TimesheetEntry, c.TrainingCourse,
+		c.TrainingEnrollment, c.TrainingEvaluation, c.UserRoleAssignment,
+		c.WithHoldingTax, c.WorkShift, c.WorkShiftSchedule, c.WorkSite, c.WorkersUnion,
 	} {
 		n.Use(hooks...)
 	}
@@ -966,9 +972,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ReviewMetric, c.Role, c.RolePermission, c.SalaryDetails, c.ShiftAssignment,
 		c.ShiftRoster, c.ShiftRosterSlot, c.ShiftRotation, c.StaffPurchaseDeduction,
 		c.StaffShiftOverride, c.SuccessionPlan, c.Task, c.TaskComment, c.TaskLog,
-		c.Timesheet, c.TimesheetEntry, c.TrainingCourse, c.TrainingEnrollment,
-		c.TrainingEvaluation, c.UserRoleAssignment, c.WithHoldingTax, c.WorkShift,
-		c.WorkShiftSchedule, c.WorkSite, c.WorkersUnion,
+		c.TaxCard, c.Timesheet, c.TimesheetEntry, c.TrainingCourse,
+		c.TrainingEnrollment, c.TrainingEvaluation, c.UserRoleAssignment,
+		c.WithHoldingTax, c.WorkShift, c.WorkShiftSchedule, c.WorkSite, c.WorkersUnion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -1197,6 +1203,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.TaskComment.mutate(ctx, m)
 	case *TaskLogMutation:
 		return c.TaskLog.mutate(ctx, m)
+	case *TaxCardMutation:
+		return c.TaxCard.mutate(ctx, m)
 	case *TimesheetMutation:
 		return c.Timesheet.mutate(ctx, m)
 	case *TimesheetEntryMutation:
@@ -16142,6 +16150,139 @@ func (c *TaskLogClient) mutate(ctx context.Context, m *TaskLogMutation) (Value, 
 	}
 }
 
+// TaxCardClient is a client for the TaxCard schema.
+type TaxCardClient struct {
+	config
+}
+
+// NewTaxCardClient returns a client for the TaxCard from the given config.
+func NewTaxCardClient(c config) *TaxCardClient {
+	return &TaxCardClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `taxcard.Hooks(f(g(h())))`.
+func (c *TaxCardClient) Use(hooks ...Hook) {
+	c.hooks.TaxCard = append(c.hooks.TaxCard, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `taxcard.Intercept(f(g(h())))`.
+func (c *TaxCardClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TaxCard = append(c.inters.TaxCard, interceptors...)
+}
+
+// Create returns a builder for creating a TaxCard entity.
+func (c *TaxCardClient) Create() *TaxCardCreate {
+	mutation := newTaxCardMutation(c.config, OpCreate)
+	return &TaxCardCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TaxCard entities.
+func (c *TaxCardClient) CreateBulk(builders ...*TaxCardCreate) *TaxCardCreateBulk {
+	return &TaxCardCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TaxCardClient) MapCreateBulk(slice any, setFunc func(*TaxCardCreate, int)) *TaxCardCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TaxCardCreateBulk{err: fmt.Errorf("calling to TaxCardClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TaxCardCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TaxCardCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TaxCard.
+func (c *TaxCardClient) Update() *TaxCardUpdate {
+	mutation := newTaxCardMutation(c.config, OpUpdate)
+	return &TaxCardUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TaxCardClient) UpdateOne(_m *TaxCard) *TaxCardUpdateOne {
+	mutation := newTaxCardMutation(c.config, OpUpdateOne, withTaxCard(_m))
+	return &TaxCardUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TaxCardClient) UpdateOneID(id uuid.UUID) *TaxCardUpdateOne {
+	mutation := newTaxCardMutation(c.config, OpUpdateOne, withTaxCardID(id))
+	return &TaxCardUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TaxCard.
+func (c *TaxCardClient) Delete() *TaxCardDelete {
+	mutation := newTaxCardMutation(c.config, OpDelete)
+	return &TaxCardDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TaxCardClient) DeleteOne(_m *TaxCard) *TaxCardDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TaxCardClient) DeleteOneID(id uuid.UUID) *TaxCardDeleteOne {
+	builder := c.Delete().Where(taxcard.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TaxCardDeleteOne{builder}
+}
+
+// Query returns a query builder for TaxCard.
+func (c *TaxCardClient) Query() *TaxCardQuery {
+	return &TaxCardQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTaxCard},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TaxCard entity by its id.
+func (c *TaxCardClient) Get(ctx context.Context, id uuid.UUID) (*TaxCard, error) {
+	return c.Query().Where(taxcard.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TaxCardClient) GetX(ctx context.Context, id uuid.UUID) *TaxCard {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *TaxCardClient) Hooks() []Hook {
+	return c.hooks.TaxCard
+}
+
+// Interceptors returns the client interceptors.
+func (c *TaxCardClient) Interceptors() []Interceptor {
+	return c.inters.TaxCard
+}
+
+func (c *TaxCardClient) mutate(ctx context.Context, m *TaxCardMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TaxCardCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TaxCardUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TaxCardUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TaxCardDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TaxCard mutation op: %q", m.Op())
+	}
+}
+
 // TimesheetClient is a client for the Timesheet schema.
 type TimesheetClient struct {
 	config
@@ -17662,7 +17803,7 @@ type (
 		PublicHoliday, RecoveryLine, Region, RepayOption, ReviewMetric, Role,
 		RolePermission, SalaryDetails, ShiftAssignment, ShiftRoster, ShiftRosterSlot,
 		ShiftRotation, StaffPurchaseDeduction, StaffShiftOverride, SuccessionPlan,
-		Task, TaskComment, TaskLog, Timesheet, TimesheetEntry, TrainingCourse,
+		Task, TaskComment, TaskLog, TaxCard, Timesheet, TimesheetEntry, TrainingCourse,
 		TrainingEnrollment, TrainingEvaluation, UserRoleAssignment, WithHoldingTax,
 		WorkShift, WorkShiftSchedule, WorkSite, WorkersUnion []ent.Hook
 	}
@@ -17689,7 +17830,7 @@ type (
 		PublicHoliday, RecoveryLine, Region, RepayOption, ReviewMetric, Role,
 		RolePermission, SalaryDetails, ShiftAssignment, ShiftRoster, ShiftRosterSlot,
 		ShiftRotation, StaffPurchaseDeduction, StaffShiftOverride, SuccessionPlan,
-		Task, TaskComment, TaskLog, Timesheet, TimesheetEntry, TrainingCourse,
+		Task, TaskComment, TaskLog, TaxCard, Timesheet, TimesheetEntry, TrainingCourse,
 		TrainingEnrollment, TrainingEvaluation, UserRoleAssignment, WithHoldingTax,
 		WorkShift, WorkShiftSchedule, WorkSite, WorkersUnion []ent.Interceptor
 	}

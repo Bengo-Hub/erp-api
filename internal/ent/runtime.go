@@ -115,6 +115,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/task"
 	"github.com/Bengo-Hub/erp-api/internal/ent/taskcomment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/tasklog"
+	"github.com/Bengo-Hub/erp-api/internal/ent/taxcard"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheet"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheetentry"
 	"github.com/Bengo-Hub/erp-api/internal/ent/trainingcourse"
@@ -3182,6 +3183,22 @@ func init() {
 	tasklogDescID := tasklogFields[0].Descriptor()
 	// tasklog.DefaultID holds the default value on creation for the id field.
 	tasklog.DefaultID = tasklogDescID.Default.(func() uuid.UUID)
+	taxcardFields := schema.TaxCard{}.Fields()
+	_ = taxcardFields
+	// taxcardDescCreatedAt is the schema descriptor for created_at field.
+	taxcardDescCreatedAt := taxcardFields[8].Descriptor()
+	// taxcard.DefaultCreatedAt holds the default value on creation for the created_at field.
+	taxcard.DefaultCreatedAt = taxcardDescCreatedAt.Default.(func() time.Time)
+	// taxcardDescUpdatedAt is the schema descriptor for updated_at field.
+	taxcardDescUpdatedAt := taxcardFields[9].Descriptor()
+	// taxcard.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	taxcard.DefaultUpdatedAt = taxcardDescUpdatedAt.Default.(func() time.Time)
+	// taxcard.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	taxcard.UpdateDefaultUpdatedAt = taxcardDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// taxcardDescID is the schema descriptor for id field.
+	taxcardDescID := taxcardFields[0].Descriptor()
+	// taxcard.DefaultID holds the default value on creation for the id field.
+	taxcard.DefaultID = taxcardDescID.Default.(func() uuid.UUID)
 	timesheetFields := schema.Timesheet{}.Fields()
 	_ = timesheetFields
 	// timesheetDescTotalHours is the schema descriptor for total_hours field.

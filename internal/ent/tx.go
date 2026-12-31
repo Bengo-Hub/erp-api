@@ -234,6 +234,8 @@ type Tx struct {
 	TaskComment *TaskCommentClient
 	// TaskLog is the client for interacting with the TaskLog builders.
 	TaskLog *TaskLogClient
+	// TaxCard is the client for interacting with the TaxCard builders.
+	TaxCard *TaxCardClient
 	// Timesheet is the client for interacting with the Timesheet builders.
 	Timesheet *TimesheetClient
 	// TimesheetEntry is the client for interacting with the TimesheetEntry builders.
@@ -497,6 +499,7 @@ func (tx *Tx) init() {
 	tx.Task = NewTaskClient(tx.config)
 	tx.TaskComment = NewTaskCommentClient(tx.config)
 	tx.TaskLog = NewTaskLogClient(tx.config)
+	tx.TaxCard = NewTaxCardClient(tx.config)
 	tx.Timesheet = NewTimesheetClient(tx.config)
 	tx.TimesheetEntry = NewTimesheetEntryClient(tx.config)
 	tx.TrainingCourse = NewTrainingCourseClient(tx.config)

@@ -336,6 +336,9 @@ type TaskComment func(*sql.Selector)
 // TaskLog is the predicate function for tasklog builders.
 type TaskLog func(*sql.Selector)
 
+// TaxCard is the predicate function for taxcard builders.
+type TaxCard func(*sql.Selector)
+
 // Timesheet is the predicate function for timesheet builders.
 type Timesheet func(*sql.Selector)
 

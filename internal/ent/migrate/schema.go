@@ -4091,6 +4091,37 @@ var (
 			},
 		},
 	}
+	// TaxCardsColumns holds the columns for the "tax_cards" table.
+	TaxCardsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeUUID},
+		{Name: "employee_id", Type: field.TypeUUID},
+		{Name: "year", Type: field.TypeInt},
+		{Name: "earlier", Type: field.TypeJSON, Nullable: true},
+		{Name: "filed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "reminded_days", Type: field.TypeInt, Nullable: true},
+		{Name: "updated_by", Type: field.TypeUUID, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// TaxCardsTable holds the schema information for the "tax_cards" table.
+	TaxCardsTable = &schema.Table{
+		Name:       "tax_cards",
+		Columns:    TaxCardsColumns,
+		PrimaryKey: []*schema.Column{TaxCardsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "taxcard_tenant_id_employee_id_year",
+				Unique:  true,
+				Columns: []*schema.Column{TaxCardsColumns[1], TaxCardsColumns[2], TaxCardsColumns[3]},
+			},
+			{
+				Name:    "taxcard_tenant_id_year",
+				Unique:  false,
+				Columns: []*schema.Column{TaxCardsColumns[1], TaxCardsColumns[3]},
+			},
+		},
+	}
 	// TimesheetsColumns holds the columns for the "timesheets" table.
 	TimesheetsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -4582,6 +4613,7 @@ var (
 		TasksTable,
 		TaskCommentsTable,
 		TaskLogsTable,
+		TaxCardsTable,
 		TimesheetsTable,
 		TimesheetEntriesTable,
 		TrainingCoursesTable,

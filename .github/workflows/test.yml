@@ -13,32 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Temporary: generates the Ent code of the changed tables and hands it back as an artifact.
-  generate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-      # go.sum has no entries for Ent's command line tool, which only this step needs.
-      - run: GOFLAGS=-mod=mod go generate ./internal/ent
-      - run: git checkout go.mod go.sum
-      - run: go run scripts/atlashash/main.go
-      - run: |
-          git status --short
-          git ls-files -m -o --exclude-standard > changed.txt
-          tar -czf generated.tgz -T changed.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: generated
-          path: generated.tgz
-          retention-days: 1
-
   go-test:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:

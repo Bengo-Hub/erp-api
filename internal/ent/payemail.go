@@ -20,9 +20,9 @@ type PayEmail struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// Owning tenant
 	TenantID uuid.UUID `json:"tenant_id,omitempty"`
-	// payslip | final_payslip | consultant_voucher | casual_payment | exit_documents
+	// payslip | final_payslip | consultant_voucher | casual_payment | exit_documents | tax_card | tax_reminder
 	Kind string `json:"kind,omitempty"`
-	// The payslip, voucher, casual payment or exit it is about
+	// The payslip, voucher, casual payment, exit or tax card it is about
 	ObjectID uuid.UUID `json:"object_id,omitempty"`
 	// Empty for somebody without a staff record
 	EmployeeID *uuid.UUID `json:"employee_id,omitempty"`
