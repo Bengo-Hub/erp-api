@@ -197,7 +197,7 @@ func TestIntegration_TillShift(t *testing.T) {
 	start := time.Now().UTC().Truncate(time.Second).Add(-30 * time.Minute)
 	till := func(e *ent.Employee, ended bool, at time.Time, want string) {
 		t.Helper()
-		got, err := svc.RecordTillShift(ctx, TillShift{Employee: e, Ended: ended, At: at, Outlet: "Cafe"})
+		got, err := svc.RecordTillShift(ctx, TillShift{Employee: e, Ended: ended, At: at, Outlet: "Cafe", Place: TillPlace{OwnTill: true}})
 		if err != nil || got != want {
 			t.Fatalf("%s ended=%v: %q %v, want %q", e.FirstName, ended, got, err, want)
 		}

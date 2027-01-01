@@ -8,7 +8,7 @@ corrections, overtime and pay are in the sprint notes (`erp-ui/docs/sprints/spri
 | Way | Who it suits | How |
 |---|---|---|
 | Clock-in station | one shared device at work (tablet, laptop, desktop or phone), no terminal | tap the name, enter a PIN of 4 digits |
-| Till | staff who open a till shift anyway | the shift start counts when the person has not clocked in yet, ending the shift clocks out unless they already did |
+| Till | staff who open a till shift anyway | the shift start counts when the person has not clocked in yet, ending the shift clocks out unless they already did; only at work (below) |
 | Own phone | field staff, offices | My Attendance, with location and an optional photo |
 | Fingerprint or face terminal | many staff, doors | ZKTeco push (`/iclock`) |
 | Month sheet | paper registers, months before the system | HR marks each day P, A or O |
@@ -16,8 +16,36 @@ corrections, overtime and pay are in the sprint notes (`erp-ui/docs/sprints/spri
 All ways end in the same attendance record of the work day, through `attendance.Service.clock`. The punch keeps
 its source (`device`, `web`, `mobile`, `manual`, `kiosk`, `pos`).
 
-A till shift that the system closes by itself after 12 hours says nothing about the person, so POS sends no
-event for it and the day stays open for HR.
+A till shift that the system closes by itself after 12 hours, or that somebody else ends, says nothing about the
+person, so POS sends no event for it and the day stays open for HR.
+
+### Where a till shift counts
+
+The POS opens in any browser, so a shift alone does not show that somebody is at work. It clocks in or out only
+
+- on one of the outlet's own tills: a manager marks the browser once in the POS (Settings, Devices, "Stays at the
+  outlet"); or
+- inside a work site, with the location of the browser.
+
+Anywhere else the shift itself still starts or ends and attendance stays as it is. The till says so and why. That
+holds for `geo_mode` flag and block alike, because a started shift is not a request to clock in that HR could
+review. With `geo_mode` off every till shift counts, and field staff clock in anywhere.
+
+| | |
+|---|---|
+| `pos.shift.opened`, `pos.shift.closed` | carry `own_till` and, when needed, `location {lat, lng, accuracy_m}`; the ERP decides (`attendance.Service.RecordTillShift`) |
+| `POST /hrm/attendance/till-check` | S2S from pos-api, same rules, changes nothing: `{auth_user_id, own_till, location}` answers `{follows, counts, reason, state, fence}`; reasons `location_needed`, `outside`, `no_site` |
+
+The till asks for the location only when this answer says `location_needed`, so an own till and a company without
+till clock-in never ask. It is read once, at the moment of the shift, and kept on the punch like a phone clock-in.
+The accuracy a browser reports earns at most `geo_tolerance_m` of slack.
+
+Sources, read on 1 January 2027: W3C Geolocation, draft of 23 December 2026 (<https://www.w3.org/TR/geolocation/>:
+ask only when necessary, use it only for the task, accuracy in metres at 68 percent confidence); Square's fence, which
+covers the clock-in only and where sellers ask for the clock-out
+(<https://community.squareup.com/t5/Product-Updates/New-Clock-in-Geofencing/ba-p/700220>); Sling by Toast, which checks
+the place at the clock-in and the clock-out and follows nobody in between
+(<https://support.toasttab.com/en/article/Sling-by-Toast-Time-Clock-Settings>).
 
 When the station and the till both speak on one day, the station wins. Somebody who clocked in at 07:30 and
 starts the till shift at the first order keeps 07:30. Ending the till shift may only be a handover, so the

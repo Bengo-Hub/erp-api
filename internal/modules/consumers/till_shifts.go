@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Bengo-Hub/httpware/geo"
 	sharedevents "github.com/Bengo-Hub/shared-events"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
@@ -46,6 +47,24 @@ func (c *TillShiftConsumer) Start(ctx context.Context, nc *nats.Conn) error {
 	return nil
 }
 
+// tillPlace reads where the shift was started or ended: own_till, and location when the browser gave
+// one. An event without either was not made at work as far as anybody can tell.
+func tillPlace(payload map[string]any) attendance.TillPlace {
+	place := attendance.TillPlace{}
+	place.OwnTill, _ = payload["own_till"].(bool)
+	loc, ok := payload["location"].(map[string]any)
+	if !ok {
+		return place
+	}
+	lat, okLat := loc["lat"].(float64)
+	lng, okLng := loc["lng"].(float64)
+	if okLat && okLng {
+		place.Location = &geo.Point{Lat: lat, Lng: lng}
+		place.AccuracyM, _ = loc["accuracy_m"].(float64)
+	}
+	return place
+}
+
 func (c *TillShiftConsumer) shift(ended bool) func(context.Context, *sharedevents.Event) error {
 	return func(ctx context.Context, evt *sharedevents.Event) error {
 		tenantID, userID := tenantIDFromEvent(evt), parseUUID(str(evt.Payload, "user_id"))
@@ -61,7 +80,8 @@ func (c *TillShiftConsumer) shift(ended bool) func(context.Context, *sharedevent
 		if err != nil || emp == nil {
 			return err // nil: someone who is not on the staff list
 		}
-		outcome, err := c.attendance.RecordTillShift(ctx, attendance.TillShift{Employee: emp, Ended: ended, At: at, Outlet: str(evt.Payload, "outlet_name")})
+		outcome, err := c.attendance.RecordTillShift(ctx, attendance.TillShift{Employee: emp, Ended: ended, At: at,
+			Outlet: str(evt.Payload, "outlet_name"), Place: tillPlace(evt.Payload)})
 		if err != nil {
 			return err
 		}

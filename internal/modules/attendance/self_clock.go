@@ -94,6 +94,17 @@ func checkFence(p geo.Point, sites []*ent.WorkSite, toleranceM float64) FenceRes
 		SiteID: &id, SiteName: sites[idx].Name}
 }
 
+// geoTag is what a punch keeps of where it was made.
+func geoTag(p geo.Point, accuracyM float64, f FenceResult, field bool) map[string]any {
+	tag := map[string]any{"lat": p.Lat, "lng": p.Lng, "accuracy_m": accuracyM,
+		"checked": f.Checked, "inside": f.Inside, "distance_m": f.DistanceM, "field": field}
+	if f.SiteID != nil {
+		tag["site_id"] = f.SiteID.String()
+		tag["site_name"] = f.SiteName
+	}
+	return tag
+}
+
 func attendanceMode(emp *ent.Employee) string {
 	if v, ok := emp.Metadata["attendance_mode"].(string); ok {
 		return v
@@ -133,12 +144,7 @@ func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out 
 	if blocked {
 		return &SelfClockResult{Fence: fence}, ErrOutsideFence
 	}
-	geoMeta := map[string]any{"lat": in.Lat, "lng": in.Lng, "accuracy_m": in.AccuracyM,
-		"checked": fence.Checked, "inside": fence.Inside, "distance_m": fence.DistanceM, "field": field}
-	if fence.SiteID != nil {
-		geoMeta["site_id"] = fence.SiteID.String()
-		geoMeta["site_name"] = fence.SiteName
-	}
+	geoMeta := geoTag(p, in.AccuracyM, fence, field)
 	punchMeta := map[string]any{"geo": geoMeta}
 	if in.PhotoURL != "" {
 		punchMeta["photo_url"] = in.PhotoURL

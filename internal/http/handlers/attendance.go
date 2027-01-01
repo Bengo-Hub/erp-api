@@ -88,6 +88,7 @@ func (h *AttendanceHandler) RegisterRoutes(r chi.Router) {
 		h.registerSettingsRoutes(ar)
 		h.registerDeviceRoutes(ar)
 		h.registerStationRoutes(ar)
+		ar.Post("/till-check", h.TillCheck) // S2S, attendance_till.go
 		h.registerRegisterRoutes(ar)
 		h.registerWorkSiteRoutes(ar)
 		h.registerSelfClockRoutes(ar)
