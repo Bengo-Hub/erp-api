@@ -70,6 +70,9 @@ func TestIntegration_StaffLogins(t *testing.T) {
 	if _, err := svc.LinkLogin(ctx, tenant, asha, twin); err == nil || err.Error() != "Musa Demo already uses this login. Take it off that person first." {
 		t.Errorf("a login for two people: %v", err)
 	}
+	if _, err := svc.LinkLogin(ctx, tenant, musa, member("Musa Demo", "second@demo.test")); err == nil || err.Error() != "Musa Demo already has another login. Take that one off first." {
+		t.Errorf("two logins for one person: %v", err)
+	}
 	if _, err := svc.LinkLogin(ctx, uuid.New(), musa, twin); err == nil {
 		t.Error("linked from another company")
 	}

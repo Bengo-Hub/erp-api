@@ -151,6 +151,9 @@ func (s *Service) LinkLogin(ctx context.Context, tenantID, employeeID uuid.UUID,
 	if err != nil {
 		return nil, err
 	}
+	if e.UserID != nil && *e.UserID != login.ID {
+		return nil, refuse.Because("%s already has another login. Take that one off first.", people.FullName(e))
+	}
 	holder, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.UserID(login.ID), employee.Deleted(false), employee.IDNEQ(employeeID)).First(ctx)
 	if err == nil {
 		return nil, refuse.Because("%s already uses this login. Take it off that person first.", people.FullName(holder))
