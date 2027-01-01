@@ -106,12 +106,14 @@ func TestIntegration_PayrollMonths(t *testing.T) {
 	if err != nil || len(months) != 2 || !months[0].Period.Equal(f.month) || !months[1].Period.Equal(first) {
 		t.Fatalf("months = %+v, %v", months, err)
 	}
+	// In the first month Asha came late and lost 200 of the gross.
+	gross := map[bool]int64{true: 89800, false: 90000}
 	for _, m := range months {
 		st, err := f.svc.GetRunStatus(f.ctx, f.tenant, m.Period, uuid.Nil)
 		if err != nil || st.RunCounts != m.RunCounts || st.Payslips != m.Payslips || m.Payslips != 3 {
 			t.Errorf("%s: %+v, the run says %+v, %v", m.Period.Format(yearMonth), m, st.RunCounts, err)
 		}
-		if !m.BasicPay.Equal(decimal.NewFromInt(90000)) || !m.NetPay.IsPositive() || m.TotalPaid.LessThan(m.BasicPay) {
+		if !m.GrossPay.Equal(decimal.NewFromInt(gross[m.Period.Equal(first)])) || !m.NetPay.IsPositive() || !m.NetPay.LessThan(m.GrossPay) {
 			t.Errorf("%s: sums %+v", m.Period.Format(yearMonth), m)
 		}
 	}

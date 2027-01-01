@@ -97,8 +97,8 @@ page that shows payslips of a month uses this one answer. It is empty for a mont
 month that is posted in full once the month after it is over. The approver reads the number of missing people in
 the request ("Payroll Dec 2026, 7 payslips, 10 people without one"); sending the run is still allowed.
 
-**The list of payrolls.** `GET /hrm/payroll/months` adds the payslips up per month in the database: number, basic
-pay, earnings, net pay, and how many are draft, pending, approved, rejected, posted and paid. It takes the search
+**The list of payrolls.** `GET /hrm/payroll/months` adds the payslips up per month in the database: number, gross
+pay, net pay, and how many are draft, pending, approved, rejected, posted and paid. It takes the search
 and the people filters of the payslip list.
 
 The lists of advances and losses filter by the date they show (the issue date, or the day the record was

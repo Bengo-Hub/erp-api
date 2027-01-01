@@ -142,11 +142,10 @@ type RunCounts struct {
 
 // MonthTotals is one payroll month in the list of payrolls.
 type MonthTotals struct {
-	Period    time.Time       `json:"payment_period"`
-	Payslips  int             `json:"payslips"`
-	BasicPay  decimal.Decimal `json:"basic_pay"`
-	TotalPaid decimal.Decimal `json:"total_earnings"`
-	NetPay    decimal.Decimal `json:"net_pay"`
+	Period   time.Time       `json:"payment_period"`
+	Payslips int             `json:"payslips"`
+	GrossPay decimal.Decimal `json:"gross_pay"`
+	NetPay   decimal.Decimal `json:"net_pay"`
 	RunCounts
 }
 
@@ -166,7 +165,7 @@ func (s *Service) PayrollMonths(ctx context.Context, tenantID uuid.UUID, f Paysl
 		GroupBy(payslip.FieldPaymentPeriod).
 		Aggregate(
 			func(*entsql.Selector) string { return entsql.As("COUNT(*)", "payslips") },
-			sum(payslip.FieldGrossPay, "basic_pay"), sum(payslip.FieldTotalEarnings, "total_earnings"), sum(payslip.FieldNetPay, "net_pay"),
+			sum(payslip.FieldGrossPay, "gross_pay"), sum(payslip.FieldNetPay, "net_pay"),
 			count("paid", "published"), count("posted", "NOT published AND "+inBooks),
 			count("approved", "NOT "+inBooks+" AND approval_status = 'approved'"),
 			count("pending", "NOT "+inBooks+" AND approval_status = 'pending'"),
