@@ -67,7 +67,7 @@ func TestIntegration_StaffLogins(t *testing.T) {
 	if err != nil || *e.UserID != twin.AuthUserID || e.Email != "till@demo.test" {
 		t.Fatalf("link: %v %v", e, err)
 	}
-	if _, err := svc.LinkLogin(ctx, tenant, asha, twin); err == nil || err.Error() != "Musa Demo already uses this login. Take it off that person first." {
+	if _, err := svc.LinkLogin(ctx, tenant, add("Cyrus", "Demo", ""), twin); err == nil || err.Error() != "Musa Demo already uses this login. Take it off that person first." {
 		t.Errorf("a login for two people: %v", err)
 	}
 	if _, err := svc.LinkLogin(ctx, tenant, musa, member("Musa Demo", "second@demo.test")); err == nil || err.Error() != "Musa Demo already has another login. Take that one off first." {
