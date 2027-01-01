@@ -208,7 +208,11 @@ func (s *Service) Today(ctx context.Context, tenantID, empID uuid.UUID) (*SelfTo
 	if err != nil {
 		return nil, fmt.Errorf("attendance: work sites: %w", err)
 	}
-	return &SelfToday{Record: rec, Shift: dc.Shift, Sites: WorkSiteViews(sites), Policy: map[string]any{
+	shift := dc.Shift
+	if rec != nil {
+		shift = workedShift(dc.input(rec.CheckIn, rec.CheckOut))
+	}
+	return &SelfToday{Record: rec, Shift: shift, Sites: WorkSiteViews(sites), Policy: map[string]any{
 		"geo_mode": dc.Settings.GeoMode, "geo_tolerance_m": dc.Settings.GeoToleranceM,
 		"require_photo": dc.Settings.RequirePhoto, "attendance_mode": attendanceMode(emp),
 		"work_date": dc.WorkDate.Format("2006-01-02"),

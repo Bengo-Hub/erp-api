@@ -254,20 +254,6 @@ func (s *Service) ResolvePlanner(ctx context.Context, tenantID uuid.UUID, from, 
 	if err != nil {
 		return nil, err
 	}
-	shifts, err := s.orm.WorkShift.Query().Where(workshift.TenantID(tenantID)).Order(ent.Asc(workshift.FieldName)).All(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("attendance: planner shifts: %w", err)
-	}
-	// Roster slots hold times only; a slot with the times of a work shift is shown as that shift.
-	byTimes := map[[2]string]*ent.WorkShift{}
-	for _, sh := range shifts {
-		if sh.StartTime == nil || sh.EndTime == nil {
-			continue
-		}
-		if at := [2]string{*sh.StartTime, *sh.EndTime}; byTimes[at] == nil {
-			byTimes[at] = sh
-		}
-	}
 	out := &Planner{Staff: staff, Cells: make([]ResolvedCell, 0, len(keys))}
 	for _, k := range keys {
 		ds := days[k]
@@ -277,9 +263,6 @@ func (s *Service) ResolvePlanner(ctx context.Context, tenantID uuid.UUID, from, 
 		c := ResolvedCell{Employee: k.Emp, Date: k.Day.Format(time.DateOnly), Source: ds.Source, IsOff: ds.Off}
 		if !ds.Off {
 			c.WorkShiftID, c.ShiftName, c.StartTime, c.EndTime = ds.ShiftID, ds.Name, ds.Start, ds.End
-			if sh := byTimes[[2]string{ds.Start, ds.End}]; c.WorkShiftID == nil && sh != nil {
-				c.WorkShiftID, c.ShiftName = &sh.ID, sh.Name
-			}
 		}
 		out.Cells = append(out.Cells, c)
 	}

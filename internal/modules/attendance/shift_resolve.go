@@ -37,6 +37,8 @@ type DayShift struct {
 	Source   string     `json:"source"`
 	OutletID *uuid.UUID `json:"-"` // the shift's outlet, for its zone
 	HalfDay  bool       `json:"-"` // a half-day override
+
+	shifts *shiftCatalog // the company's shifts, for somebody who comes in at another time than planned
 }
 
 // Overnight reports whether the shift ends on the day after it starts.
@@ -135,36 +137,23 @@ func (s *Service) resolveShifts(ctx context.Context, tenantID uuid.UUID, keys []
 	if err != nil {
 		return nil, fmt.Errorf("attendance: resolve employees: %w", err)
 	}
-	empShift := map[uuid.UUID]uuid.UUID{}
-	shiftIDs := map[uuid.UUID]bool{}
+	empShift, empOutlet := map[uuid.UUID]uuid.UUID{}, map[uuid.UUID]*uuid.UUID{}
 	for _, e := range emps {
+		empOutlet[e.ID] = e.OutletID
 		if e.WorkShiftID != nil {
 			empShift[e.ID] = *e.WorkShiftID
-			shiftIDs[*e.WorkShiftID] = true
 		}
 	}
-	for _, o := range overrides {
-		if o.WorkShiftID != nil {
-			shiftIDs[*o.WorkShiftID] = true
-		}
-	}
-	ids := make([]uuid.UUID, 0, len(shiftIDs))
-	for id := range shiftIDs {
-		ids = append(ids, id)
-	}
-	shifts, err := s.orm.WorkShift.Query().Where(workshift.TenantID(tenantID),
-		workshift.Or(workshift.IDIn(ids...), workshift.IsDefault(true))).All(ctx)
+	// Every shift of the company: a roster keeps times only, and its days are named after the shift
+	// that has them.
+	shifts, err := s.orm.WorkShift.Query().Where(workshift.TenantID(tenantID)).
+		Order(ent.Asc(workshift.FieldName, workshift.FieldID)).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("attendance: resolve shifts: %w", err)
 	}
 	cat := newShiftCatalog(shifts)
 	if len(shifts) > 0 {
-		all := make([]uuid.UUID, 0, len(shifts))
-		for _, sh := range shifts {
-			all = append(all, sh.ID)
-		}
-		scheds, err := s.orm.WorkShiftSchedule.Query().Where(
-			workshiftschedule.TenantID(tenantID), workshiftschedule.WorkShiftIDIn(all...)).All(ctx)
+		scheds, err := s.orm.WorkShiftSchedule.Query().Where(workshiftschedule.TenantID(tenantID)).All(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("attendance: resolve schedules: %w", err)
 		}
@@ -172,7 +161,7 @@ func (s *Service) resolveShifts(ctx context.Context, tenantID uuid.UUID, keys []
 	}
 
 	for _, k := range keys {
-		out[k] = resolveOne(k, ovr[k], byEmpAssign[k.Emp], func(a *ent.ShiftAssignment) (*ent.ShiftRosterSlot, bool) {
+		ds := resolveOne(k, ovr[k], byEmpAssign[k.Emp], func(a *ent.ShiftAssignment) (*ent.ShiftRosterSlot, bool) {
 			r := rosters[a.RosterID]
 			if r == nil || r.CycleDays <= 0 {
 				return nil, false
@@ -181,6 +170,9 @@ func (s *Service) resolveShifts(ctx context.Context, tenantID uuid.UUID, keys []
 			sl, ok := slots[slotKey{r.ID, k.Emp, cd}]
 			return sl, ok
 		}, empShift, cat, st)
+		ds = cat.identify(ds, k.Day, empOutlet[k.Emp], st)
+		ds.shifts = cat
+		out[k] = ds
 	}
 	return out, nil
 }
@@ -249,13 +241,14 @@ func resolveOne(k empDay, o *ent.StaffShiftOverride, assigns []*ent.ShiftAssignm
 
 // shiftCatalog holds work shifts and their per-day schedules for resolution.
 type shiftCatalog struct {
+	list   []*ent.WorkShift
 	shifts map[uuid.UUID]*ent.WorkShift
 	sched  map[uuid.UUID]map[string]*ent.WorkShiftSchedule
 	def    *ent.WorkShift
 }
 
 func newShiftCatalog(shifts []*ent.WorkShift) *shiftCatalog {
-	c := &shiftCatalog{shifts: map[uuid.UUID]*ent.WorkShift{}, sched: map[uuid.UUID]map[string]*ent.WorkShiftSchedule{}}
+	c := &shiftCatalog{list: shifts, shifts: map[uuid.UUID]*ent.WorkShift{}, sched: map[uuid.UUID]map[string]*ent.WorkShiftSchedule{}}
 	for _, sh := range shifts {
 		c.shifts[sh.ID] = sh
 		if sh.IsDefault && c.def == nil {

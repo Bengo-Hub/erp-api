@@ -109,6 +109,12 @@ type dayContext struct {
 	OutletID *uuid.UUID
 }
 
+// input is the day with the times somebody came and went, ready to be judged.
+func (dc *dayContext) input(in, out *time.Time) evalInput {
+	return evalInput{CheckIn: in, CheckOut: out, WorkDate: dc.WorkDate, Shift: dc.Shift, Outlet: dc.OutletID,
+		Loc: dc.Loc, Rule: dc.Rule, Settings: dc.Settings}
+}
+
 // resolveDay works out the work day, planned shift, zone and overtime rule for a check-in or
 // check-out at t. A zero date means "derive it": a punch shortly after a night shift's end
 // belongs to the day the shift started.
@@ -142,7 +148,7 @@ func (s *Service) resolveDay(ctx context.Context, tenantID uuid.UUID, emp *ent.E
 	if forced != nil && (explicit || ds.Source == ShiftFromNone) && (ds.ShiftID == nil || *ds.ShiftID != *forced) {
 		if fs, ferr := s.shiftDay(ctx, tenantID, *forced, workDate, st); ferr == nil && fs.ShiftID != nil {
 			ds = fs
-			ds.Source = "forced"
+			ds.Source = ShiftForced
 		}
 	}
 	rules, err := s.loadRuleSet(ctx, tenantID, []uuid.UUID{emp.ID})
@@ -225,8 +231,7 @@ func (s *Service) CheckIn(ctx context.Context, tenantID uuid.UUID, in CheckInInp
 			meta[k] = v
 		}
 	}
-	res := evaluate(evalInput{CheckIn: &checkIn, CheckOut: checkOut, WorkDate: dc.WorkDate,
-		Shift: dc.Shift, Loc: dc.Loc, Rule: dc.Rule, Settings: dc.Settings})
+	res := evaluate(dc.input(&checkIn, checkOut))
 	source := in.Source
 	if source == "" {
 		source = "web"
@@ -236,13 +241,14 @@ func (s *Service) CheckIn(ctx context.Context, tenantID uuid.UUID, in CheckInInp
 	}
 	meta["source"] = source
 	stampResult(meta, res, dc.Shift)
+	worked := res.Shift.ShiftID
 
 	var row *ent.AttendanceRecord
 	if existing == nil {
 		b := s.orm.AttendanceRecord.Create().
 			SetTenantID(tenantID).SetEmployeeID(in.EmployeeID).SetDate(dc.WorkDate).
 			SetCheckIn(checkIn).SetStatus(attendancerecord.Status(res.Status)).
-			SetNillableOutletID(dc.OutletID).SetNillableWorkShiftID(dc.Shift.ShiftID).SetMetadata(meta)
+			SetNillableOutletID(dc.OutletID).SetNillableWorkShiftID(worked).SetMetadata(meta)
 		if in.BiometricID != "" {
 			b = b.SetBiometricID(in.BiometricID)
 		}
@@ -257,8 +263,8 @@ func (s *Service) CheckIn(ctx context.Context, tenantID uuid.UUID, in CheckInInp
 			return nil, fmt.Errorf("attendance: create record: %w", err)
 		}
 	} else {
-		upd := existing.Update().SetCheckIn(checkIn).SetStatus(attendancerecord.Status(res.Status)).
-			SetNillableOutletID(dc.OutletID).SetNillableWorkShiftID(dc.Shift.ShiftID).SetMetadata(meta)
+		upd := withShift(existing.Update(), worked).SetCheckIn(checkIn).SetStatus(attendancerecord.Status(res.Status)).
+			SetNillableOutletID(dc.OutletID).SetMetadata(meta)
 		if checkOut != nil {
 			upd = upd.SetTotalSecondsWorked(res.Seconds).SetRegularHours(res.Regular).SetOvertimeHours(res.Overtime)
 		}
@@ -293,12 +299,12 @@ func (s *Service) CheckOutWith(ctx context.Context, tenantID, recordID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	dc, err := s.resolveDay(ctx, tenantID, emp, rec.OutletID, rec.Date, checkOut, rec.WorkShiftID, false)
+	chosen, explicit := chosenShift(rec)
+	dc, err := s.resolveDay(ctx, tenantID, emp, rec.OutletID, rec.Date, checkOut, chosen, explicit)
 	if err != nil {
 		return nil, err
 	}
-	res := evaluate(evalInput{CheckIn: rec.CheckIn, CheckOut: &checkOut, WorkDate: dateOnly(rec.Date),
-		Shift: dc.Shift, Loc: dc.Loc, Rule: dc.Rule, Settings: dc.Settings})
+	res := evaluate(dc.input(rec.CheckIn, &checkOut))
 	meta := map[string]any{}
 	for k, v := range rec.Metadata {
 		meta[k] = v
@@ -307,7 +313,7 @@ func (s *Service) CheckOutWith(ctx context.Context, tenantID, recordID uuid.UUID
 		meta[k] = v
 	}
 	stampResult(meta, res, dc.Shift)
-	row, err := rec.Update().
+	row, err := withShift(rec.Update(), res.Shift.ShiftID).
 		SetCheckOut(checkOut).
 		SetTotalSecondsWorked(res.Seconds).
 		SetRegularHours(res.Regular).
@@ -322,17 +328,40 @@ func (s *Service) CheckOutWith(ctx context.Context, tenantID, recordID uuid.UUID
 	return row, nil
 }
 
-// stampResult writes the derived figures into record metadata.
-func stampResult(meta map[string]any, res evalResult, ds DayShift) {
+// withShift puts the shift on a record, or takes it off when the hours are of no shift.
+func withShift(u *ent.AttendanceRecordUpdateOne, id *uuid.UUID) *ent.AttendanceRecordUpdateOne {
+	if id == nil {
+		return u.ClearWorkShiftID()
+	}
+	return u.SetWorkShiftID(*id)
+}
+
+// stampResult writes the derived figures into record metadata: the shift somebody worked, and the
+// planned one when that was another.
+func stampResult(meta map[string]any, res evalResult, plan DayShift) {
 	meta["late_minutes"] = res.LateMinutes
 	meta["early_leave_minutes"] = res.EarlyLeaveMinutes
 	meta["early_leave"] = res.EarlyLeaveMinutes > 0
-	meta["shift_source"] = ds.Source
-	if ds.Start != "" {
-		meta["shift_start"] = ds.Start
-		meta["shift_end"] = ds.End
+	meta["shift_source"] = res.Shift.Source
+	// A day that is worked out again can have lost some of these.
+	put := func(key, value string) {
+		delete(meta, key)
+		if value != "" {
+			meta[key] = value
+		}
 	}
-	if ds.Off {
+	put("shift_name", res.Shift.Name)
+	put("shift_start", res.Shift.Start)
+	put("shift_end", res.Shift.End)
+	planned := DayShift{}
+	if res.Shift.Source == ShiftFromClockIn && !plan.Off {
+		planned = plan
+	}
+	put("planned_shift_name", planned.Name)
+	put("planned_shift_start", planned.Start)
+	put("planned_shift_end", planned.End)
+	delete(meta, "planned_off")
+	if plan.Off {
 		meta["planned_off"] = true
 	}
 }

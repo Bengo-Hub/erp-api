@@ -54,14 +54,15 @@ func (s *Service) setDayTimes(ctx context.Context, tenantID uuid.UUID, emp *ent.
 	if in != nil {
 		ref = *in
 	}
-	dc, err := s.resolveDay(ctx, tenantID, emp, nil, date, ref, nil, false)
-	if err != nil {
-		return nil, err
-	}
 	existing, err := s.orm.AttendanceRecord.Query().Where(attendancerecord.TenantID(tenantID),
 		attendancerecord.EmployeeID(emp.ID), attendancerecord.Date(date)).Only(ctx)
 	if err != nil && !ent.IsNotFound(err) {
 		return nil, fmt.Errorf("attendance: record lookup: %w", err)
+	}
+	chosen, explicit := chosenShift(existing)
+	dc, err := s.resolveDay(ctx, tenantID, emp, nil, date, ref, chosen, explicit)
+	if err != nil {
+		return nil, err
 	}
 	meta := map[string]any{}
 	if existing != nil {
@@ -79,8 +80,7 @@ func (s *Service) setDayTimes(ctx context.Context, tenantID uuid.UUID, emp *ent.
 	if in != nil && out != nil && out.Before(*in) {
 		return nil, errors.New("check-out is before check-in")
 	}
-	res := evaluate(evalInput{CheckIn: in, CheckOut: out, WorkDate: date, Shift: dc.Shift, Loc: dc.Loc,
-		Rule: dc.Rule, Settings: dc.Settings})
+	res := evaluate(dc.input(in, out))
 	stampResult(meta, res, dc.Shift)
 	if update != nil {
 		update(meta, res, in, out)
@@ -89,11 +89,11 @@ func (s *Service) setDayTimes(ctx context.Context, tenantID uuid.UUID, emp *ent.
 	if existing == nil {
 		row, err = s.orm.AttendanceRecord.Create().SetTenantID(tenantID).SetEmployeeID(emp.ID).SetDate(date).
 			SetNillableCheckIn(in).SetNillableCheckOut(out).SetNillableOutletID(dc.OutletID).
-			SetNillableWorkShiftID(dc.Shift.ShiftID).SetStatus(attendancerecord.Status(res.Status)).
+			SetNillableWorkShiftID(res.Shift.ShiftID).SetStatus(attendancerecord.Status(res.Status)).
 			SetTotalSecondsWorked(res.Seconds).SetRegularHours(res.Regular).SetOvertimeHours(res.Overtime).
 			SetMetadata(meta).Save(ctx)
 	} else {
-		u := existing.Update().SetStatus(attendancerecord.Status(res.Status)).
+		u := withShift(existing.Update(), res.Shift.ShiftID).SetStatus(attendancerecord.Status(res.Status)).
 			SetTotalSecondsWorked(res.Seconds).SetRegularHours(res.Regular).SetOvertimeHours(res.Overtime).
 			SetMetadata(meta)
 		if in != nil {

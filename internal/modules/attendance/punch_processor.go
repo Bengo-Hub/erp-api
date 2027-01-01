@@ -183,7 +183,7 @@ func (s *Service) processTenantPunches(ctx context.Context, tenantID uuid.UUID, 
 		ds := shifts[k]
 		outlet := outletOf[k.Emp]
 		loc := zones.For(outlet, ds.OutletID)
-		res := evaluate(evalInput{CheckIn: in, CheckOut: out, WorkDate: k.Day, Shift: ds, Loc: loc,
+		res := evaluate(evalInput{CheckIn: in, CheckOut: out, WorkDate: k.Day, Shift: ds, Outlet: outlet, Loc: loc,
 			Rule: rules.pick(k.Emp, outlet), Settings: st})
 		stampResult(meta, res, ds)
 		srcs := make([]string, 0, len(sources[k]))
@@ -195,7 +195,7 @@ func (s *Service) processTenantPunches(ctx context.Context, tenantID uuid.UUID, 
 		b := s.orm.AttendanceRecord.Create().
 			SetTenantID(tenantID).SetEmployeeID(k.Emp).SetDate(k.Day).
 			SetNillableCheckIn(in).SetNillableCheckOut(out).
-			SetNillableOutletID(outlet).SetNillableWorkShiftID(ds.ShiftID).
+			SetNillableOutletID(outlet).SetNillableWorkShiftID(res.Shift.ShiftID).
 			SetStatus(attendancerecord.Status(res.Status)).
 			SetTotalSecondsWorked(res.Seconds).SetRegularHours(res.Regular).SetOvertimeHours(res.Overtime).
 			SetMetadata(meta)

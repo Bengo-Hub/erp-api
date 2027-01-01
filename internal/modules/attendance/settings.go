@@ -63,6 +63,9 @@ type Settings struct {
 	StationPhoto bool `json:"station_photo"`
 	// TillClock lets a shift started or ended on the till (POS) clock the person in or out.
 	TillClock bool `json:"till_clock"`
+	// MatchShift fills in the shift from the time somebody comes in, when nothing was planned for them
+	// or they came for another shift.
+	MatchShift bool `json:"match_shift"`
 }
 
 // DefaultSettings is what a tenant gets until HR saves its own.
@@ -84,6 +87,7 @@ func DefaultSettings() Settings {
 		StandardMonthlyHours:   decimal.NewFromInt(195), // 45 hours a week, 52 weeks over 12 months
 		StationPIN:             true,
 		TillClock:              true,
+		MatchShift:             true,
 	}
 }
 

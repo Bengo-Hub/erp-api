@@ -19,6 +19,9 @@ type AttendanceAnalytics struct {
 		// Expected leaves out people on approved leave, unless they came in all the same.
 		Expected int `json:"expected"`
 		Present  int `json:"present"`
+		// Holiday names a public holiday for everybody. Nobody is absent then; whoever has a shift and
+		// comes in counts as expected.
+		Holiday string `json:"holiday,omitempty"`
 		// Unplanned counts the people present who were not expected: no shift that day.
 		Unplanned int `json:"unplanned"`
 		Late      int `json:"late"`
@@ -122,10 +125,11 @@ FROM employees e `+deptJoinSQL+` WHERE `+f.employeeScope(a)+` AND e.terminated =
 	if len(ids) == 0 {
 		return out, nil
 	}
-	expected, err := att.ExpectedStarts(ctx, tenantID, day, ids)
+	expected, err := att.ExpectedOn(ctx, tenantID, day, ids)
 	if err != nil {
 		return nil, fmt.Errorf("analytics expected: %w", err)
 	}
+	out.Today.Holiday = expected.Holiday
 	next := day.AddDate(0, 0, 1)
 	leaveRows, err := s.queryMaps(ctx, `SELECT DISTINCT l.employee_id::text AS id FROM leave_requests l
 WHERE l.tenant_id = $1 AND l.status = 'approved' AND l.start_date < $2 AND l.end_date >= $3 AND l.employee_id = ANY($4)`,
@@ -179,7 +183,13 @@ WHERE r.tenant_id = $1 AND r.date >= $2 AND r.date < $3 AND e.id = ANY($4)`, ten
 	// "not in yet". Department figures use the same rule so both views agree.
 	now := time.Now()
 	out.Today.Unplanned = out.Today.Present
-	for id, due := range expected {
+	for _, id := range expected.OnHoliday {
+		if present[id.String()] {
+			out.Today.Expected++
+			out.Today.Unplanned--
+		}
+	}
+	for id, due := range expected.Due {
 		if present[id.String()] {
 			out.Today.Expected++
 			out.Today.Unplanned--

@@ -2,6 +2,8 @@ package attendance
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,21 +21,27 @@ func AccessReason(e *ent.AccessEvent) string { return accessReason(e) }
 // ExpectedToWork returns the active employees planned to work on day (shift, roster and
 // override aware, public holidays excluded), optionally narrowed to empIDs.
 func (s *Service) ExpectedToWork(ctx context.Context, tenantID uuid.UUID, day time.Time, empIDs []uuid.UUID) ([]uuid.UUID, error) {
-	exp, err := s.ExpectedStarts(ctx, tenantID, day, empIDs)
+	exp, err := s.ExpectedOn(ctx, tenantID, day, empIDs)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]uuid.UUID, 0, len(exp))
-	for id := range exp {
-		out = append(out, id)
-	}
-	return out, nil
+	return slices.Collect(maps.Keys(exp.Due)), nil
 }
 
-// ExpectedStarts is ExpectedToWork with, for each person, the instant after which a missing
-// clock-in counts as absent rather than "not in yet": the shift start plus grace in the
-// company zone. A zero time means the shift has no start time (count as due at once).
-func (s *Service) ExpectedStarts(ctx context.Context, tenantID uuid.UUID, day time.Time, empIDs []uuid.UUID) (map[uuid.UUID]time.Time, error) {
+// Expectation is who should be at work on a day.
+type Expectation struct {
+	// Due holds, for each person expected, the instant after which a missing clock-in counts as absent
+	// rather than "not in yet": the shift start plus grace in the company zone. A zero time means the
+	// shift has no start time (count as due at once).
+	Due map[uuid.UUID]time.Time
+	// OnHoliday have a shift on a public holiday. They are not missed, but coming in is no surprise.
+	OnHoliday []uuid.UUID
+	// Holiday names a public holiday that applies to everybody.
+	Holiday string
+}
+
+// ExpectedOn is ExpectedToWork with the time each person is due, and the public holiday.
+func (s *Service) ExpectedOn(ctx context.Context, tenantID uuid.UUID, day time.Time, empIDs []uuid.UUID) (*Expectation, error) {
 	st, err := s.GetSettings(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -47,24 +55,24 @@ func (s *Service) ExpectedStarts(ctx context.Context, tenantID uuid.UUID, day ti
 		q = q.Where(employee.IDIn(empIDs...))
 	}
 	ids, err := q.IDs(ctx)
-	if err != nil || len(ids) == 0 {
+	if err != nil {
 		return nil, err
 	}
 	d := dateOnly(day)
-	expected, shifts, err := s.expectedToWork(ctx, tenantID, ids, d, st)
-	if err != nil || len(expected) == 0 {
+	plan, err := s.expectedToWork(ctx, tenantID, ids, d, st)
+	if err != nil {
 		return nil, err
 	}
 	loc := s.TenantZone(ctx, tenantID)
-	out := make(map[uuid.UUID]time.Time, len(expected))
-	for _, id := range expected {
+	out := &Expectation{Due: make(map[uuid.UUID]time.Time, len(plan.expected)), OnHoliday: plan.onHoliday, Holiday: plan.holiday}
+	for _, id := range plan.expected {
 		var due time.Time
-		if ds := shifts[empDay{id, d}]; ds.Start != "" {
+		if ds := plan.shifts[empDay{id, d}]; ds.Start != "" {
 			if at, ok := clockOn(d, ds.Start, loc); ok {
 				due = at.Add(time.Duration(ds.Grace) * time.Minute)
 			}
 		}
-		out[id] = due
+		out.Due[id] = due
 	}
 	return out, nil
 }

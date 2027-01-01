@@ -16,9 +16,10 @@ import (
 // defaultZone is used when neither the shift's outlet nor the company settings name a zone.
 const defaultZone = "Africa/Nairobi"
 
-// LateMinutes returns, for each record that has a check-in and a shift, how many minutes after
-// the shift's start the employee checked in (0 when on time or within the grace window). The
-// start is the day's working schedule, falling back to the shift's legacy start, exactly as
+// LateMinutes returns how many minutes late each record's check-in was (0 when on time or within
+// the grace window). A record keeps its own figure from the clock-in, measured against the plan of that
+// day, which is also what the reports show. Older records without one are measured here against the
+// start of their shift: the day's working schedule, falling back to the shift's legacy start, as
 // check-in marks a record late. A shift start is local wall-clock time, so the stored check-in
 // is read in the shift outlet's time zone (else the company's, else Africa/Nairobi), whatever
 // zone the database returned it in. Shifts, schedules and zones load in four queries per batch.
@@ -26,7 +27,9 @@ func LateMinutes(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, recor
 	out := make(map[uuid.UUID]int, len(records))
 	shiftIDs := map[uuid.UUID]bool{}
 	for _, r := range records {
-		if r.WorkShiftID != nil && r.CheckIn != nil {
+		if m, ok := keptLateMinutes(r); ok && m > 0 {
+			out[r.ID] = m
+		} else if !ok && r.WorkShiftID != nil && r.CheckIn != nil {
 			shiftIDs[*r.WorkShiftID] = true
 		}
 	}
@@ -69,7 +72,7 @@ func LateMinutes(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, recor
 		return nil, err
 	}
 	for _, r := range records {
-		if r.WorkShiftID == nil || r.CheckIn == nil {
+		if _, ok := keptLateMinutes(r); ok || r.WorkShiftID == nil || r.CheckIn == nil {
 			continue
 		}
 		shift := byShift[*r.WorkShiftID]
@@ -88,6 +91,18 @@ func LateMinutes(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, recor
 		}
 	}
 	return out, nil
+}
+
+// keptLateMinutes is the figure the clock-in left on a record. It is a float once read back from the
+// database.
+func keptLateMinutes(r *ent.AttendanceRecord) (int, bool) {
+	switch m := r.Metadata["late_minutes"].(type) {
+	case float64:
+		return int(m), true
+	case int:
+		return m, true
+	}
+	return 0, false
 }
 
 // shiftZones resolves each shift's time zone: its outlet's zone, else the company zone, else

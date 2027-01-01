@@ -119,6 +119,8 @@ func TestIntegration_StaffReadOwnRecordsOnly(t *testing.T) {
 		{slips + other.slip.String(), http.StatusNotFound},
 		{"/hrm/employees/" + me.id.String(), http.StatusOK},
 		{"/hrm/employees/" + me.id.String() + "/documents", http.StatusOK},
+		{"/hrm/attendance/staff/" + me.id.String() + "/shift", http.StatusOK},
+		{"/hrm/attendance/staff/" + other.id.String() + "/shift", http.StatusNotFound},
 		{"/hrm/employees", http.StatusForbidden},
 		{"/hrm/employee-disciplinary", http.StatusForbidden},
 		{"/hrm/payroll/labour-cost", http.StatusForbidden},
@@ -150,6 +152,9 @@ func TestIntegration_StaffReadOwnRecordsOnly(t *testing.T) {
 		if code, body := get(path); code != http.StatusOK || !strings.Contains(body, me.id.String()) || !strings.Contains(body, other.id.String()) {
 			t.Errorf("HR GET %s = %d %.200s, want everybody", path, code, body)
 		}
+	}
+	if code, body := get("/hrm/attendance/staff/" + me.id.String() + "/shift"); code != http.StatusOK || !strings.Contains(body, `"source":"none"`) {
+		t.Errorf("HR GET the shift of somebody without one = %d %.200s", code, body)
 	}
 	// A manager who may see the staff list does not see the private part of a file.
 	as(baraka, permEmployeeView)

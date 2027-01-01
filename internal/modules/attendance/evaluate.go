@@ -18,7 +18,8 @@ type evalInput struct {
 	CheckIn  *time.Time
 	CheckOut *time.Time
 	WorkDate time.Time
-	Shift    DayShift
+	Shift    DayShift   // the plan
+	Outlet   *uuid.UUID // where they work, for the shifts they can have come for
 	Loc      *time.Location
 	Rule     *ent.AttendanceRule
 	Settings Settings
@@ -26,6 +27,7 @@ type evalInput struct {
 
 // evalResult is the derived state written back to the record.
 type evalResult struct {
+	Shift             DayShift // the shift they work: the plan, unless they came for another one
 	Status            string
 	LateMinutes       int
 	EarlyLeaveMinutes int
@@ -36,9 +38,10 @@ type evalResult struct {
 
 // evaluate derives status, lateness, early leave and the regular/overtime split for one
 // record. Pure, so the HTTP check-in, ESS clock-in and the device punch processor all share
-// one set of rules.
+// one set of rules. Lateness is measured against the plan: nobody is late for a shift they were not
+// planned for. Leaving early is measured against the shift they work.
 func evaluate(in evalInput) evalResult {
-	res := evalResult{Status: "present", Regular: decimal.Zero, Overtime: decimal.Zero}
+	res := evalResult{Shift: workedShift(in), Status: "present", Regular: decimal.Zero, Overtime: decimal.Zero}
 	if in.CheckIn == nil {
 		return res
 	}
@@ -49,7 +52,7 @@ func evaluate(in evalInput) evalResult {
 	if in.CheckOut == nil || in.CheckOut.Before(*in.CheckIn) {
 		return res
 	}
-	res.EarlyLeaveMinutes = earlyLeaveMinutes(*in.CheckOut, in.WorkDate, in.Shift.Start, in.Shift.End,
+	res.EarlyLeaveMinutes = earlyLeaveMinutes(*in.CheckOut, in.WorkDate, res.Shift.Start, res.Shift.End,
 		in.Settings.EarlyLeaveGraceMinutes, in.Loc)
 	res.Seconds = int(in.CheckOut.Sub(*in.CheckIn).Seconds())
 	h := computeHours(computeHoursInput{

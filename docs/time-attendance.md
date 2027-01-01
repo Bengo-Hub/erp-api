@@ -70,6 +70,7 @@ the values that apply.
 | `default_working_days` | Monday to Friday |
 | `ot_threshold_hours`, `ot_multiplier`, `holiday_multiplier` | 8, 1.5, 2 |
 | `payroll_overtime_enabled` | off |
+| `match_shift` | on |
 
 `attendance_mode` on an employee (`PUT /hrm/employees/{id}`): `site` is the default, `field` may clock in
 anywhere, `none` means the hours are not followed, such as an owner.
@@ -148,6 +149,44 @@ the last. The table `shift_rotations` is no longer read; it goes with the next s
 person and day with the shift, its hours and `source` (`override`, `roster`, `employee` or `default`). A roster
 keeps hours only, so hours equal to a work shift are shown under that shift's name. A request covers at most 62
 days. Only a cell of source `override` was set by hand, and clearing it brings the roster back.
+
+### The shift somebody works
+
+A roster keeps hours, so its days are named after the work shift with the same hours: a shift of the person's
+own outlet first, then one of every outlet. Hours from the start of one shift to the end of another are a
+straight day, named after both ("Morning and Evening"), without a shift of their own.
+
+Each clock-in puts the shift on the record (`work_shift_id`, and `shift_name`, `shift_start`, `shift_end` and
+`shift_source` in `metadata`). With `match_shift` on, the shift is taken from the time of the clock-in
+(`shift_source` `clock_in`) in two cases:
+
+- nothing was planned for that day, or it was a day off;
+- the person came before their planned start and closer to the start of another shift.
+
+The shift with the closest start wins. A shift can take somebody from four hours before its start until its
+end. Coming late never changes the shift: three hours late for the morning is not on time for the evening. A
+change made in the planner for that very day holds too, and so does a shift HR names with a manual clock-in.
+
+Lateness is always measured against the plan, so nobody is late for a shift they were not planned for. Leaving
+early is measured against the shift they work. The record keeps the plan next to it (`planned_shift_name`,
+`planned_shift_start`, `planned_shift_end`). Payroll takes the late minutes from the record, so a payslip and
+the attendance reports show the same figure.
+
+`GET /hrm/attendance/staff/{id}/shift` answers the shift of one person now: the one they clocked in for today,
+else today's plan, else the one they last clocked in for in the past 14 days. `date` is the day it is of,
+`planned` is today's plan when they came for another shift, and `next` is the first day within 14 days on which
+the plan changes. It is worked out when asked, so it turns with the roster. People can read their own.
+
+The standard shift on the employee stays what HR chose. It is the plan for days without a roster, and the
+monthly hours behind the overtime rate come from it, so a swap of one day must not change it.
+
+On a public holiday nobody is missed. Who has a shift that day and comes in counts as expected, in `today` of
+`GET /reports/attendance-analytics`, which names the holiday in `holiday`.
+
+Zoho People matches by the closest shift for the current day and lets managers change it
+([auto shift assignment](https://help.zoho.com/portal/en/kb/people/administrator-guide/shifts/settings/articles/auto-shift-assignment)).
+Frappe HR lets a punch before the start belong to the shift and skips holidays unless somebody clocked in
+([shift type](https://docs.frappe.io/hr/shift-type)). Both read on 1 January 2027.
 
 `GET /hrm/attendance/records` takes `from`, `to`, `search` (name or staff number), `employee_id`,
 `department_id`, `outlet_id` and `status`, in any combination.

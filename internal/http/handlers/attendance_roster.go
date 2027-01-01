@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/Bengo-Hub/pagination"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 )
@@ -31,6 +33,7 @@ func (h *AttendanceHandler) registerRosterRoutes(ar chi.Router) {
 	ar.Delete("/overrides/{id}", h.DeleteOverride)
 
 	ar.Get("/staff", h.ListStaff)
+	ar.Get("/staff/{id}/shift", h.StaffShift)
 
 	// Weekly shift planner (drawable per-cell roster).
 	ar.Get("/shift-planner", h.ResolvePlanner)
@@ -75,6 +78,30 @@ func (h *AttendanceHandler) ListStaff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": staff})
+}
+
+// StaffShift answers the shift one person works now and the next change of it. Everybody can open
+// their own.
+func (h *AttendanceHandler) StaffShift(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idParam(w, r)
+	if !ok || !mayOpenRecordOf(w, r, scope, hasPermission(scope, permEmployeeView) || hasPermission(scope, permAttendanceView), id) {
+		return
+	}
+	shift, err := h.svc.ShiftNow(r.Context(), scope.TenantID, id, time.Now())
+	if errors.Is(err, attendance.ErrEmployeeNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "employee not found")
+		return
+	}
+	if err != nil {
+		h.log.Error("current shift", zap.Error(err))
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load the shift")
+		return
+	}
+	writeJSON(w, http.StatusOK, shift)
 }
 
 type plannerCellBody struct {
