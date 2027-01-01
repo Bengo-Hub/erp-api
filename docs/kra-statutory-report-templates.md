@@ -27,23 +27,16 @@ The P9A is the **employee's** annual PAYE card. iTax expects **one row per month
 | Chargeable Pay | A − deductible pension − SHIF − AHL | `taxable_pay` |
 | Tax Charged | PAYE on chargeable pay (bands) | `paye + tax_relief` |
 | Personal Relief | 2,400/mo | `tax_relief` (personal portion) |
-| Insurance Relief | 15% of premiums, cap 5,000/mo | **not yet captured** |
+| Insurance Relief | 15% of premiums, cap 5,000/mo | `insurance_relief` |
 | PAYE Tax | Tax charged − reliefs | `paye` |
 
-**Current fidelity (updated 2026-07-11):** `P9` emits one summary row per employee with the full
-statutory + relief columns (nssf, pension_deduction, shif, housing_levy, mortgage_relief,
-disability_exemption, chargeable, tax_charged, personal_relief, insurance_relief, PAYE). The true
-**12-month grid** is now delivered as **`P9A`** — a MULTI-SHEET workbook (one worksheet per
-employee, Jan–Dec rows) via `Report.Sheets` → `docs.Document.Sheets` (`P9A` in
-`payroll_reports.go`; export `?format=excel`). The engine's per-relief amounts are persisted on the
-payslip (insurance_relief / pension_deduction / mortgage_deduction / disability_exemption), so §5 is
-**DONE at both the engine and report layers**. The pension **E1/E2/E3 ceiling breakout** is now on
-the P9A grid too: E1 = 30% × gross, E2 = actual scheme contribution (salary_details join), E3 =
-30,000 cap, and the deductible = min(E1,E2,E3). P9A fidelity is complete.
+**How it is built (2027-01-01):** every P9 comes from one place, `internal/modules/taxcards`: the reports `P9`
+(one line per person) and `P9A` (one worksheet per person), the PDF on KRA's own form and the e-mail. The
+columns, the months HR enters and the sending are in [tax-cards.md](tax-cards.md).
 
 **Taxable gross (2026-11-25):** the gross on P9, P9A, P10 (summary, B1, B2) and P10A leaves out
 non-taxable earnings (per diem and other items on KRA's "employment income not chargeable to PAYE"
-list), read from the stored payslip lines (`taxable_gross.go`), so gross less the allowable
+list), read from the stored payslip lines (`payroll.TaxFacts`), so gross less the allowable
 deductions gives the chargeable pay. The payslip, net pay and stored payslips are unchanged. The
 NSSF, SHIF, NITA and Housing Levy schedules and P10 Sheet M still print the payslip gross: the levy
 bases are defined by regular pay rather than by taxability and need a decision first. Source: KRA
@@ -115,17 +108,15 @@ SHIF replaced NHIF (2.75% of gross, no cap, min 300). SHA expects member name, S
 
 ---
 
-## 5. Reliefs not yet captured (blocks full P9A/PAYE fidelity)
+## 5. Reliefs
 
-`payrollengine.applyPAYE` currently applies **personal relief only** (2,400/mo). KRA allows these additional credits that reduce PAYE:
+`payrollengine.applyPAYE` applies these besides the personal relief (2,400 a month). The amounts are stored on the payslip:
 
 - **Insurance relief** — 15% of life/health/education premiums, cap **5,000/mo (60,000/yr)**.
-- **Pension/provident relief** — deductible pension is pre-tax, min(30% gross, actual, 30,000/mo).
+- **Pension and provident fund**: deducted before tax, the lowest of 30% of the pay, the contribution and 30,000 a month. NSSF counts towards the same limit (Income Tax Act s.22A(8)). Payroll follows that from January 2027 (`NSSFInPensionLimitFrom`); earlier months keep NSSF outside the limit, so a paid month does not change when it is run again.
 - **Affordable Housing relief** — 15% of AHL, where the AHL is not already treated as a deduction (post-2024 it is a pre-tax deduction, so relief no longer double-counts).
-- **Post-retirement medical fund** — 15%, cap 60,000/yr.
+- **Post-retirement medical fund**: deducted before tax, up to 15,000 a month.
 - **Disability exemption** — first 150,000/mo exempt with an ADP exemption certificate.
-
-To capture these the engine needs per-employee relief inputs (schema + employee-form fields), threaded through `buildEmployeeInput` → `EmployeeInput` → `applyPAYE`. This is the highest-value remaining fidelity work; until then P9A insurance-relief and disability columns stay blank.
 
 ---
 

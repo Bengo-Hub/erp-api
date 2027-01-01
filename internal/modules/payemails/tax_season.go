@@ -186,8 +186,8 @@ func (s *Service) taxSeason(ctx context.Context, tenantID uuid.UUID, year int, t
 		if c.FiledAt != nil || c.RemindedDays != nil && *c.RemindedDays <= days {
 			continue
 		}
-		if last := sent[c.ID]; slices.Contains(fresh, c.ID) || last != nil && s.now().Sub(last.CreatedAt) < cardRest {
-			continue // the card itself just went out, and it names the deadline
+		if last := sent[c.ID]; slices.Contains(fresh, c.ID) || last != nil && s.now().Sub(last.ScheduledAt) < cardRest {
+			continue // the card itself just went out or is about to, and it names the deadline
 		}
 		did, err := s.remind(ctx, tenantID, c, days, deadline, set.Value, t)
 		if err != nil {

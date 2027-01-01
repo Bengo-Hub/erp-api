@@ -13,7 +13,12 @@ attachments in `pay_email_files.go`.
 | `final_payslip` | the payslip that carries a leaver's final pay | the same |
 | `consultant_voucher` | payment voucher | the voucher is approved |
 | `casual_payment` | payment advice: work, calculation, amount, way of paying | the payment is approved |
-| `exit_documents` | certificate of service and, once approved, the final payslip | the exit is closed |
+| `exit_documents` | certificate of service and, once the final pay is approved, the final payslip and the P9 of the year | the exit is closed |
+| `tax_card` | the P9 of a year | the card is complete, see [tax-cards.md](tax-cards.md) |
+| `tax_reminder` | the P9 again | the same, until the person has filed |
+
+The two tax e-mails belong to a year: their `payment_period` is `2026`, a month's list and `send-now` leave them
+out, and they are sent from the P9 page (`/hrm/payroll/tax-cards/send`).
 
 An approval schedules the e-mails by itself, two hours later by default. Three things make them go sooner
 or not at all:

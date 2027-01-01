@@ -11,7 +11,8 @@ Before planning or building any item here, research the products people already 
 - Calculation preview (`POST /hrm/payroll/calculation-preview`) still runs inside the request. Since the run inputs are batched it costs a few grouped reads plus pure computation, so it fits the 20s write timeout for normal payrolls; move it to the background job too if a tenant with several thousand employees hits the limit. Source: 2026-10-16 review.
 - Per-employee writes in a persisted run (payslip upsert, payslip lines, recovery lines, attendance applied) are still one small batch per employee; acceptable now the run is a background job. Source: 2026-10-16 review.
 
-- The tax deduction card (P9) as a PDF per person, sent by e-mail and with reminders before the filing date, which is 30 April from 2027. It needs a place for the months a company paid before it used the ERP. Source: 2026-12-31 owner request.
+- A consultant gets no P9. Their certificate of the withholding tax comes from iTax; the ERP does not file or fetch it. Source: 2027-01-01, [tax-cards.md](tax-cards.md).
+- The P10 lists consultants on sheet B2. Withholding tax does not belong in a PAYE return. Source: 2026-12-31 review.
 - `POST /hrm/payroll/email-payslips` and `POST /hrm/payroll/consultant-vouchers/email` stay until the redesigned page is live, then they go. Source: 2026-12-31, [pay-emails.md](pay-emails.md).
 - Money, rate, day and hour columns made before 30 December 2026 have no default in the database, only in the Ent schema. A new column of that kind needs `addedMoneyField` or `addedRateField`; give the old ones a default in one calm schema change, and drop the unused table `shift_rotations` with it. Source: 2026-12-30 release.
 - Statutory reports leave out a casual worker's or consultant's payslip that carries no statutory line. Decide per report whether it should name them with zero. Source: 2026-12-31 review.

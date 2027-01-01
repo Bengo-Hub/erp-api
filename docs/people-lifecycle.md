@@ -20,7 +20,8 @@ permission: `handlers/own_records.go` decides it for every list (`recordsOf`) an
 | `hrm.headcount.view`, `hrm.headcount.manage` | the staffing plan |
 | `hrm.succession.view`, `hrm.succession.manage` | successors of key jobs |
 
-Staff see their own payslips and their own P9A once the month is approved, never a draft. Everybody may look
+Staff see their own payslips once the month is approved, never a draft, and their own P9 card once the year
+is complete ([tax-cards.md](tax-cards.md)). Everybody may look
 up a colleague to pick them in a form (`GET /hrm/employees/lookup`): without `hrm.employee.view` the answer
 holds the name only.
 

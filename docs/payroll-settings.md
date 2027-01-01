@@ -168,6 +168,8 @@ changed by the platform owner, then by the company. A company keeps only the fie
   `payroll.attendance_pay`). See [time-attendance.md](time-attendance.md), section 4.
 - `GET`, `PUT`, `DELETE /pay-emails`: when payslips and the other papers about pay are e-mailed by themselves and
   what the e-mails say (AppSetting `payroll.pay_emails`). See [pay-emails.md](pay-emails.md).
+- `GET`, `PUT`, `DELETE /tax-cards`: when the yearly P9 cards go out, KRA's filing deadline and the reminders
+  (AppSetting `payroll.tax_cards`). See [tax-cards.md](tax-cards.md).
 - `PUT /general-hr-settings/{id}` with `partial_months`: how the month somebody joins or leaves in is paid
   (`prorate_calendar`, the default, `prorate_working_days` or `no_proration`). Payroll applies it.
 - `POST /platform/treasury-rate-sync`: platform owner, applies treasury's approved rates now.
