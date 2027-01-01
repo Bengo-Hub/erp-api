@@ -112,4 +112,21 @@ func TestIntegration_FirstSync(t *testing.T) {
 	if _, err := New(nil, nil, nil, zap.NewNop()).Company(ctx, tenant); err != ErrNotConfigured {
 		t.Fatalf("without auth-api: %v", err)
 	}
+
+	// The list shows the staff login with its record, never the guest or the system account.
+	logins, err := svc.Logins(ctx, tenant)
+	if err != nil || len(logins) != 1 || logins[0].UserID != cook || logins[0].Employee == nil || logins[0].Employee.ID != e.ID {
+		t.Fatalf("logins: %+v %v", logins, err)
+	}
+	if _, err := svc.Link(ctx, tenant, e.ID, guest); err == nil {
+		t.Fatal("a guest login was linked to an employee")
+	}
+	// Taken off the staff list, the login stays away until HR chooses it again.
+	client.Employee.UpdateOneID(e.ID).SetDeleted(true).ExecX(ctx)
+	if res, err := svc.Company(ctx, tenant); err != nil || res.Created != 0 {
+		t.Fatalf("a removed employee came back: %+v %v", res, err)
+	}
+	if res, err := svc.Company(ctx, tenant, cook); err != nil || res.Created != 1 {
+		t.Fatalf("chosen again: %+v %v", res, err)
+	}
 }

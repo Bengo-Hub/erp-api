@@ -121,6 +121,9 @@ type AuthMember struct {
 	// VouchedStaff is set by a caller that acts on the person as staff of the company (a POS
 	// purchase recovered from salary): with no roles to judge by, the person counts as staff.
 	VouchedStaff bool
+	// Chosen is set when HR picked this login to become a new record, so a person with the same name is
+	// somebody else.
+	Chosen bool
 }
 
 // Classify is the one place that decides whether an SSO member is staff. It follows auth-api's
@@ -211,6 +214,9 @@ const (
 	// SyncKeptNonStaff: the member is not staff but already has an employee record, which is
 	// left untouched for HR to review (cmd/staff-audit lists it).
 	SyncKeptNonStaff SyncOutcome = "kept_unchanged_non_staff"
+	// SyncSameName: somebody on the staff list has the name of this login. No second record is made; HR
+	// says on the staff logins page whether they are the same person.
+	SyncSameName SyncOutcome = "waits_same_name"
 )
 
 // ProjectAuthMember is the only way an SSO member becomes (or stays in step with) an employee:
@@ -218,6 +224,9 @@ const (
 // Staff are created or updated; a system account or a member whose roles are all non-staff never
 // gets an Employee or a CustomUser here (an existing record is left exactly as it is, for HR or
 // the staff-audit report to review); a member with unknown roles only updates an existing record.
+// A new login with the e-mail address of somebody on the staff list becomes theirs. With only the same
+// name it waits for HR, and the record with that name is returned when there is one, so a purchase at the
+// till still lands on the right pay.
 func (s *Service) ProjectAuthMember(ctx context.Context, m AuthMember) (*ent.Employee, SyncOutcome, error) {
 	if m.TenantID == uuid.Nil || m.AuthUserID == uuid.Nil {
 		return nil, "", fmt.Errorf("employees: project member requires tenant_id and auth_user_id")
@@ -239,6 +248,28 @@ func (s *Service) ProjectAuthMember(ctx context.Context, m AuthMember) (*ent.Emp
 	case MemberUnknown:
 		if existing == nil {
 			return nil, SyncSkippedRolesUnknown, nil
+		}
+	}
+	if m.Chosen && existing != nil && existing.Deleted {
+		if err := releaseRemoved(ctx, s.orm, m.TenantID, *existing.UserID); err != nil {
+			return nil, "", err
+		}
+		existing = nil
+	}
+	if existing == nil && !m.Chosen {
+		staff, err := s.staffList(ctx, m.TenantID)
+		if err != nil {
+			return nil, "", err
+		}
+		sameEmail, sameName := staff.of(m.Email, m.FullName)
+		switch {
+		case len(sameEmail) == 1:
+			row, err := s.LinkLogin(ctx, m.TenantID, sameEmail[0].ID, m)
+			return row, SyncUpdated, err
+		case len(sameName) == 1:
+			return sameName[0], SyncSameName, nil
+		case len(sameName) > 1:
+			return nil, SyncSameName, nil
 		}
 	}
 	row, err := s.upsertFromAuthUser(ctx, m.TenantID, m.AuthUserID, m.Email, m.FullName, m.OutletID)

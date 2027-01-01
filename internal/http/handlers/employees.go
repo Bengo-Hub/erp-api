@@ -96,6 +96,8 @@ func (h *EmployeesHandler) RegisterRoutes(r chi.Router) {
 		er.Get("/next-number", h.NextNumber)
 		er.Post("/import", h.Import) // bulk CSV import (handler in employees_import.go)
 		er.Post("/sync-staff", h.SyncStaff)
+		er.Get("/logins", h.StaffLogins)
+		er.Put("/{id}/login", h.LinkLogin)
 		er.Get("/{id}", h.Get)
 		er.Put("/{id}", h.Update)
 		er.Patch("/{id}", h.Update)

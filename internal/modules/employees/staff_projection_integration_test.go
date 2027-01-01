@@ -77,7 +77,8 @@ func TestProjectAuthMember(t *testing.T) {
 	svc := NewService(c)
 
 	member := func(roles []string) AuthMember {
-		return AuthMember{TenantID: tenant, AuthUserID: uuid.New(), Email: uuid.NewString()[:8] + "@acme.test", FullName: "Jane Doe", Roles: roles}
+		id := uuid.New()
+		return AuthMember{TenantID: tenant, AuthUserID: id, Email: id.String()[:8] + "@acme.test", FullName: "Jane " + id.String()[:8], Roles: roles}
 	}
 	customUsers := func() int {
 		n, err := c.CustomUser.Query().Count(ctx)

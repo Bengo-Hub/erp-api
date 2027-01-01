@@ -204,6 +204,15 @@ When a staff number changes, a welfare or SACCO number that was the same changes
 /hrm/employees/renumber` numbers everybody again from one, in the order they were added, and leaves out numbers of
 removed records.
 
+**Staff logins.** One person has one record, whoever makes it first. When auth-api reports a new staff login,
+`employees.ProjectAuthMember` looks at the staff list before it adds anybody: the login joins the one record with its
+e-mail address that has no login yet, and when only the name is the same nothing is made and HR decides. `GET
+/hrm/employees/logins` lists the staff logins with the record each belongs to, or the person it probably belongs to.
+`PUT /hrm/employees/{id}/login` with `{user_id}` gives a login to a person, `null` takes it off, and the till gets the
+staff number through `erp.employee.upserted`. `POST /hrm/employees/sync-staff` with `{user_ids}` adds the chosen
+logins as new people, also when the name exists already or HR removed them before. A purchase at the till by somebody
+whose login waits goes to the pay of the one person with that name.
+
 **Officer pay.** The director, shareholder and director_shareholder remuneration clause is composed
 from the enabled components: a salary paragraph (the amount from the contract's `metadata.salary`,
 else the payroll record or Board resolution; subject to PAYE; for a shareholder only with an executive

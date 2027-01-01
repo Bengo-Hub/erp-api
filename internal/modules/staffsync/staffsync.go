@@ -8,14 +8,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/modules/consumers"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 	"github.com/Bengo-Hub/erp-api/internal/services/usersync"
 )
 
@@ -51,6 +54,7 @@ type Result struct {
 	Created int `json:"created"`
 	Updated int `json:"updated"`
 	Skipped int `json:"skipped"` // system accounts and members who are not staff
+	Waiting int `json:"waiting"` // somebody on the staff list has the same name: HR decides
 	Failed  int `json:"failed"`
 	// Outcomes has the exact counts behind created, updated and skipped.
 	Outcomes map[employees.SyncOutcome]int `json:"-"`
@@ -89,12 +93,41 @@ func (s *Service) Members(ctx context.Context, tenantID uuid.UUID, tenantRef, ki
 	return out, nil
 }
 
+// Logins lists a company's staff logins with the record each one belongs to.
+func (s *Service) Logins(ctx context.Context, tenantID uuid.UUID) ([]employees.Login, error) {
+	list, err := s.Members(ctx, tenantID, tenantID.String(), platformauth.MemberKindStaff)
+	if err != nil {
+		return nil, err
+	}
+	return s.employees.Logins(ctx, tenantID, list)
+}
+
+// Link gives a staff login of the company to a person on its staff list.
+func (s *Service) Link(ctx context.Context, tenantID, employeeID, userID uuid.UUID) (*ent.Employee, error) {
+	list, err := s.Members(ctx, tenantID, tenantID.String(), platformauth.MemberKindStaff)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range list {
+		if m.AuthUserID == userID {
+			return s.employees.LinkLogin(ctx, tenantID, employeeID, m)
+		}
+	}
+	return nil, refuse.Because("This company has no such staff login.")
+}
+
 // Company brings one company's outlets, then its staff logins, into ERP. One member that fails is
-// logged and counted; the others still sync.
-func (s *Service) Company(ctx context.Context, tenantID uuid.UUID) (Result, error) {
+// logged and counted; the others still sync. With chosen logins only those come in, each as a new record.
+func (s *Service) Company(ctx context.Context, tenantID uuid.UUID, chosen ...uuid.UUID) (Result, error) {
 	list, err := s.Members(ctx, tenantID, tenantID.String(), platformauth.MemberKindStaff)
 	if err != nil {
 		return Result{}, err
+	}
+	if len(chosen) > 0 {
+		list = slices.DeleteFunc(list, func(m employees.AuthMember) bool { return !slices.Contains(chosen, m.AuthUserID) })
+		for i := range list {
+			list[i].Chosen = true
+		}
 	}
 	res := Result{Outcomes: map[employees.SyncOutcome]int{}}
 	// Outlets come first: a new employee is linked to the company's main one.
@@ -115,6 +148,8 @@ func (s *Service) Company(ctx context.Context, tenantID uuid.UUID) (Result, erro
 			res.Created++
 		case employees.SyncUpdated:
 			res.Updated++
+		case employees.SyncSameName:
+			res.Waiting++
 		default:
 			res.Skipped++
 		}
