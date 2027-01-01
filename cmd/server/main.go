@@ -64,6 +64,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/staffpurchase"
 	"github.com/Bengo-Hub/erp-api/internal/modules/staffsync"
 	"github.com/Bengo-Hub/erp-api/internal/modules/tasks"
+	"github.com/Bengo-Hub/erp-api/internal/modules/taxcards"
 	"github.com/Bengo-Hub/erp-api/internal/modules/training"
 	"github.com/Bengo-Hub/erp-api/internal/modules/workforce"
 	platformauth "github.com/Bengo-Hub/erp-api/internal/platform/auth"
@@ -445,8 +446,9 @@ func run() error {
 
 	// E-mails about pay: scheduled when papers are approved or somebody leaves, sent by a job, their
 	// outcome reported back by notifications-api. Finance approving the payout lets them go at once.
+	taxCardsSvc := taxcards.NewService(orm, payrollSettingsSvc)
 	payEmailsSvc := payemails.NewService(orm, log, employeesSvc, payrollSettingsSvc,
-		handlers.NewPayEmailFiles(documentsHandler, exitsHandler), cfg.Events.SourceService)
+		handlers.NewPayEmailFiles(documentsHandler, exitsHandler, taxCardsSvc), cfg.Events.SourceService)
 	payrollSvc.OnApproved(payEmailsSvc.Approved)
 	exitsSvc.OnClosed(func(ctx context.Context, tenantID, exitID uuid.UUID) {
 		payEmailsSvc.Approved(ctx, tenantID, payemails.KindExit, exitID)
@@ -455,6 +457,9 @@ func run() error {
 	documentsHandler.WithPayEmails(payEmailsSvc)
 	payEmailsHandler := handlers.NewPayEmailsHandler(log, orm, payEmailsSvc)
 	payEmailsSvc.Start(ctx)
+	// Yearly tax cards (P9): sent in January, with reminders to file before KRA's deadline.
+	taxCardsHandler := handlers.NewTaxCardsHandler(log, taxCardsSvc, payEmailsSvc, payrollSettingsSvc, documentsHandler)
+	payEmailsSvc.StartTaxSeason(ctx, payemails.TaxSeason{Notices: notices, Managers: rbacService, Permission: handlers.PermPayrollManage})
 	if natsConn != nil {
 		if err := consumers.NewPayEmailConsumer(log, payEmailsSvc, eventslib.NewIdempotencyStore(sqlDB)).Start(ctx, natsConn); err != nil {
 			log.Warn("pay e-mails consumer start failed", zap.Error(err))
@@ -615,6 +620,7 @@ func run() error {
 				reportsHandler.RegisterRoutes(erp)
 				documentsHandler.RegisterRoutes(erp)
 				payEmailsHandler.RegisterRoutes(erp)
+				taxCardsHandler.RegisterRoutes(erp)
 				businessHandler.RegisterRoutes(erp)
 				docTemplatesHandler.RegisterRoutes(erp) // inherited pay policy + document templates
 				docSharesHandler.RegisterRoutes(erp)    // share links for contracts and documents

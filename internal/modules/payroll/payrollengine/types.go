@@ -123,6 +123,9 @@ type EmployeeInput struct {
 	// PensionContribution is the monthly contribution to a registered pension/provident scheme
 	// (beyond NSSF). Deductible PRE-TAX up to min(30% of gross, actual, statutory cap).
 	PensionContribution decimal.Decimal
+	// NSSFInPensionLimit makes NSSF and the scheme share one limit (Income Tax Act s.22A(8)). The caller
+	// sets it from the month on which payroll follows that rule.
+	NSSFInPensionLimit bool
 	// MortgageInterest is monthly owner-occupier mortgage interest — an allowable PRE-TAX
 	// deduction up to the statutory monthly cap.
 	MortgageInterest decimal.Decimal

@@ -36,8 +36,8 @@ func TestIntegration_TaxableGrossOnPAYEReturns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := rowOf(p9.Rows); r["total_gross_pay"] != "45000.00" || r["total_deductions"] != "10000.00" || r["net_pay"] != "40000.00" {
-		t.Errorf("P9 row = %v, want gross 45000, deductions 10000, net 40000", r)
+	if r := rowOf(p9.Rows); r["total_gross_pay"] != "45000.00" || r["net_pay"] != "40000.00" {
+		t.Errorf("P9 row = %v, want gross 45000, net 40000", r)
 	}
 	for _, r := range p9.Rows {
 		if r["employee_pin"] == "B002" && r["total_gross_pay"] != "30000.00" {

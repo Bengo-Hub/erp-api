@@ -281,6 +281,7 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 			countEarning(&in, pre.levy.Flags(e.Code, "taxable"), e.Amount, true, true)
 		}
 		in.PensionablePay = pensionableFor(p.Period, in.PensionablePay)
+		in.NSSFInPensionLimit = !p.Period.Before(NSSFInPensionLimitFrom)
 		if nothingToPay(in, items) {
 			rep.leaveOut(emp, IssueNoSalary, noSalaryMessage(payType))
 			continue

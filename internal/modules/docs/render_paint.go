@@ -1,10 +1,6 @@
 package docs
 
-import (
-	"strings"
-
-	"github.com/go-pdf/fpdf"
-)
+import "github.com/go-pdf/fpdf"
 
 // Page geometry (A4 portrait, mm).
 const (
@@ -25,18 +21,8 @@ type painter struct {
 }
 
 func newPainter(pdf *fpdf.Fpdf, pal palette) *painter {
-	base := pdf.UnicodeTranslatorFromDescriptor("") // UTF-8 → cp1252 (core fonts are 256-glyph)
-	// The translator maps UTF-8 → cp1252 single bytes (≤0xFF), which core fonts render — including
-	// accented Latin-1 like "é" (Café) and punctuation like em-dash/×. We only sanitize INVALID UTF-8
-	// in the input first: a stray byte would decode to U+FFFD which the translator can't map, and
-	// passing malformed bytes to MultiCell/SplitText can panic. Translating already-valid UTF-8 never
-	// yields a wide byte, so no post-processing is needed — a prior version here ranged over the
-	// translator's output (a raw cp1252 byte string, not UTF-8) looking for runes above 0xFF, which
-	// misdecoded every translated non-ASCII byte as U+FFFD and corrupted it to "?" (dashes, ×, é, …).
-	tr := func(s string) string {
-		return base(strings.ToValidUTF8(s, ""))
-	}
-	return &painter{pdf: pdf, tr: tr, pal: pal}
+	// The result of tr is raw cp1252 bytes, not UTF-8: nothing may range over it as text.
+	return &painter{pdf: pdf, tr: fontText(pdf), pal: pal}
 }
 
 func (p *painter) setFill(c rgb) { p.pdf.SetFillColor(c.r, c.g, c.b) }

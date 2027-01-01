@@ -21,7 +21,7 @@ type Entry struct {
 	Kind        string     `json:"kind"`
 	ObjectID    uuid.UUID  `json:"object_id"`
 	EmployeeID  *uuid.UUID `json:"employee_id,omitempty"`
-	Period      string     `json:"payment_period"`
+	Period      string     `json:"payment_period"` // "2026-12", or "2026" for a tax card
 	Name        string     `json:"name"`
 	Number      string     `json:"employee_number,omitempty"`
 	Email       string     `json:"email"`
@@ -39,7 +39,11 @@ type Entry struct {
 }
 
 func entry(e *ent.PayEmail) Entry {
-	return Entry{ID: e.ID, Kind: e.Kind, ObjectID: e.ObjectID, EmployeeID: e.EmployeeID, Period: e.Period.UTC().Format("2006-01"),
+	period := "2006-01"
+	if ofYear(e.Kind) {
+		period = "2006"
+	}
+	return Entry{ID: e.ID, Kind: e.Kind, ObjectID: e.ObjectID, EmployeeID: e.EmployeeID, Period: e.Period.UTC().Format(period),
 		Name: e.RecipientName, Email: e.Email, Subject: e.Subject, Status: e.Status, Reason: e.Reason, Trigger: e.Trigger,
 		ScheduledAt: e.ScheduledAt, SentAt: e.SentAt, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 		CanCancel: e.Status == StatusScheduled, CanResend: e.Status != StatusScheduled && e.Status != StatusSending}
@@ -59,7 +63,7 @@ type HistoryFilter struct {
 func (s *Service) History(ctx context.Context, tenantID uuid.UUID, f HistoryFilter) ([]Entry, int, map[string]int, error) {
 	where := []predicate.PayEmail{payemail.TenantID(tenantID)}
 	if f.Month != nil {
-		where = append(where, payemail.Period(firstOfMonth(*f.Month)))
+		where = append(where, payemail.Period(firstOfMonth(*f.Month)), payemail.KindNotIn(yearly...))
 	}
 	if f.Kind != "" {
 		where = append(where, payemail.Kind(f.Kind))

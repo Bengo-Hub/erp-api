@@ -23,10 +23,14 @@ const (
 	PaperVoucher = "consultant_voucher"
 	PaperCasual  = "casual_payment"
 	PaperExit    = "exit_documents" // the papers of somebody who left
+	// PaperTaxCard is the yearly tax deduction card (P9), PaperTaxReminder the reminder to file the
+	// return, with the card again. Neither belongs to a month.
+	PaperTaxCard     = "tax_card"
+	PaperTaxReminder = "tax_reminder"
 )
 
 // Papers are all of them, in the order the screens show them.
-var Papers = []string{PaperPayslip, PaperFinal, PaperVoucher, PaperCasual, PaperExit}
+var Papers = []string{PaperPayslip, PaperFinal, PaperVoucher, PaperCasual, PaperExit, PaperTaxCard, PaperTaxReminder}
 
 // PayEmails is how a company sends payslips and the other papers about pay.
 type PayEmails struct {
@@ -44,13 +48,15 @@ type PayEmails struct {
 	SignName string `json:"sign_name"`
 	SignRole string `json:"sign_role"`
 
-	Regular    EmailText `json:"regular"`
-	Casual     EmailText `json:"casual"`
-	Intern     EmailText `json:"intern"`
-	FinalPay   EmailText `json:"final_pay"`
-	Consultant EmailText `json:"consultant"`
-	CasualWork EmailText `json:"casual_work"`
-	ExitPapers EmailText `json:"exit_papers"`
+	Regular     EmailText `json:"regular"`
+	Casual      EmailText `json:"casual"`
+	Intern      EmailText `json:"intern"`
+	FinalPay    EmailText `json:"final_pay"`
+	Consultant  EmailText `json:"consultant"`
+	CasualWork  EmailText `json:"casual_work"`
+	ExitPapers  EmailText `json:"exit_papers"`
+	TaxCard     EmailText `json:"tax_card"`
+	TaxReminder EmailText `json:"tax_reminder"`
 }
 
 // EmailText is the wording of one kind of e-mail. EmailPlaceholders are filled in for each person.
@@ -60,7 +66,7 @@ type EmailText struct {
 }
 
 // EmailPlaceholders are the words a text can use, in the order the screen offers them.
-var EmailPlaceholders = []string{"{{first_name}}", "{{month}}", "{{company}}", "{{amount}}", "{{last_day}}", "{{work}}"}
+var EmailPlaceholders = []string{"{{first_name}}", "{{month}}", "{{company}}", "{{amount}}", "{{last_day}}", "{{work}}", "{{year}}", "{{deadline}}"}
 
 // DefaultPayEmails is the built-in wording: what is attached, what to do when it is wrong, and a word
 // of thanks. Every company can write its own.
@@ -107,13 +113,26 @@ func DefaultPayEmails() PayEmails {
 				"Please keep them safe. A new employer, a bank or a government office may ask for them. If a name, a date or your job title is not right, reply to this email and we will correct it.\n\n" +
 				"Thank you for everything you did here. We wish you success in what comes next.",
 		},
+		TaxCard: EmailText{
+			Subject: "Your P9 for {{year}}",
+			Message: "Your tax deduction card (P9) for {{year}} is attached. It shows your pay for each month and the tax we paid to KRA for you. You need it to file your income tax return on iTax.\n\n" +
+				"Please file by {{deadline}}. Everybody with a KRA PIN files a return, also when no tax was due. If you worked somewhere else in {{year}} too, ask that employer for their P9 and use both.\n\n" +
+				"If a figure does not match your payslips, reply to this email before you file.",
+		},
+		TaxReminder: EmailText{
+			Subject: "File your {{year}} tax return by {{deadline}}",
+			Message: "This is a reminder that your income tax return for {{year}} is due by {{deadline}}. KRA charges a penalty for a late return, also when no tax is owed.\n\n" +
+				"Your P9 is attached again. Its figures go into your return on iTax.\n\n" +
+				"If you have filed already, thank you. Tick \"I have filed\" next to your P9 in the ERP, and we will not remind you again.",
+		},
 	}
 }
 
 // Texts are the wordings by the name the setting stores them under.
 func (p PayEmails) Texts() map[string]EmailText {
 	return map[string]EmailText{"regular": p.Regular, "casual": p.Casual, "intern": p.Intern, "final_pay": p.FinalPay,
-		"consultant": p.Consultant, "casual_work": p.CasualWork, "exit_papers": p.ExitPapers}
+		"consultant": p.Consultant, "casual_work": p.CasualWork, "exit_papers": p.ExitPapers,
+		"tax_card": p.TaxCard, "tax_reminder": p.TaxReminder}
 }
 
 // SendsAlone reports whether a paper goes out by itself once it is approved.

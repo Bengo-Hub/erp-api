@@ -23,6 +23,11 @@ func pensionableFor(period time.Time, pensionable decimal.Decimal) decimal.Decim
 	return pensionable
 }
 
+// NSSFInPensionLimitFrom is the first payroll month in which NSSF and a pension scheme share the monthly
+// limit of the pension deduction, as Income Tax Act s.22A(8) has it. Before, each was deducted on its
+// own. Earlier months keep that, so a re-run of a paid month does not change.
+var NSSFInPensionLimitFrom = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+
 // countEarning applies an earning's levy flags to the engine input. inGross says whether the
 // amount is part of gross pay (a taxable earning) or paid outside it (a tax-free one): a levy that
 // leaves out an earning in gross lowers its base, a levy that counts an earning outside gross

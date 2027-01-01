@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/employees"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/taxcards"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
@@ -76,6 +77,7 @@ type Service struct {
 	log      *zap.Logger
 	staff    Staff
 	settings *payrollsettings.Service
+	cards    *taxcards.Service
 	files    Files
 	source   string // the outbox source, "erp"
 	wake     chan struct{}
@@ -83,8 +85,10 @@ type Service struct {
 }
 
 func NewService(orm *ent.Client, log *zap.Logger, staff Staff, settings *payrollsettings.Service, files Files, source string) *Service {
-	return &Service{orm: orm, log: log.Named("pay_emails"), staff: staff, settings: settings, files: files, source: source,
+	s := &Service{orm: orm, log: log.Named("pay_emails"), staff: staff, settings: settings, files: files, source: source,
 		wake: make(chan struct{}, 1), now: func() time.Time { return time.Now().UTC() }}
+	s.cards = taxcards.NewService(orm, settings).WithClock(func() time.Time { return s.now() })
+	return s
 }
 
 // Ref names one paper.
@@ -212,7 +216,7 @@ func (s *Service) schedule(ctx context.Context, tenantID uuid.UUID, items []Item
 			case !it.Ready:
 				leave(it, it.NotReady)
 				continue
-			case old != nil && p.trigger == ByRules:
+			case old != nil && p.trigger == ByRules && !p.again:
 				leave(it, already(old))
 				continue
 			case old != nil && old.Status == StatusScheduled:
@@ -311,7 +315,7 @@ func (s *Service) latest(ctx context.Context, orm *ent.Client, tenantID uuid.UUI
 
 // SendNow lets the waiting e-mails of a month go at once.
 func (s *Service) SendNow(ctx context.Context, tenantID uuid.UUID, month time.Time) (int, error) {
-	return s.release(ctx, payemail.TenantID(tenantID), payemail.Period(firstOfMonth(month)))
+	return s.release(ctx, payemail.TenantID(tenantID), payemail.Period(firstOfMonth(month)), payemail.KindNotIn(yearly...))
 }
 
 // ReleaseBatch lets the waiting automatic e-mails of a payroll go: finance has approved its payout. It

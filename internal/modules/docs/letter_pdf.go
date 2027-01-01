@@ -52,7 +52,7 @@ func letterPDF(l Letter, body string, logo []byte, logoType string) ([]byte, err
 	pdf.SetTitle(l.Title, true)
 	pdf.SetAuthor(l.Company, true)
 	pdf.AddPage()
-	w := &letterWriter{pdf: pdf, tr: pdf.UnicodeTranslatorFromDescriptor(""), size: letterSize}
+	w := &letterWriter{pdf: pdf, tr: fontText(pdf), size: letterSize}
 	w.accent.r, w.accent.g, w.accent.b = letterColour(l.PrimaryColor)
 	w.letterhead(l, logo, logoType)
 	w.write(body)

@@ -171,6 +171,25 @@ func TestIntegration_AssignedComponentsInRun(t *testing.T) {
 			r.PensionDeduction, r.OtherDeductions, r.DeductionsBeforeTax, r.TaxablePay)
 	}
 
+	// From January 2027 NSSF and the scheme share the limit of 30,000; December keeps both in full.
+	e := client.Employee.Create().SetTenantID(tenant).SetFirstName("Eshe").SaveX(ctx)
+	client.SalaryDetails.Create().SetTenantID(tenant).SetEmployeeID(e.ID).SetMonthlySalary(d("200000")).SaveX(ctx)
+	assign(e.ID, payrollsettings.AssignmentInput{ComponentID: pension, Amount: dec("40000"), Reference: "P-2"})
+	for year, m := range map[int]time.Month{2026: time.December, 2027: time.January} {
+		out, err := svc.Run(ctx, RunParams{TenantID: tenant, Period: time.Date(year, m, 1, 0, 0, 0, 0, time.UTC), EmployeeIDs: []uuid.UUID{e.ID}})
+		if err != nil || len(out) != 1 {
+			t.Fatalf("pension run of %d = %v %v", year, out, err)
+		}
+		r, limit := out[0].Result, d("30000")
+		nssf := r.NSSFEmployeeTier1.Add(r.NSSFEmployeeTier2)
+		if year == 2027 {
+			limit = limit.Sub(nssf)
+		}
+		if !nssf.IsPositive() || !r.PensionDeduction.Equal(limit) {
+			t.Errorf("%s %d: NSSF %s and %s of the scheme deducted, want %s", m, year, nssf, r.PensionDeduction, limit)
+		}
+	}
+
 	// November: the SACCO assignment ended in October and HELB starts.
 	nov := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	if _, err := svc.Run(ctx, RunParams{TenantID: tenant, Period: nov, Persist: true, EmployeeIDs: []uuid.UUID{a.ID}}); err != nil {

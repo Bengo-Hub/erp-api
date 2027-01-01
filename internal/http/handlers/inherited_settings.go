@@ -94,6 +94,8 @@ func registerPayRules(r chi.Router, log *zap.Logger, svc *payrollsettings.Servic
 		load: svc.AttendancePay, save: svc.SaveAttendancePay, reset: svc.ResetAttendancePay}.register(r, "/attendance-pay")
 	inheritedSetting[payrollsettings.PayEmails]{log: log, what: "the e-mails about pay", system: svc.SystemTenant(), view: view, manage: manage,
 		load: svc.PayEmails, save: svc.SavePayEmails, reset: svc.ResetPayEmails}.register(r, "/pay-emails")
+	inheritedSetting[payrollsettings.TaxCards]{log: log, what: "the yearly tax cards", system: svc.SystemTenant(), view: view, manage: manage,
+		load: svc.TaxCards, save: svc.SaveTaxCards, reset: svc.ResetTaxCards}.register(r, "/tax-cards")
 }
 
 // ChecklistsHandler serves /api/v1/hrm/checklists: the lists for joiners and leavers.

@@ -433,13 +433,18 @@ func applyPAYE(res *PayslipResult, cfg Config, in EmployeeInput) error {
 	// so they do NOT alter net pay here. Each is gated on its cap being configured, so a zero-value
 	// Config (no reliefs resolved) leaves taxable pay exactly as before.
 	//
-	// Deductible pension (s.22A): min(actual, statutory monthly cap, 30% of pensionable pay).
+	// Deductible pension (s.22A): min(actual, statutory monthly cap, 30% of pensionable pay). NSSF
+	// counts towards the same limit (s.22A(8)) and has come off already, so the scheme gets what is left.
 	if in.PensionContribution.IsPositive() && cfg.PensionReliefCap.IsPositive() {
 		pensionable := in.PensionablePay
 		if !pensionable.IsPositive() {
 			pensionable = res.GrossPay
 		}
-		pension := minDec(in.PensionContribution, cfg.PensionReliefCap, pensionable.Mul(pct30))
+		limit := minDec(cfg.PensionReliefCap, pensionable.Mul(pct30))
+		if in.NSSFInPensionLimit {
+			limit = decimal.Max(decimal.Zero, limit.Sub(res.NSSFEmployeeTier1).Sub(res.NSSFEmployeeTier2))
+		}
+		pension := minDec(in.PensionContribution, limit)
 		res.PensionDeduction = round2(pension)
 		taxable = taxable.Sub(pension)
 	}

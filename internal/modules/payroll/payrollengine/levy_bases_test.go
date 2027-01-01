@@ -60,3 +60,37 @@ func TestPensionCapOnPensionablePay(t *testing.T) {
 		t.Errorf("without pensionable pay: %s, want 18000 (30%% of gross)", res.PensionDeduction)
 	}
 }
+
+// Income Tax Act s.22A(8): NSSF counts as a contribution to a registered fund, so NSSF and the scheme
+// together are deducted up to the limit, and NSSF itself is never cut.
+func TestNSSFSharesThePensionLimit(t *testing.T) {
+	cfg := KRADefaults()
+	cfg.PensionReliefCap = d("30000")
+	for name, c := range map[string]struct{ gross, scheme, both string }{
+		"above the fixed limit": {"200000", "40000", "30000"},
+		"above 30% of the pay":  {"50000", "20000", "15000"},
+		"below both":            {"100000", "5000", ""},
+	} {
+		in := EmployeeInput{GrossPay: d(c.gross), TaxCategory: "primary", PensionContribution: d(c.scheme)}
+		apart, err := Compute(cfg, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.NSSFInPensionLimit = true
+		res, err := Compute(cfg, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nssf := res.NSSFEmployeeTier1.Add(res.NSSFEmployeeTier2)
+		want := nssf.Add(d(c.scheme))
+		if c.both != "" {
+			want = d(c.both)
+		}
+		if got := nssf.Add(res.PensionDeduction); !nssf.IsPositive() || !got.Equal(want) {
+			t.Errorf("%s: NSSF and scheme deduct %s, want %s", name, got, want)
+		}
+		if more := res.TaxablePay.Sub(apart.TaxablePay); !more.Equal(apart.PensionDeduction.Sub(res.PensionDeduction)) {
+			t.Errorf("%s: taxable pay differs by %s", name, more)
+		}
+	}
+}

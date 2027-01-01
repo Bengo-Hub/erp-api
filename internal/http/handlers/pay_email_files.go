@@ -18,6 +18,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/doctemplates"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payemails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
+	"github.com/Bengo-Hub/erp-api/internal/modules/taxcards"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
@@ -25,10 +26,11 @@ import (
 type PayEmailFiles struct {
 	docs  *DocumentsHandler
 	exits *ExitsHandler
+	cards *taxcards.Service
 }
 
-func NewPayEmailFiles(d *DocumentsHandler, e *ExitsHandler) PayEmailFiles {
-	return PayEmailFiles{docs: d, exits: e}
+func NewPayEmailFiles(d *DocumentsHandler, e *ExitsHandler, cards *taxcards.Service) PayEmailFiles {
+	return PayEmailFiles{docs: d, exits: e, cards: cards}
 }
 
 const pdfMime = "application/pdf"
@@ -56,6 +58,16 @@ func (f PayEmailFiles) Files(ctx context.Context, tenantID uuid.UUID, it payemai
 		return []payemails.File{{Name: safeFilename("payment advice "+it.Name, "pdf"), Mime: pdfMime, Title: "Payment advice", Body: body}}, err
 	case payemails.KindExit:
 		return f.leaver(ctx, tenantID, it)
+	case payemails.KindTaxCard, payemails.KindTaxReminder:
+		cards, err := f.cards.ByID(ctx, tenantID, it.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(cards) == 0 {
+			return nil, refuse.Because("there is no pay on record for %d", it.Month.Year())
+		}
+		file, err := f.docs.taxCardFile(ctx, tenantID, cards[0])
+		return []payemails.File{file}, err
 	}
 	return nil, refuse.Because("there is no file for this kind of email")
 }
@@ -79,8 +91,8 @@ func (f PayEmailFiles) payslip(ctx context.Context, tenantID uuid.UUID, p *ent.P
 	return payemails.File{Name: safeFilename(title+" "+it.Name, "pdf"), Mime: mime, Title: title, Body: body}, nil
 }
 
-// leaver is the certificate of service and, once it is approved, the final payslip. The certificate is
-// the person's by law, so it waits for nothing but its own facts.
+// leaver is the certificate of service and, once the final pay is approved, the final payslip and the tax
+// card of the year. The certificate is the person's by law, so it waits for nothing but its own facts.
 func (f PayEmailFiles) leaver(ctx context.Context, tenantID uuid.UUID, it payemails.Item) ([]payemails.File, error) {
 	c, err := f.exits.svc.Certificate(ctx, tenantID, it.ID)
 	if err != nil {
@@ -115,7 +127,16 @@ func (f PayEmailFiles) leaver(ctx context.Context, tenantID uuid.UUID, it payema
 	if err != nil {
 		return nil, err
 	}
-	return append(out, slip), nil
+	out = append(out, slip)
+	cards, err := f.cards.Of(ctx, tenantID, x.LastWorkingDay.Year(), x.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	if len(cards) == 0 || !cards[0].Ready {
+		return out, nil
+	}
+	card, err := f.docs.taxCardFile(ctx, tenantID, cards[0])
+	return append(out, card), err
 }
 
 // wageUnits is how a payment advice counts the work.

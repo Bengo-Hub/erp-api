@@ -140,8 +140,12 @@ func idChunks(ids []uuid.UUID) [][]uuid.UUID {
 // report). Only those employees are loaded, not every employee the tenant ever had, so a
 // report's cost follows its own period's payroll, not the tenant's history.
 func (s *Service) employeeMap(ctx context.Context, tenantID uuid.UUID, slips ...[]*ent.Payslip) (map[uuid.UUID]*ent.Employee, error) {
+	return s.employeesByID(ctx, tenantID, slipEmployeeIDs(slips...))
+}
+
+func (s *Service) employeesByID(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]*ent.Employee, error) {
 	m := map[uuid.UUID]*ent.Employee{}
-	for _, chunk := range idChunks(slipEmployeeIDs(slips...)) {
+	for _, chunk := range idChunks(ids) {
 		rows, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.IDIn(chunk...)).All(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("reports: load employees: %w", err)

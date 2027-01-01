@@ -25,6 +25,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/payemails"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/taxcards"
 )
 
 // The page "E-mail pay slips" from its first load to the sent e-mail, with the real files.
@@ -44,7 +45,7 @@ func TestIntegration_PayEmailRoutes(t *testing.T) {
 	staff, set := employees.NewService(client), payrollsettings.NewService(client, uuid.New())
 	pay := payroll.NewService(client, set)
 	documents := NewDocumentsHandler(zap.NewNop(), client, nil, pay, &docs.DocumentService{}, nil)
-	files := NewPayEmailFiles(documents, nil)
+	files := NewPayEmailFiles(documents, nil, taxcards.NewService(client, set))
 	svc := payemails.NewService(client, zap.NewNop(), staff, set, files, "erp")
 	documents.WithPayEmails(svc)
 	h := NewPayEmailsHandler(zap.NewNop(), client, svc)

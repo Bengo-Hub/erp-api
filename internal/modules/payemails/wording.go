@@ -34,6 +34,10 @@ func TextFor(set payrollsettings.PayEmails, it Item) payrollsettings.EmailText {
 		return set.CasualWork
 	case KindExit:
 		return set.ExitPapers
+	case KindTaxCard:
+		return set.TaxCard
+	case KindTaxReminder:
+		return set.TaxReminder
 	}
 	switch strings.ToLower(strings.TrimSpace(it.Employment)) {
 	case employees.EmploymentCasual:
@@ -53,9 +57,13 @@ func write(set payrollsettings.PayEmails, company string, it Item, subject, mess
 	if it.LastDay != nil {
 		lastDay = it.LastDay.Format("2 January 2006")
 	}
+	year, deadline := it.Month.Format("2006"), "the filing deadline"
+	if !it.Deadline.IsZero() {
+		deadline = it.Deadline.Format("2 January 2006")
+	}
 	first, _, _ := strings.Cut(strings.TrimSpace(it.Name), " ")
 	fill := strings.NewReplacer("{{first_name}}", first, "{{month}}", month, "{{company}}", company,
-		"{{amount}}", amount, "{{last_day}}", lastDay, "{{work}}", cmp.Or(it.Work, "your work"))
+		"{{amount}}", amount, "{{last_day}}", lastDay, "{{work}}", cmp.Or(it.Work, "your work"), "{{year}}", year, "{{deadline}}", deadline)
 	out := Written{Subject: fill.Replace(cmp.Or(subject, text.Subject)), Message: fill.Replace(cmp.Or(message, text.Message))}
 
 	l := &out.Letter
@@ -70,6 +78,9 @@ func write(set payrollsettings.PayEmails, company string, it Item, subject, mess
 	case KindCasual:
 		fact("Work", it.Work)
 	case KindExit:
+	case KindTaxCard, KindTaxReminder:
+		fact("Year of income", year)
+		fact("File your return by", deadline)
 	default:
 		fact("Month", month)
 	}
@@ -78,7 +89,7 @@ func write(set payrollsettings.PayEmails, company string, it Item, subject, mess
 	if it.LastDay != nil {
 		fact("Last working day", lastDay)
 	}
-	if set.ShowAmount && it.Kind != KindExit {
+	if set.ShowAmount && it.Kind != KindExit && !ofYear(it.Kind) {
 		fact("Amount paid to you", amount)
 	}
 	l.Note = "This email and its files are meant for " + cmp.Or(it.Name, "the person named above") + ". If they reached you by mistake, please delete them and tell us."
@@ -100,6 +111,11 @@ func (s *Service) Preview(ctx context.Context, tenantID uuid.UUID, ref Ref, empl
 		}
 		if len(items) > 0 {
 			it = items[0]
+		}
+	} else if ofYear(it.Kind) {
+		it.Month = firstOfYear(s.now().Year() - 1)
+		if it.Deadline, err = s.filingDeadline(ctx, tenantID, it.Month.Year()); err != nil {
+			return Written{}, err
 		}
 	}
 	out := write(set.Value, s.company(ctx, tenantID), it, strings.TrimSpace(subject), strings.TrimSpace(message))
@@ -131,6 +147,8 @@ func fileTitles(it Item) []string {
 		return []string{"Certificate of service", "Final payslip"}
 	case KindFinal:
 		return []string{"Final payslip for " + month}
+	case KindTaxCard, KindTaxReminder:
+		return []string{TaxCardTitle(it.Month.Year())}
 	}
 	return []string{"Payslip for " + month}
 }

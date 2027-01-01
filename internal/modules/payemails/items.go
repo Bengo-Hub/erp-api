@@ -33,6 +33,9 @@ const (
 	KindVoucher = payrollsettings.PaperVoucher
 	KindCasual  = payrollsettings.PaperCasual
 	KindExit    = payrollsettings.PaperExit
+
+	KindTaxCard     = payrollsettings.PaperTaxCard
+	KindTaxReminder = payrollsettings.PaperTaxReminder
 )
 
 // Kinds are all of them, in the order the screens show them.
@@ -52,8 +55,9 @@ type Item struct {
 	Employment string          `json:"employment_type,omitempty"`
 	Amount     decimal.Decimal `json:"amount"`
 	Currency   string          `json:"currency"`
-	Month      time.Time       `json:"-"`
+	Month      time.Time       `json:"-"` // for a tax card January of its year
 	LastDay    *time.Time      `json:"-"`
+	Deadline   time.Time       `json:"-"`                   // the last day to file, of a tax card
 	Work       string          `json:"work,omitempty"`      // what a casual payment is for
 	Reference  string          `json:"reference,omitempty"` // the number of a voucher
 	Ready      bool            `json:"ready"`
@@ -74,13 +78,15 @@ type source func(s *Service, ctx context.Context, tenantID uuid.UUID, q query) (
 var sources = map[string]source{
 	KindPayslip: (*Service).payslips, KindFinal: (*Service).payslips,
 	KindVoucher: (*Service).vouchers, KindCasual: (*Service).casuals, KindExit: (*Service).exits,
+	KindTaxCard: (*Service).taxCards, KindTaxReminder: (*Service).taxReminders,
 }
 
-// Papers lists what the people paid in a month can be sent, of one kind or of all.
+// Papers lists what the people paid in a month can be sent, of one kind or of all. Tax cards are about a
+// year and have a list of their own.
 func (s *Service) Papers(ctx context.Context, tenantID uuid.UUID, month time.Time, kind string, who people.Filter) ([]Item, error) {
 	var out []Item
 	for _, k := range Kinds {
-		if k == KindFinal || kind != "" && kind != k && !(k == KindPayslip && kind == KindFinal) {
+		if ofYear(k) || k == KindFinal || kind != "" && kind != k && !(k == KindPayslip && kind == KindFinal) {
 			continue // final payslips come with the payslips
 		}
 		items, err := sources[k](s, ctx, tenantID, query{month: month, people: who})
