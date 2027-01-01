@@ -293,8 +293,41 @@ func (s *Service) CheckIn(ctx context.Context, tenantID uuid.UUID, in CheckInInp
 // sourceManual is a clock-in or clock-out HR typed in for somebody.
 const sourceManual = "manual"
 
+// CheckOutAt is CheckOut with the time the way somebody types it: "HH:MM" in local time on the day of the
+// record, or the day after when that is before the clock-in. A full RFC 3339 time works too, and nothing
+// means now.
+func (s *Service) CheckOutAt(ctx context.Context, tenantID, recordID uuid.UUID, typed string) (*ent.AttendanceRecord, error) {
+	now := time.Now().UTC()
+	at, err := now, error(nil)
+	if typed != "" {
+		at, err = time.Parse(time.RFC3339, typed)
+	}
+	if err != nil {
+		rec, rerr := s.orm.AttendanceRecord.Query().Where(attendancerecord.TenantID(tenantID), attendancerecord.ID(recordID)).Only(ctx)
+		if rerr != nil {
+			return nil, fmt.Errorf("attendance: load record: %w", rerr)
+		}
+		zones, zerr := s.loadZones(ctx, tenantID)
+		if zerr != nil {
+			return nil, fmt.Errorf("attendance: zones: %w", zerr)
+		}
+		var ok bool
+		if at, ok = clockOn(rec.Date, typed, zones.For(rec.OutletID)); !ok {
+			return nil, refuse.Because("Enter the clock-out as a time, for example 17:30.")
+		}
+		if rec.CheckIn != nil && at.Before(*rec.CheckIn) {
+			at = at.Add(24 * time.Hour)
+		}
+	}
+	if at.After(now.Add(time.Minute)) {
+		return nil, refuse.Because("That time has not come yet. Enter when the person left.")
+	}
+	return s.CheckOut(ctx, tenantID, recordID, at.UTC())
+}
+
 // CheckOut records a check-out HR types in and computes regular/overtime hours, early leave and
-// half-day. Like a typed check-in it only fills a gap.
+// half-day. Like a typed check-in it only fills a gap, and a time on another day is no clock-out of this
+// one.
 func (s *Service) CheckOut(ctx context.Context, tenantID, recordID uuid.UUID, checkOut time.Time) (*ent.AttendanceRecord, error) {
 	return s.CheckOutWith(ctx, tenantID, recordID, checkOut, map[string]any{metaOutSource: sourceManual})
 }
@@ -309,8 +342,13 @@ func (s *Service) CheckOutWith(ctx context.Context, tenantID, recordID uuid.UUID
 	if rec.CheckIn == nil {
 		return nil, fmt.Errorf("attendance: cannot check out without a check-in")
 	}
-	if extra[metaOutSource] == sourceManual && rec.CheckOut != nil {
-		return nil, refuse.Because("This person already clocked out that day. Request a correction to change the time.")
+	if extra[metaOutSource] == sourceManual {
+		if rec.CheckOut != nil {
+			return nil, refuse.Because("This person already clocked out that day. Request a correction to change the time.")
+		}
+		if checkOut.Sub(*rec.CheckIn) > openTooLong {
+			return nil, refuse.Because("That is more than %d hours after the clock-in. Enter the time the person left that day.", int(openTooLong.Hours()))
+		}
 	}
 	if checkOut.Before(*rec.CheckIn) {
 		return nil, fmt.Errorf("attendance: check_out before check_in")

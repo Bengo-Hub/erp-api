@@ -66,6 +66,10 @@ func TestNobodyKeepsTheirOwnAttendance(t *testing.T) {
 	if code, body := selfCall(h, http.MethodPost, "/hrm/attendance/records/"+uuid.NewString()+"/answer-flag", `{"at_work":true}`, tenant); code != http.StatusNotFound {
 		t.Errorf("a record that is not there: %d %v", code, body)
 	}
+	unreadable := fmt.Sprintf(`{"employee_id":%q,"check_in":"eight"}`, other.ID)
+	if code, body := selfCall(h, http.MethodPost, "/hrm/attendance/records/check-in", unreadable, tenant); code != http.StatusBadRequest {
+		t.Errorf("a check-in nobody can read: %d %v", code, body)
+	}
 	if code, body := selfCall(h, http.MethodGet, "/hrm/attendance/records?review=nonsense", "", tenant); code != http.StatusBadRequest {
 		t.Errorf("an unknown filter: %d %v", code, body)
 	}

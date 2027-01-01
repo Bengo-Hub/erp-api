@@ -128,9 +128,12 @@ Two kinds of days are paid although something about them is open. `GET /hrm/atte
 
 - `flagged`: clocked in or out away from work, or without the photo the station asks for.
   `POST /hrm/attendance/records/{id}/answer-flag` `{at_work, note}` settles it. `at_work: false` takes the clock-in back,
-  so the day counts as absent; the times stay in `corrections[]`, and the person can still ask for a correction.
+  so the day counts as absent; the times stay in `corrections[]`, and the person gets a message (`hrm.clock_in_refused`)
+  and can still ask for a correction.
 - `no_clock_out`: clocked in more than 16 hours ago and never out. The day is paid in full, because only a clock-out
-  shows that it was cut short. HR types the time in or approves a correction.
+  shows that it was cut short. HR types the time in (`/records/{id}/check-out` `{check_out: "17:30"}`, local time) or
+  approves a correction. A time more than 16 hours after the clock-in, or one that has not come yet, is refused, so a
+  clock-out entered a day late cannot add a night of work.
 
 A typed clock-in or clock-out (`/records/check-in`, `/records/{id}/check-out`) only fills a gap. Changing a time that is
 there takes a correction, which keeps both values. For their own record a manager cannot type a time, answer a flag, mark

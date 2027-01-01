@@ -24,6 +24,8 @@ type Service struct {
 	log *zap.Logger
 	// approvals routes regularisations and overtime requests (corrections.go); nil until wired.
 	approvals ApprovalEngine
+	// notices tells a person about a decision on their day; nil sends nothing.
+	notices *events.Notifications
 	// systemTenant owns the platform's national holidays every tenant inherits (uuid.Nil: none).
 	systemTenant uuid.UUID
 }
@@ -41,6 +43,9 @@ func (s *Service) publicHolidays(ctx context.Context, tenantID uuid.UUID, from, 
 
 // WithPublisher enables attendance events (punch received, record updated) via the outbox.
 func (s *Service) WithPublisher(p *events.Publisher) *Service { s.pub = p; return s }
+
+// WithNotices sends people a message when a manager does not accept their clock-in.
+func (s *Service) WithNotices(n *events.Notifications) *Service { s.notices = n; return s }
 
 // WithLogger sets the logger used by the device ingest and the background jobs.
 func (s *Service) WithLogger(l *zap.Logger) *Service {

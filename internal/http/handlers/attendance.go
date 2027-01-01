@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -276,9 +277,12 @@ func (h *AttendanceHandler) CheckIn(w http.ResponseWriter, r *http.Request) {
 	date, _ := parseDate(b.Date)
 	checkIn := time.Now().UTC()
 	if b.CheckIn != "" {
-		if t, perr := time.Parse(time.RFC3339, b.CheckIn); perr == nil {
-			checkIn = t.UTC()
+		t, perr := time.Parse(time.RFC3339, b.CheckIn)
+		if perr != nil || t.After(checkIn.Add(time.Minute)) {
+			writeError(w, http.StatusBadRequest, "bad_request", "check_in must be a full date and time that has passed")
+			return
 		}
+		checkIn = t.UTC()
 	}
 	in := attendance.CheckInInput{
 		EmployeeID: empID, Date: date, CheckIn: checkIn, Source: "manual",
@@ -299,9 +303,11 @@ func (h *AttendanceHandler) CheckIn(w http.ResponseWriter, r *http.Request) {
 }
 
 type checkOutBody struct {
-	CheckOut string `json:"check_out"`
+	CheckOut string `json:"check_out"` // "HH:MM" local time or RFC 3339; empty means now
 }
 
+// CheckOut types in the clock-out of somebody who forgot it.
+// POST /hrm/attendance/records/{id}/check-out {check_out}
 func (h *AttendanceHandler) CheckOut(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permAttendanceManage) {
@@ -316,14 +322,11 @@ func (h *AttendanceHandler) CheckOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b checkOutBody
-	_ = json.NewDecoder(r.Body).Decode(&b)
-	checkOut := time.Now().UTC()
-	if b.CheckOut != "" {
-		if t, perr := time.Parse(time.RFC3339, b.CheckOut); perr == nil {
-			checkOut = t.UTC()
-		}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
 	}
-	row, err := h.svc.CheckOut(r.Context(), scope.TenantID, id, checkOut)
+	row, err := h.svc.CheckOutAt(r.Context(), scope.TenantID, id, b.CheckOut)
 	if err != nil {
 		writeAttendanceError(w, "checkout_failed", err)
 		return

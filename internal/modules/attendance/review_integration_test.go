@@ -3,6 +3,8 @@ package attendance
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +12,8 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
+	"github.com/Bengo-Hub/erp-api/internal/ent/outboxevent"
+	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 )
 
 // A clock-in from a phone nobody can place waits for an answer, and the day is not paid when the answer
@@ -18,7 +22,10 @@ func TestIntegration_DaysToReview(t *testing.T) {
 	client := testClient(t)
 	ctx := context.Background()
 	tenant := uuid.New()
-	svc := NewService(client).WithSystemTenant(uuid.New())
+	svc := NewService(client).WithSystemTenant(uuid.New()).WithNotices(events.NewNotifications(events.NewPublisher(client, "erp")))
+	messages := func() []*ent.OutboxEvent {
+		return client.OutboxEvent.Query().Where(outboxevent.TenantID(tenant)).AllX(ctx)
+	}
 	add := func(name string) *ent.Employee {
 		return client.Employee.Create().SetTenantID(tenant).SetFirstName(name).SaveX(ctx)
 	}
@@ -85,8 +92,19 @@ func TestIntegration_DaysToReview(t *testing.T) {
 		t.Fatalf("a day before the person joined: %v", got)
 	}
 
-	if _, err := svc.CheckOut(ctx, tenant, open.ID, came.Add(8*time.Hour)); err != nil {
+	// A forgotten clock-out is a time of that day. The moment somebody notices it would add days of work.
+	for _, typed := range []string{"", "half five", time.Now().Add(time.Hour).Format(time.RFC3339)} {
+		if _, err := svc.CheckOutAt(ctx, tenant, open.ID, typed); !isRefusal(err) {
+			t.Fatalf("clock-out %q: %v", typed, err)
+		}
+	}
+	left := came.Add(8 * time.Hour).Truncate(time.Minute)
+	row, err := svc.CheckOutAt(ctx, tenant, open.ID, left.In(nairobi(t)).Format("15:04"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if row.CheckOut == nil || !row.CheckOut.Equal(left) {
+		t.Fatalf("clocked out at %v, want %s", row.CheckOut, left)
 	}
 	if _, err := svc.CheckOut(ctx, tenant, open.ID, came.Add(9*time.Hour)); !isRefusal(err) {
 		t.Fatalf("a typed check-out over a clock-out: %v", err)
@@ -111,7 +129,12 @@ func TestIntegration_DaysToReview(t *testing.T) {
 		t.Fatalf("still to look at: %+v", got)
 	}
 
-	// The answer is yes: the day stays as it was.
+	// The person hears about it, once.
+	if sent := messages(); len(sent) != 1 || !strings.Contains(fmt.Sprintf("%s", sent[0].Payload), "so the day counts as absent. Reason: At home.") {
+		t.Fatalf("messages: %s", sent)
+	}
+
+	// The answer is yes: the day stays as it was and nobody is written to.
 	flagged := client.AttendanceRecord.Create().SetTenantID(tenant).SetEmployeeID(asha.ID).SetDate(day).SetCheckIn(came).
 		SetStatus(attendancerecord.StatusPresent).SetMetadata(map[string]any{metaFlagged: true}).SaveX(ctx)
 	if got, err := svc.AnswerFlag(ctx, tenant, flagged.ID, FlagAnswer{AtWork: true}); err != nil || got.CheckIn == nil || got.Status != attendancerecord.StatusPresent {
@@ -119,5 +142,8 @@ func TestIntegration_DaysToReview(t *testing.T) {
 	}
 	if _, err := svc.AnswerFlag(ctx, uuid.New(), flagged.ID, FlagAnswer{AtWork: true}); !ent.IsNotFound(err) {
 		t.Fatalf("another company's record: %v", err)
+	}
+	if sent := messages(); len(sent) != 1 {
+		t.Fatalf("%d messages, want the one about the refused day", len(sent))
 	}
 }

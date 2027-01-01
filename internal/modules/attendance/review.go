@@ -10,12 +10,14 @@ import (
 	"entgo.io/ent/dialect/sql/sqljson"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
 	"github.com/Bengo-Hub/erp-api/internal/ent/offday"
 	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/ent/timesheet"
+	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
@@ -129,7 +131,29 @@ func (s *Service) AnswerFlag(ctx context.Context, tenantID, recordID uuid.UUID, 
 	}
 	row = row.Unwrap()
 	s.publishRecord(ctx, row)
+	if !a.AtWork {
+		s.tellRefused(ctx, row, note)
+	}
 	return row, nil
+}
+
+// tellRefused lets the person know that the day is not paid, while they still remember it and can ask for
+// a correction. The answer stands when the message cannot be sent.
+func (s *Service) tellRefused(ctx context.Context, rec *ent.AttendanceRecord, note string) {
+	day := rec.Date.Format("2 January 2006")
+	message := "Your clock-in on " + day + " was not accepted, so the day counts as absent."
+	if note != "" {
+		message += " Reason: " + strings.TrimSuffix(note, ".") + "."
+	}
+	err := s.notices.RequestNotification(ctx, rec.TenantID, rec.ID.String(), events.NotificationRequest{
+		UserID: rec.EmployeeID.String(), NotificationType: "hrm.clock_in_refused", Page: "/ess",
+		Title:   "Your clock-in on " + day + " was not accepted",
+		Message: message + " If you were at work, ask for a correction.",
+		Data:    map[string]any{"record_id": rec.ID.String(), "date": rec.Date.Format("2006-01-02")},
+	})
+	if err != nil {
+		s.log.Warn("attendance: tell about a refused clock-in", zap.String("record_id", rec.ID.String()), zap.Error(err))
+	}
 }
 
 // Whose record it is, for the handlers that keep people from deciding about themselves.

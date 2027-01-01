@@ -352,7 +352,7 @@ func run() error {
 	}
 	leaveSvc := leave.NewService(orm, leave.NewOutboxNotifier(notices)).WithSystemTenant(systemTenant)
 	leaveHandler := handlers.NewLeaveHandler(log, leaveSvc)
-	attendanceSvc := attendance.NewService(orm).WithPublisher(notifyPublisher).WithLogger(log.Named("attendance")).WithSystemTenant(systemTenant)
+	attendanceSvc := attendance.NewService(orm).WithPublisher(notifyPublisher).WithNotices(notices).WithLogger(log.Named("attendance")).WithSystemTenant(systemTenant)
 	leaveSvc.SetCalendar(attendanceSvc) // counts the working days of leave requests
 	attendanceHandler := handlers.NewAttendanceHandler(log, attendanceSvc).WithMedia(mediaStore).WithEntitlement(erpEntitled)
 	if natsConn != nil {
