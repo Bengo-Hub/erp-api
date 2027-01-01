@@ -85,9 +85,10 @@ func (h *PayrollHandler) RegisterRoutes(r chi.Router) {
 		// Background runs: history, state and a progress stream (Server-Sent Events).
 		h.registerRunRoutes(pr)
 
-		// Cost-allocation lookups (S2S proxy to projects-service + treasury, JWT-forwarded).
+		// Choices read from projects-api (with the caller's token) and treasury (as a service).
 		pr.Get("/lookups/projects", h.LookupProjects)
 		pr.Get("/lookups/cost-centers", h.LookupCostCenters)
+		pr.Get("/lookups/loan-accounts", h.LookupLoanAccounts)
 
 		// Advances.
 		pr.Get("/advances", h.ListAdvances)

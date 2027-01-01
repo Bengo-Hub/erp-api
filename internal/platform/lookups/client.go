@@ -67,8 +67,8 @@ var ErrUnavailable = fmt.Errorf("lookups: upstream service not configured")
 // ProjectsEnabled reports whether the projects-service base URL is configured.
 func (c *Client) ProjectsEnabled() bool { return c.projectsURL != "" }
 
-// CostCentersEnabled reports whether the treasury base URL is configured.
-func (c *Client) CostCentersEnabled() bool { return c.treasuryURL != "" }
+// TreasuryEnabled reports whether the treasury base URL is configured.
+func (c *Client) TreasuryEnabled() bool { return c.treasuryURL != "" }
 
 // Projects returns the tenant's projects from projects-api (GET /api/v1/{tenant}/projects),
 // normalized to {value:id,label:name}. bearer is the caller's raw JWT (without the "Bearer "
@@ -101,22 +101,31 @@ func (c *Client) Projects(ctx context.Context, tenantID uuid.UUID, bearer string
 	return opts, nil
 }
 
-// CostCenters returns the tenant's cost-centers from treasury-api
-// (GET /api/v1/{tenant}/cost-centers?active_only=true), normalized to {value:id,label:name (code)}.
-func (c *Client) CostCenters(ctx context.Context, tenantID uuid.UUID, bearer string) ([]Option, error) {
+// CostCenters returns the tenant's active cost centers from treasury-api as {value:id,
+// label:name (code)}. It asks as a service: HR staff pick cost centers without a role in treasury.
+func (c *Client) CostCenters(ctx context.Context, tenantID uuid.UUID) ([]Option, error) {
+	return c.fromTreasury(ctx, tenantID, "cost-centers?active_only=true", normalizeCostCenters)
+}
+
+// LoanAccounts returns the ledger accounts staff loans can be booked on, the tenant's asset and
+// liability accounts, as {value:code, label:code name}.
+func (c *Client) LoanAccounts(ctx context.Context, tenantID uuid.UUID) ([]Option, error) {
+	return c.fromTreasury(ctx, tenantID, "accounts?active=true", normalizeLoanAccounts)
+}
+
+func (c *Client) fromTreasury(ctx context.Context, tenantID uuid.UUID, path string, options func(json.RawMessage) []Option) ([]Option, error) {
 	if c.treasuryURL == "" {
 		return nil, ErrUnavailable
 	}
-	key := "cc:" + tenantID.String()
+	key := path + ":" + tenantID.String()
 	if v, ok := c.cached(key); ok {
 		return v, nil
 	}
-	url := fmt.Sprintf("%s/api/v1/%s/cost-centers?active_only=true", c.treasuryURL, tenantID.String())
-	raw, err := c.get(ctx, url, bearer, tenantID)
+	raw, err := c.get(ctx, fmt.Sprintf("%s/api/v1/s2s/%s/%s", c.treasuryURL, tenantID, path), "", tenantID)
 	if err != nil {
 		return nil, err
 	}
-	opts := normalizeCostCenters(raw)
+	opts := options(raw)
 	c.store(key, opts)
 	return opts, nil
 }
@@ -148,11 +157,12 @@ func (c *Client) get(ctx context.Context, url, bearer string, tenantID uuid.UUID
 }
 
 // listEnvelope tolerates the common response shapes: {data:[...]}, {results:[...]},
-// {cost_centers:[...]} or a bare [...] array.
+// {cost_centers:[...]}, {accounts:[...]} or a bare [...] array.
 type listEnvelope struct {
 	Data        []map[string]any `json:"data"`
 	Results     []map[string]any `json:"results"`
 	CostCenters []map[string]any `json:"cost_centers"`
+	Accounts    []map[string]any `json:"accounts"`
 }
 
 func extractRows(raw json.RawMessage) []map[string]any {
@@ -165,6 +175,8 @@ func extractRows(raw json.RawMessage) []map[string]any {
 			return env.Results
 		case len(env.CostCenters) > 0:
 			return env.CostCenters
+		case len(env.Accounts) > 0:
+			return env.Accounts
 		}
 	}
 	var arr []map[string]any
@@ -209,6 +221,18 @@ func normalizeCostCenters(raw json.RawMessage) []Option {
 			label = fmt.Sprintf("%s (%s)", label, code)
 		}
 		out = append(out, Option{Value: id, Label: label})
+	}
+	return out
+}
+
+func normalizeLoanAccounts(raw json.RawMessage) []Option {
+	out := []Option{}
+	for _, r := range extractRows(raw) {
+		code, kind := strVal(r["account_code"]), strVal(r["account_type"])
+		if code == "" || (kind != "asset" && kind != "liability") {
+			continue
+		}
+		out = append(out, Option{Value: code, Label: strings.TrimSpace(code + " " + strVal(r["account_name"]))})
 	}
 	return out
 }

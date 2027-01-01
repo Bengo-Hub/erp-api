@@ -185,7 +185,26 @@ func (h *PayrollHandler) LookupProjects(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"results": opts, "data": opts, "source": source})
 }
 
-// LookupCostCenters proxies the tenant's cost-centers from treasury-api (JWT-forwarded), falling
+// LookupLoanAccounts lists the ledger accounts of treasury a staff loan type can be booked on. An
+// empty list means that treasury gave no answer; the loan type then keeps what it has.
+func (h *PayrollHandler) LookupLoanAccounts(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollView) {
+		return
+	}
+	opts := []lookups.Option{}
+	if h.lookups != nil && h.lookups.TreasuryEnabled() {
+		got, err := h.lookups.LoanAccounts(r.Context(), scope.TenantID)
+		if err != nil {
+			h.log.Warn("ledger accounts not read from treasury", zapErr(err))
+		} else {
+			opts = got
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": opts, "data": opts, "source": "treasury"})
+}
+
+// LookupCostCenters lists the tenant's cost-centers from treasury-api, falling
 // back to distinct cost-center ids already present on ERP records when the upstream is unavailable.
 func (h *PayrollHandler) LookupCostCenters(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
@@ -194,8 +213,8 @@ func (h *PayrollHandler) LookupCostCenters(w http.ResponseWriter, r *http.Reques
 	}
 	var opts []lookups.Option
 	source := "fallback"
-	if h.lookups != nil && h.lookups.CostCentersEnabled() {
-		if got, err := h.lookups.CostCenters(r.Context(), scope.TenantID, bearerToken(r)); err == nil {
+	if h.lookups != nil && h.lookups.TreasuryEnabled() {
+		if got, err := h.lookups.CostCenters(r.Context(), scope.TenantID); err == nil {
 			opts = got
 			source = "treasury"
 		} else {
