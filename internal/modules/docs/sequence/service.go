@@ -1,389 +1,281 @@
+// Package sequence numbers the documents and the staff of a company. A company uses the standard format
+// of a kind until it changes it, and gets a row of its own with the first number or the first change.
 package sequence
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
-	"math/rand"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	entdocseq "github.com/Bengo-Hub/erp-api/internal/ent/documentsequence"
+	"github.com/Bengo-Hub/erp-api/internal/ent/authtenant"
+	"github.com/Bengo-Hub/erp-api/internal/ent/documentsequence"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
+	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
-// DocType constants — must match ent document_sequence.doc_type values.
-const (
-	DocTypePayslip        = "payslip"
-	DocTypePayrollReport  = "payroll_report"
-	DocTypePaymentVoucher = "payment_voucher"
-	DocTypeEmployeeNumber = "employee_number"
-	DocTypeGrievance      = "grievance"
-)
-
-// Default sequence configs seeded per tenant on first use.
-var defaults = map[string]Config{
-	DocTypePayslip:        {Prefix: "PAY", Separator: "-", DateFormat: "YYMMDD", Padding: 6, ResetFreq: "never"},
-	DocTypePayrollReport:  {Prefix: "RPT", Separator: "-", DateFormat: "YYMMDD", Padding: 6, ResetFreq: "never"},
-	DocTypePaymentVoucher: {Prefix: "VOC", Separator: "-", DateFormat: "YYMMDD", Padding: 6, ResetFreq: "never"},
-	// Staff number — prefix defaults to the tenant slug (set on first use), e.g. MSS/2026/001.
-	DocTypeEmployeeNumber: {Prefix: "EMP", Separator: "/", DateFormat: "YYYY", Padding: 3, ResetFreq: "yearly"},
-	DocTypeGrievance:      {Prefix: "GRV", Separator: "/", DateFormat: "YYYY", Padding: 3, ResetFreq: "yearly"},
-}
-
-// Config holds the formatting settings for a document sequence.
-type Config struct {
-	Prefix     string     `json:"prefix"`
-	Separator  string     `json:"separator"`
-	DateFormat string     `json:"date_format"`
-	Padding    int        `json:"padding"`
-	ResetFreq  string     `json:"reset_freq"` // daily, monthly, yearly, never
-	CurrentVal int64      `json:"current_val"`
-	LastReset  *time.Time `json:"last_reset,omitempty"`
-}
-
-// Service provides atomic document number generation using SELECT FOR UPDATE.
+// Service gives out numbers. The row of a kind is locked while a number is taken, so no number is given
+// twice. Days and years are those of the company's time zone.
 type Service struct {
-	db  *sql.DB
-	ent *ent.Client
+	orm   *ent.Client
+	clock func() time.Time
 }
 
-// New creates a new sequence Service.
-func New(db *sql.DB, entClient *ent.Client) *Service {
-	return &Service{db: db, ent: entClient}
+// New creates the Service.
+func New(orm *ent.Client) *Service { return &Service{orm: orm, clock: time.Now} }
+
+// Sequence is one kind of number of a company, with the number that comes next.
+type Sequence struct {
+	DocType string `json:"doc_type"`
+	Format
+	CurrentVal int64  `json:"current_val"`
+	NextVal    int64  `json:"next_val"`
+	Next       string `json:"next"`
 }
 
-// GenerateNumber atomically increments the sequence and returns a formatted document number.
-// Uses SELECT FOR UPDATE with 3 retries + exponential backoff.
-func (s *Service) GenerateNumber(ctx context.Context, tenantID uuid.UUID, docType string) (string, error) {
-	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
-		if attempt > 0 {
-			jitter := time.Duration(rand.Intn(50)) * time.Millisecond
-			time.Sleep(time.Duration(50*(1<<attempt))*time.Millisecond + jitter)
-		}
-		num, err := s.atomicIncrement(ctx, tenantID, docType)
-		if err == nil {
-			return num, nil
-		}
-		lastErr = err
-	}
-	return "", fmt.Errorf("sequence generate after 3 attempts: %w", lastErr)
-}
-
-// GenerateEmployeeNumber returns the next staff number from the per-tenant employee_number
-// sequence, defaulting the prefix to the (sanitised, upper-cased) tenant slug on first use so it
-// reads e.g. MSS/2026/001. A prefix the tenant has customised in settings is preserved.
-func (s *Service) GenerateEmployeeNumber(ctx context.Context, tenantID uuid.UUID, slug string) (string, error) {
-	cfg, err := s.getOrCreateConfig(ctx, tenantID, DocTypeEmployeeNumber)
+// List returns every kind of number, those the company never used included.
+func (s *Service) List(ctx context.Context, tenantID uuid.UUID) ([]Sequence, error) {
+	now, err := s.now(ctx, tenantID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	want := strings.ToUpper(strings.NewReplacer("-", "", "_", "", " ", "").Replace(slug))
-	// Only adopt the slug when the prefix is still the seeded placeholder (don't override a custom one).
-	if want != "" && (cfg.Prefix == "" || cfg.Prefix == "EMP") && cfg.Prefix != want {
-		if uerr := s.UpdateConfig(ctx, tenantID, DocTypeEmployeeNumber, Config{
-			Prefix: want, Separator: cfg.Separator, DateFormat: cfg.DateFormat,
-			Padding: cfg.Padding, ResetFreq: cfg.ResetFreq,
-		}); uerr != nil {
-			return "", uerr
-		}
-	}
-	return s.GenerateNumber(ctx, tenantID, DocTypeEmployeeNumber)
-}
-
-// PreviewNextNumber returns the next formatted number WITHOUT incrementing the counter.
-func (s *Service) PreviewNextNumber(ctx context.Context, tenantID uuid.UUID, docType string) (string, error) {
-	cfg, err := s.getOrCreateConfig(ctx, tenantID, docType)
+	rows, err := s.orm.DocumentSequence.Query().Where(documentsequence.TenantID(tenantID), documentsequence.DocTypeIn(kinds...)).All(ctx)
 	if err != nil {
-		return "", err
+		return nil, fmt.Errorf("sequence: list: %w", err)
 	}
-	nextVal := cfg.CurrentVal + 1
-	return formatNumber(*cfg, nextVal, time.Now()), nil
-}
-
-// GetConfig returns the sequence configuration for a doc type.
-func (s *Service) GetConfig(ctx context.Context, tenantID uuid.UUID, docType string) (*Config, error) {
-	return s.getOrCreateConfig(ctx, tenantID, docType)
-}
-
-// ListConfigs returns all sequence configs for a tenant, creating defaults for missing types.
-func (s *Service) ListConfigs(ctx context.Context, tenantID uuid.UUID) ([]*Config, error) {
-	configs := make([]*Config, 0, len(defaults))
-	for dt := range defaults {
-		cfg, err := s.getOrCreateConfig(ctx, tenantID, dt)
+	own := make(map[string]*ent.DocumentSequence, len(rows))
+	for _, r := range rows {
+		own[r.DocType] = r
+	}
+	out := make([]Sequence, 0, len(kinds))
+	for _, kind := range kinds {
+		row := own[kind]
+		if row == nil {
+			if row, err = unused(ctx, s.orm, tenantID, kind); err != nil {
+				return nil, err
+			}
+		}
+		v, err := view(ctx, s.orm, row, now)
 		if err != nil {
 			return nil, err
 		}
-		configs = append(configs, cfg)
+		out = append(out, *v)
 	}
-	return configs, nil
+	return out, nil
 }
 
-// UpdateConfig updates format settings (prefix, separator, date_format, padding, reset_freq).
-// Does NOT change current_val — use ResetCounter for that.
-func (s *Service) UpdateConfig(ctx context.Context, tenantID uuid.UUID, docType string, updates Config) error {
-	if _, err := s.getOrCreateConfig(ctx, tenantID, docType); err != nil {
+// Save changes the format of a kind. The counter goes on.
+func (s *Service) Save(ctx context.Context, tenantID uuid.UUID, kind string, f Format) (*Sequence, error) {
+	f.Prefix = strings.TrimSpace(f.Prefix)
+	if err := f.check(); err != nil {
+		return nil, err
+	}
+	now, err := s.now(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	var out *Sequence
+	err = s.locked(ctx, tenantID, kind, func(tx *ent.Client, row *ent.DocumentSequence) error {
+		u := row.Update().SetPrefix(f.Prefix).SetSeparator(f.Separator).SetDateFormat(f.DateFormat).SetPadding(f.Padding).SetResetFreq(f.ResetFreq)
+		if row.CurrentVal > 0 {
+			u.SetLastReset(since(row)) // this change is not the day the counter started
+		}
+		saved, err := u.Save(ctx)
+		if err != nil {
+			return fmt.Errorf("sequence: save: %w", err)
+		}
+		out, err = view(ctx, tx, saved, now)
+		return err
+	})
+	return out, err
+}
+
+// GenerateNumber gives out the next number of a kind.
+func (s *Service) GenerateNumber(ctx context.Context, tenantID uuid.UUID, kind string) (string, error) {
+	now, err := s.now(ctx, tenantID)
+	if err != nil {
+		return "", err
+	}
+	var number string
+	err = s.locked(ctx, tenantID, kind, func(tx *ent.Client, row *ent.DocumentSequence) error {
+		var val int64
+		var again bool
+		if val, number, again, err = next(ctx, tx, row, now); err != nil {
+			return err
+		}
+		u := row.Update().SetCurrentVal(val)
+		if again || row.LastReset == nil {
+			u.SetLastReset(now)
+		}
+		if err := u.Exec(ctx); err != nil {
+			return fmt.Errorf("sequence: count: %w", err)
+		}
+		return nil
+	})
+	return number, err
+}
+
+// GenerateEmployeeNumber gives out the next staff number, e.g. ACME/2027/001.
+func (s *Service) GenerateEmployeeNumber(ctx context.Context, tenantID uuid.UUID) (string, error) {
+	return s.GenerateNumber(ctx, tenantID, DocTypeEmployeeNumber)
+}
+
+// PeekEmployeeNumber is the staff number that comes next. Nothing is taken.
+func (s *Service) PeekEmployeeNumber(ctx context.Context, tenantID uuid.UUID) (string, error) {
+	now, err := s.now(ctx, tenantID)
+	if err != nil {
+		return "", err
+	}
+	row, err := s.orm.DocumentSequence.Query().Where(documentsequence.TenantID(tenantID), documentsequence.DocType(DocTypeEmployeeNumber)).Only(ctx)
+	if ent.IsNotFound(err) {
+		row, err = unused(ctx, s.orm, tenantID, DocTypeEmployeeNumber)
+	}
+	if err != nil {
+		return "", fmt.Errorf("sequence: staff number: %w", err)
+	}
+	_, number, _, err := next(ctx, s.orm, row, now)
+	return number, err
+}
+
+// RestartEmployeeNumbers starts the staff numbers at one again and gives out the first n. A number of a
+// removed record is left out, because that person's old papers carry it.
+func (s *Service) RestartEmployeeNumbers(ctx context.Context, tenantID uuid.UUID, n int) ([]string, error) {
+	now, err := s.now(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	numbers := make([]string, 0, n)
+	err = s.locked(ctx, tenantID, DocTypeEmployeeNumber, func(tx *ent.Client, row *ent.DocumentSequence) error {
+		gone, err := tx.Employee.Query().Where(employee.TenantID(tenantID), employee.Deleted(true), employee.EmployeeNumberNotNil()).
+			Select(employee.FieldEmployeeNumber).Strings(ctx)
+		if err != nil {
+			return fmt.Errorf("sequence: numbers of removed records: %w", err)
+		}
+		keep := make(map[string]bool, len(gone))
+		for _, number := range gone {
+			keep[number] = true
+		}
+		var val int64
+		for f := formatOf(row); len(numbers) < n; {
+			val++
+			if number := f.number(val, now); !keep[number] {
+				numbers = append(numbers, number)
+			}
+		}
+		if err := row.Update().SetCurrentVal(val).SetLastReset(now).Exec(ctx); err != nil {
+			return fmt.Errorf("sequence: restart: %w", err)
+		}
+		return nil
+	})
+	return numbers, err
+}
+
+// next is the value and the number that follow, and whether the counter starts again with it. A staff
+// number somebody typed by hand is skipped.
+func next(ctx context.Context, orm *ent.Client, row *ent.DocumentSequence, now time.Time) (val int64, number string, again bool, err error) {
+	f := formatOf(row)
+	val = row.CurrentVal + 1
+	if again = row.CurrentVal > 0 && f.startsAgain(since(row), now); again {
+		val = 1
+	}
+	for ; ; val++ {
+		number = f.number(val, now)
+		if row.DocType != DocTypeEmployeeNumber {
+			return val, number, again, nil
+		}
+		taken, err := orm.Employee.Query().Where(employee.TenantID(row.TenantID), employee.EmployeeNumber(number)).Exist(ctx)
+		if err != nil {
+			return 0, "", false, fmt.Errorf("sequence: is %s taken: %w", number, err)
+		}
+		if !taken {
+			return val, number, again, nil
+		}
+	}
+}
+
+// since is the moment the counter counts from. Older rows have none; they last changed with a number.
+func since(row *ent.DocumentSequence) time.Time {
+	if row.LastReset != nil {
+		return *row.LastReset
+	}
+	return row.UpdatedAt
+}
+
+func formatOf(row *ent.DocumentSequence) Format {
+	return Format{Prefix: row.Prefix, Separator: row.Separator, DateFormat: row.DateFormat, Padding: row.Padding, ResetFreq: row.ResetFreq}
+}
+
+func view(ctx context.Context, orm *ent.Client, row *ent.DocumentSequence, now time.Time) (*Sequence, error) {
+	val, number, _, err := next(ctx, orm, row, now)
+	if err != nil {
+		return nil, err
+	}
+	return &Sequence{DocType: row.DocType, Format: formatOf(row), CurrentVal: row.CurrentVal, NextVal: val, Next: number}, nil
+}
+
+// now is the time at the company.
+func (s *Service) now(ctx context.Context, tenantID uuid.UUID) (time.Time, error) {
+	zone, err := attendance.CompanyZone(ctx, s.orm, tenantID)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("sequence: company time zone: %w", err)
+	}
+	return s.clock().In(zone), nil
+}
+
+// unused is the row of a kind the company has not used yet, in the standard format and not saved.
+func unused(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, kind string) (*ent.DocumentSequence, error) {
+	f := standards[kind]
+	if kind == DocTypeEmployeeNumber {
+		slug, err := orm.AuthTenant.Query().Where(authtenant.ID(tenantID)).Select(authtenant.FieldSlug).Strings(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("sequence: company name: %w", err)
+		}
+		if name := strings.NewReplacer("-", "", "_", "", " ", "").Replace(strings.Join(slug, "")); name != "" {
+			f.Prefix = strings.ToUpper(name)
+		}
+	}
+	return &ent.DocumentSequence{TenantID: tenantID, DocType: kind, Prefix: f.Prefix, Separator: f.Separator,
+		DateFormat: f.DateFormat, Padding: f.Padding, ResetFreq: f.ResetFreq}, nil
+}
+
+// locked runs fn in a transaction that holds the row of a kind, and makes the row first when there is none.
+func (s *Service) locked(ctx context.Context, tenantID uuid.UUID, kind string, fn func(tx *ent.Client, row *ent.DocumentSequence) error) error {
+	if _, known := standards[kind]; !known {
+		return refuse.Because("There are no numbers for this kind of document.")
+	}
+	tx, err := s.orm.Tx(ctx)
+	if err != nil {
+		return fmt.Errorf("sequence: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	find := func() (*ent.DocumentSequence, error) {
+		return tx.DocumentSequence.Query().Where(documentsequence.TenantID(tenantID), documentsequence.DocType(kind)).ForUpdate().Only(ctx)
+	}
+	row, err := find()
+	if ent.IsNotFound(err) {
+		first, ferr := unused(ctx, tx.Client(), tenantID, kind)
+		if ferr != nil {
+			return ferr
+		}
+		// Ignore waits for another request that is making the same row.
+		if err = tx.DocumentSequence.Create().SetTenantID(tenantID).SetDocType(kind).SetPrefix(first.Prefix).SetSeparator(first.Separator).
+			SetDateFormat(first.DateFormat).SetPadding(first.Padding).SetResetFreq(first.ResetFreq).
+			OnConflictColumns(documentsequence.FieldTenantID, documentsequence.FieldDocType).Ignore().Exec(ctx); err == nil {
+			row, err = find()
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("sequence: lock %s: %w", kind, err)
+	}
+	if err := fn(tx.Client(), row); err != nil {
 		return err
 	}
-	upd := s.ent.DocumentSequence.Update().
-		Where(entdocseq.TenantID(tenantID), entdocseq.DocType(docType)).
-		SetSeparator(updates.Separator).
-		SetPadding(updates.Padding).
-		SetResetFreq(updates.ResetFreq)
-	if updates.Prefix != "" {
-		upd = upd.SetPrefix(updates.Prefix)
-	} else {
-		upd = upd.ClearPrefix()
-	}
-	if updates.DateFormat != "" {
-		upd = upd.SetDateFormat(updates.DateFormat)
-	} else {
-		upd = upd.ClearDateFormat()
-	}
-	_, err := upd.Save(ctx)
-	return err
-}
-
-// ResetCounter resets the counter to 0 (admin only — caller must enforce authorization).
-func (s *Service) ResetCounter(ctx context.Context, tenantID uuid.UUID, docType string) error {
-	now := time.Now()
-	_, err := s.ent.DocumentSequence.Update().
-		Where(entdocseq.TenantID(tenantID), entdocseq.DocType(docType)).
-		SetCurrentVal(0).
-		SetLastReset(now).
-		Save(ctx)
-	return err
-}
-
-// RestartEmployeeNumbers makes the next staff number the first one again (renumbering all staff).
-func (s *Service) RestartEmployeeNumbers(ctx context.Context, tenantID uuid.UUID) error {
-	return s.ResetCounter(ctx, tenantID, DocTypeEmployeeNumber)
-}
-
-// atomicIncrement uses a raw SQL SELECT FOR UPDATE to safely increment the counter.
-func (s *Service) atomicIncrement(ctx context.Context, tenantID uuid.UUID, docType string) (string, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-	if err != nil {
-		return "", fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback()
-
-	var (
-		seqID      uuid.UUID
-		prefix     sql.NullString
-		separator  string
-		dateFormat sql.NullString
-		padding    int
-		resetFreq  string
-		currentVal int64
-		lastReset  sql.NullTime
-	)
-
-	row := tx.QueryRowContext(ctx,
-		`SELECT id, prefix, separator, date_format, padding, reset_freq, current_val, last_reset
-		 FROM document_sequences
-		 WHERE tenant_id = $1 AND doc_type = $2
-		 FOR UPDATE NOWAIT`,
-		tenantID, docType,
-	)
-	if err := row.Scan(&seqID, &prefix, &separator, &dateFormat, &padding, &resetFreq, &currentVal, &lastReset); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			if createErr := s.seedInTx(ctx, tx, tenantID, docType); createErr != nil {
-				return "", fmt.Errorf("seed sequence: %w", createErr)
-			}
-			row = tx.QueryRowContext(ctx,
-				`SELECT id, prefix, separator, date_format, padding, reset_freq, current_val, last_reset
-				 FROM document_sequences
-				 WHERE tenant_id = $1 AND doc_type = $2
-				 FOR UPDATE NOWAIT`,
-				tenantID, docType,
-			)
-			if scanErr := row.Scan(&seqID, &prefix, &separator, &dateFormat, &padding, &resetFreq, &currentVal, &lastReset); scanErr != nil {
-				return "", fmt.Errorf("re-scan after seed: %w", scanErr)
-			}
-		} else {
-			return "", fmt.Errorf("select for update: %w", err)
-		}
-	}
-
-	now := time.Now()
-
-	needReset := false
-	if lastReset.Valid {
-		switch resetFreq {
-		case "daily":
-			needReset = !sameDay(lastReset.Time, now)
-		case "monthly":
-			needReset = !sameMonth(lastReset.Time, now)
-		case "yearly":
-			needReset = !sameYear(lastReset.Time, now)
-		}
-	}
-	if needReset {
-		currentVal = 0
-	}
-
-	nextVal := currentVal + 1
-
-	// The first number starts the period the resets are counted from.
-	if needReset || !lastReset.Valid {
-		_, err = tx.ExecContext(ctx,
-			`UPDATE document_sequences SET current_val = $1, last_reset = $2, updated_at = NOW() WHERE id = $3`,
-			nextVal, now, seqID,
-		)
-	} else {
-		_, err = tx.ExecContext(ctx,
-			`UPDATE document_sequences SET current_val = $1, updated_at = NOW() WHERE id = $2`,
-			nextVal, seqID,
-		)
-	}
-	if err != nil {
-		return "", fmt.Errorf("update counter: %w", err)
-	}
-
 	if err := tx.Commit(); err != nil {
-		return "", fmt.Errorf("commit: %w", err)
+		return fmt.Errorf("sequence: commit: %w", err)
 	}
-
-	cfg := Config{
-		Prefix:    prefix.String,
-		Separator: separator,
-		DateFormat: func() string {
-			if dateFormat.Valid {
-				return dateFormat.String
-			}
-			return ""
-		}(),
-		Padding:   padding,
-		ResetFreq: resetFreq,
-	}
-	return formatNumber(cfg, nextVal, now), nil
-}
-
-// seedInTx inserts the default config within an existing transaction.
-func (s *Service) seedInTx(ctx context.Context, tx *sql.Tx, tenantID uuid.UUID, docType string) error {
-	def, ok := defaults[docType]
-	if !ok {
-		def = Config{Prefix: "DOC", Separator: "-", DateFormat: "YYMMDD", Padding: 6, ResetFreq: "never"}
-	}
-	id := uuid.New()
-	_, err := tx.ExecContext(ctx,
-		`INSERT INTO document_sequences (id, tenant_id, doc_type, prefix, separator, date_format, padding, reset_freq, current_val, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, NOW(), NOW())
-		 ON CONFLICT (tenant_id, doc_type) DO NOTHING`,
-		id, tenantID, docType, nullableString(def.Prefix), def.Separator, nullableString(def.DateFormat), def.Padding, def.ResetFreq,
-	)
-	return err
-}
-
-// getOrCreateConfig retrieves or seeds the sequence config (without incrementing).
-func (s *Service) getOrCreateConfig(ctx context.Context, tenantID uuid.UUID, docType string) (*Config, error) {
-	seq, err := s.ent.DocumentSequence.Query().
-		Where(entdocseq.TenantID(tenantID), entdocseq.DocType(docType)).
-		Only(ctx)
-	if err != nil && !ent.IsNotFound(err) {
-		return nil, fmt.Errorf("get sequence: %w", err)
-	}
-	if ent.IsNotFound(err) {
-		def, ok := defaults[docType]
-		if !ok {
-			def = Config{Prefix: "DOC", Separator: "-", DateFormat: "YYMMDD", Padding: 6, ResetFreq: "never"}
-		}
-		b := s.ent.DocumentSequence.Create().
-			SetTenantID(tenantID).
-			SetDocType(docType).
-			SetSeparator(def.Separator).
-			SetPadding(def.Padding).
-			SetResetFreq(def.ResetFreq).
-			SetCurrentVal(0)
-		if def.Prefix != "" {
-			b = b.SetPrefix(def.Prefix)
-		}
-		if def.DateFormat != "" {
-			b = b.SetDateFormat(def.DateFormat)
-		}
-		seq, err = b.Save(ctx)
-		if err != nil {
-			seq, err = s.ent.DocumentSequence.Query().
-				Where(entdocseq.TenantID(tenantID), entdocseq.DocType(docType)).
-				Only(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("create/get sequence: %w", err)
-			}
-		}
-	}
-	cfg := &Config{
-		Prefix:     seq.Prefix,
-		Separator:  seq.Separator,
-		DateFormat: seq.DateFormat,
-		Padding:    seq.Padding,
-		ResetFreq:  seq.ResetFreq,
-		CurrentVal: seq.CurrentVal,
-	}
-	if seq.LastReset != nil {
-		cfg.LastReset = seq.LastReset
-	}
-	return cfg, nil
-}
-
-// formatNumber builds the document number string: [prefix][sep][date][sep][padded_counter]
-func formatNumber(cfg Config, val int64, now time.Time) string {
-	sep := cfg.Separator
-	var parts []string
-	if cfg.Prefix != "" {
-		parts = append(parts, cfg.Prefix)
-	}
-	if cfg.DateFormat != "" {
-		parts = append(parts, formatDate(cfg.DateFormat, now))
-	}
-	parts = append(parts, fmt.Sprintf("%0*d", cfg.Padding, val))
-	result := parts[0]
-	for _, p := range parts[1:] {
-		result += sep + p
-	}
-	return result
-}
-
-func formatDate(format string, t time.Time) string {
-	switch format {
-	case "YYYY":
-		return t.Format("2006")
-	case "YYYYMMDD":
-		return t.Format("20060102")
-	case "YYMMDD":
-		return t.Format("060102")
-	case "MMYY":
-		return t.Format("0106")
-	case "DDMMYY":
-		return t.Format("020106")
-	default:
-		return t.Format("060102")
-	}
-}
-
-func sameDay(a, b time.Time) bool {
-	ay, am, ad := a.Date()
-	by, bm, bd := b.Date()
-	return ay == by && am == bm && ad == bd
-}
-
-func sameMonth(a, b time.Time) bool {
-	ay, am, _ := a.Date()
-	by, bm, _ := b.Date()
-	return ay == by && am == bm
-}
-
-func sameYear(a, b time.Time) bool {
-	return a.Year() == b.Year()
-}
-
-func nullableString(s string) sql.NullString {
-	if s == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: s, Valid: true}
+	return nil
 }

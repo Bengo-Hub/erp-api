@@ -92,8 +92,9 @@ func (h *EmployeesHandler) RegisterRoutes(r chi.Router) {
 		er.Get("/", h.List)
 		er.Get("/lookup", h.Lookup) // active staff for other services' pickers (employees_lookup.go)
 		er.Post("/", h.Create)
-		er.Post("/renumber", h.Renumber) // re-issue SLUG/YYYY/### staff numbers to all employees
-		er.Post("/import", h.Import)     // bulk CSV import (handler in employees_import.go)
+		er.Post("/renumber", h.Renumber)
+		er.Get("/next-number", h.NextNumber)
+		er.Post("/import", h.Import) // bulk CSV import (handler in employees_import.go)
 		er.Post("/sync-staff", h.SyncStaff)
 		er.Get("/{id}", h.Get)
 		er.Put("/{id}", h.Update)
@@ -148,7 +149,21 @@ func (h *EmployeesHandler) RegisterRoutes(r chi.Router) {
 	h.registerRecordRoutes(r)
 }
 
-// Renumber re-issues SLUG/YYYY/### staff numbers to all of the tenant's employees (admin action).
+// NextNumber shows the staff number a new employee gets. Nothing is taken until the employee is saved.
+func (h *EmployeesHandler) NextNumber(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permEmployeeManage) {
+		return
+	}
+	number, err := h.svc.NextNumber(r.Context(), scope.TenantID)
+	if err != nil {
+		writeServiceError(w, h.log, err, "read the next staff number")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"number": number})
+}
+
+// Renumber gives everybody a new staff number, from the first one on.
 func (h *EmployeesHandler) Renumber(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permEmployeeManage) {
@@ -156,7 +171,7 @@ func (h *EmployeesHandler) Renumber(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := h.svc.RenumberEmployees(r.Context(), scope.TenantID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "renumber_failed", err.Error())
+		writeServiceError(w, h.log, err, "renumber the staff")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "renumbered": n})

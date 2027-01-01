@@ -431,7 +431,7 @@ func run() error {
 	// Document generation (payslip PDF + report PDF/Excel export). Mirrors treasury-api's
 	// docs module: branded PDF/CSV/XLSX via fpdf/excelize + atomic doc-number sequences.
 	docService := &docs.DocumentService{}
-	docSeq := sequence.New(sqlDB, orm)
+	docSeq := sequence.New(orm)
 	// Auto-issue meaningful staff numbers (SLUG/YYYY/###) for new + JIT-provisioned employees.
 	employeesSvc.WithSequence(docSeq)
 	authUserEmployeesSvc.WithSequence(docSeq)
@@ -475,7 +475,7 @@ func run() error {
 	reportsHandler.SetDocuments(documentsHandler) // enable /reports/{type}/export
 
 	// Sprint 4: slim business config (company settings + document numbering).
-	businessHandler := handlers.NewBusinessHandler(log, business.NewService(orm))
+	businessHandler := handlers.NewBusinessHandler(log, business.NewService(orm), docSeq)
 
 	// Sprint 4: FX rate fetch (cron) + read endpoints.
 	fxSvc := fx.NewService(orm, log)

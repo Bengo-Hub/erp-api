@@ -13,7 +13,6 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/authtenant"
 	"github.com/Bengo-Hub/erp-api/internal/ent/customuser"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
@@ -29,12 +28,14 @@ func blankOrNull(col string) func(*entsql.Selector) {
 	}
 }
 
-// StaffNumberer issues a tenant-scoped staff number (SLUG/YYYY/### from the document-sequence
-// service). Kept as a minimal interface so employees doesn't import the docs/sequence package.
+// StaffNumberer gives out the staff numbers of a company (docs/sequence, which imports this package
+// through attendance).
 type StaffNumberer interface {
-	GenerateEmployeeNumber(ctx context.Context, tenantID uuid.UUID, slug string) (string, error)
-	// RestartEmployeeNumbers makes the next staff number the first one again.
-	RestartEmployeeNumbers(ctx context.Context, tenantID uuid.UUID) error
+	GenerateEmployeeNumber(ctx context.Context, tenantID uuid.UUID) (string, error)
+	// PeekEmployeeNumber is the number that comes next. Nothing is taken.
+	PeekEmployeeNumber(ctx context.Context, tenantID uuid.UUID) (string, error)
+	// RestartEmployeeNumbers starts at the first number again and gives out the first n.
+	RestartEmployeeNumbers(ctx context.Context, tenantID uuid.UUID, n int) ([]string, error)
 }
 
 // Service holds employee CRUD + derived-field recomputation. Every query is filtered by
@@ -61,25 +62,6 @@ func (s *Service) WithSequence(seq StaffNumberer) *Service {
 func (s *Service) WithSystemTenant(id uuid.UUID) *Service {
 	s.systemTenant = id
 	return s
-}
-
-// tenantSlug resolves the tenant's slug (used as the staff-number prefix). Blank on lookup failure.
-func (s *Service) tenantSlug(ctx context.Context, tenantID uuid.UUID) string {
-	if at, err := s.orm.AuthTenant.Query().Where(authtenant.ID(tenantID)).Only(ctx); err == nil {
-		return at.Slug
-	}
-	return ""
-}
-
-// nextStaffNumber returns a generated staff number, or "" when no generator is wired.
-func (s *Service) nextStaffNumber(ctx context.Context, tenantID uuid.UUID) string {
-	if s.seq == nil {
-		return ""
-	}
-	if n, err := s.seq.GenerateEmployeeNumber(ctx, tenantID, s.tenantSlug(ctx, tenantID)); err == nil {
-		return n
-	}
-	return ""
 }
 
 // hoursPerMonth / daysPerMonth are the divisors for derived rate recomputation
@@ -156,9 +138,9 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 	if strings.TrimSpace(in.FirstName) == "" || strings.TrimSpace(in.LastName) == "" {
 		return nil, ErrNameRequired
 	}
-	// Auto-issue a meaningful staff number (SLUG/YYYY/###) when the caller didn't supply one.
-	if strings.TrimSpace(in.EmployeeNumber) == "" {
-		in.EmployeeNumber = s.nextStaffNumber(ctx, tenantID)
+	number, err := s.staffNumber(ctx, tenantID, uuid.Nil, in.EmployeeNumber)
+	if err != nil {
+		return nil, err
 	}
 	// No outlet chosen: the company's default outlet (its only one, else its HQ) when it has one.
 	if in.OutletID == nil {
@@ -170,7 +152,7 @@ func (s *Service) Create(ctx context.Context, tenantID uuid.UUID, in CreateInput
 	}
 	b := s.orm.Employee.Create().
 		SetTenantID(tenantID).
-		SetEmployeeNumber(in.EmployeeNumber).
+		SetEmployeeNumber(number).
 		SetFirstName(in.FirstName).
 		SetLastName(in.LastName).
 		SetEmail(in.Email).
@@ -224,13 +206,17 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 
 	existing, err := ofLogin(s.orm.Employee.Query(), tenantID, cu.ID).First(ctx)
 	if ent.IsNotFound(err) {
+		number, err := s.staffNumber(ctx, tenantID, uuid.Nil, "")
+		if err != nil {
+			return nil, err
+		}
 		b := s.orm.Employee.Create().
 			SetTenantID(tenantID).
 			SetUserID(cu.ID).
 			SetFirstName(first).
 			SetLastName(last).
 			SetEmail(email).
-			SetEmployeeNumber(s.nextStaffNumber(ctx, tenantID))
+			SetEmployeeNumber(number)
 		if outletID == nil {
 			if outletID, err = s.DefaultOutlet(ctx, tenantID); err != nil {
 				return nil, err
@@ -268,7 +254,11 @@ func (s *Service) upsertFromAuthUser(ctx context.Context, tenantID, authUserID u
 		upd = upd.SetOutletID(*outletID)
 	}
 	if !existing.Deleted && (existing.EmployeeNumber == nil || *existing.EmployeeNumber == "") {
-		upd = upd.SetEmployeeNumber(s.nextStaffNumber(ctx, tenantID))
+		number, err := s.staffNumber(ctx, tenantID, existing.ID, "")
+		if err != nil {
+			return nil, err
+		}
+		upd = upd.SetEmployeeNumber(number)
 	}
 	return upd.Save(ctx)
 }
@@ -482,37 +472,6 @@ func splitName(full string) (first, last string) {
 		return strings.TrimSpace(full[:i]), strings.TrimSpace(full[i+1:])
 	}
 	return full, ""
-}
-
-// RenumberEmployees gives every employee on record a new staff number in the format of the company's
-// document sequence, from the first number on, in creation order. Payslips and contracts reference
-// the employee id, not the number. Returns the count updated.
-func (s *Service) RenumberEmployees(ctx context.Context, tenantID uuid.UUID) (int, error) {
-	if s.seq == nil {
-		return 0, fmt.Errorf("employees: staff-number generator not configured")
-	}
-	emps, err := s.orm.Employee.Query().
-		Where(employee.TenantID(tenantID), employee.Deleted(false)).
-		Order(ent.Asc(employee.FieldCreatedAt)).All(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if err := s.seq.RestartEmployeeNumbers(ctx, tenantID); err != nil {
-		return 0, fmt.Errorf("employees: restart staff numbers: %w", err)
-	}
-	slug := s.tenantSlug(ctx, tenantID)
-	n := 0
-	for _, e := range emps {
-		num, gerr := s.seq.GenerateEmployeeNumber(ctx, tenantID, slug)
-		if gerr != nil {
-			return n, gerr
-		}
-		if _, uerr := e.Update().SetEmployeeNumber(num).Save(ctx); uerr != nil {
-			return n, uerr
-		}
-		n++
-	}
-	return n, nil
 }
 
 // SoftDelete marks an employee deleted (tenant-scoped).

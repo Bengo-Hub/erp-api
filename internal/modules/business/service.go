@@ -1,7 +1,5 @@
-// Package business implements slim per-tenant ERP business configuration: company settings
-// and per-tenant document numbering (payslip/report). It intentionally owns NO branding
-// (auth-api SoT, read via the branding S2S cache), NO tax rates (the payroll-tax tables own
-// those), and NO pickup/address/service-type (ordering-service).
+// Package business holds the settings of a company. Branding belongs to auth-api, tax rates to payroll
+// and document numbers to docs/sequence.
 package business
 
 import (
@@ -14,15 +12,10 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/companysettings"
 )
 
-// Service holds company-settings CRUD + the document-sequence generator. Tenant-scoped.
-type Service struct {
-	orm *ent.Client
-	Seq *SequenceService
-}
+// Service reads and saves company settings.
+type Service struct{ orm *ent.Client }
 
-func NewService(orm *ent.Client) *Service {
-	return &Service{orm: orm, Seq: NewSequenceService(orm)}
-}
+func NewService(orm *ent.Client) *Service { return &Service{orm: orm} }
 
 // SettingsInput is the upsert payload for a tenant's company settings.
 type SettingsInput struct {
@@ -78,11 +71,6 @@ func (s *Service) UpsertSettings(ctx context.Context, tenantID uuid.UUID, in Set
 		if cerr != nil {
 			return nil, fmt.Errorf("business: create settings: %w", cerr)
 		}
-		// First-time tenant bootstrap: ensure default document sequences exist for this tenant.
-		// Best-effort + idempotent — a sequence hiccup must not fail the settings save.
-		if err := s.Seq.EnsureDefaults(ctx, tenantID); err != nil {
-			return row, nil //nolint:nilerr // defaults are best-effort
-		}
 		return row, nil
 	}
 	if err != nil {
@@ -113,31 +101,4 @@ func (s *Service) UpsertSettings(ctx context.Context, tenantID uuid.UUID, in Set
 		return nil, fmt.Errorf("business: update settings: %w", uerr)
 	}
 	return row, nil
-}
-
-// ---- Document sequences (config CRUD; generation lives in SequenceService) ----
-
-// ListSequences returns the tenant's document-sequence configs.
-func (s *Service) ListSequences(ctx context.Context, tenantID uuid.UUID) ([]*ent.DocumentSequence, error) {
-	return s.Seq.List(ctx, tenantID)
-}
-
-// PrefixInput configures one document sequence's formatting.
-type PrefixInput struct {
-	DocType    string
-	Prefix     string
-	Separator  string
-	DateFormat string
-	Padding    int
-	ResetFreq  string
-}
-
-// UpsertSequenceConfig sets the prefix/format for a (tenant, doc_type) sequence.
-func (s *Service) UpsertSequenceConfig(ctx context.Context, tenantID uuid.UUID, in PrefixInput) (*ent.DocumentSequence, error) {
-	return s.Seq.UpsertConfig(ctx, tenantID, in)
-}
-
-// NextNumber atomically generates the next formatted number for a doc type.
-func (s *Service) NextNumber(ctx context.Context, tenantID uuid.UUID, docType string) (string, error) {
-	return s.Seq.GenerateNumber(ctx, tenantID, docType)
 }

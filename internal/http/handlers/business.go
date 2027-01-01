@@ -10,6 +10,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/modules/business"
+	docseq "github.com/Bengo-Hub/erp-api/internal/modules/docs/sequence"
 )
 
 // Business config RBAC permission codes.
@@ -18,14 +19,15 @@ const (
 	permBusinessManage = "business.manage"
 )
 
-// BusinessHandler serves /api/v1/business/* (slim per-tenant config + doc numbering).
+// BusinessHandler serves /api/v1/business: the company settings and the formats of document numbers.
 type BusinessHandler struct {
-	log *zap.Logger
-	svc *business.Service
+	log     *zap.Logger
+	svc     *business.Service
+	numbers *docseq.Service
 }
 
-func NewBusinessHandler(log *zap.Logger, svc *business.Service) *BusinessHandler {
-	return &BusinessHandler{log: log.Named("business"), svc: svc}
+func NewBusinessHandler(log *zap.Logger, svc *business.Service, numbers *docseq.Service) *BusinessHandler {
+	return &BusinessHandler{log: log.Named("business"), svc: svc, numbers: numbers}
 }
 
 func (h *BusinessHandler) RegisterRoutes(r chi.Router) {
@@ -35,7 +37,6 @@ func (h *BusinessHandler) RegisterRoutes(r chi.Router) {
 
 		br.Get("/sequences", h.ListSequences)
 		br.Put("/sequences", h.UpsertSequence)
-		br.Post("/sequences/{docType}/next", h.NextNumber)
 	})
 }
 
@@ -110,21 +111,12 @@ func (h *BusinessHandler) ListSequences(w http.ResponseWriter, r *http.Request) 
 	if !ok || !requirePermission(w, scope, permBusinessView) {
 		return
 	}
-	rows, err := h.svc.ListSequences(r.Context(), scope.TenantID)
+	rows, err := h.numbers.List(r.Context(), scope.TenantID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list sequences")
+		writeServiceError(w, h.log, err, "list the document numbers")
 		return
 	}
 	writePagedSlice(w, rows, pagination.Parse(r))
-}
-
-type prefixBody struct {
-	DocType    string `json:"doc_type"`
-	Prefix     string `json:"prefix"`
-	Separator  string `json:"separator"`
-	DateFormat string `json:"date_format"`
-	Padding    int    `json:"padding"`
-	ResetFreq  string `json:"reset_freq"`
 }
 
 func (h *BusinessHandler) UpsertSequence(w http.ResponseWriter, r *http.Request) {
@@ -132,32 +124,18 @@ func (h *BusinessHandler) UpsertSequence(w http.ResponseWriter, r *http.Request)
 	if !ok || !requirePermission(w, scope, permBusinessManage) {
 		return
 	}
-	var b prefixBody
+	var b struct {
+		DocType string `json:"doc_type"`
+		docseq.Format
+	}
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
-	row, err := h.svc.UpsertSequenceConfig(r.Context(), scope.TenantID, business.PrefixInput{
-		DocType: b.DocType, Prefix: b.Prefix, Separator: b.Separator,
-		DateFormat: b.DateFormat, Padding: b.Padding, ResetFreq: b.ResetFreq,
-	})
+	row, err := h.numbers.Save(r.Context(), scope.TenantID, b.DocType, b.Format)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "save_failed", err.Error())
+		writeServiceError(w, h.log, err, "save the document numbers")
 		return
 	}
 	writeJSON(w, http.StatusOK, row)
-}
-
-func (h *BusinessHandler) NextNumber(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permBusinessManage) {
-		return
-	}
-	docType := chi.URLParam(r, "docType")
-	num, err := h.svc.NextNumber(r.Context(), scope.TenantID, docType)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "sequence_failed", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"doc_type": docType, "number": num})
 }

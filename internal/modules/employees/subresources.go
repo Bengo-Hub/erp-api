@@ -112,8 +112,12 @@ func (s *Service) Update(ctx context.Context, tenantID, id uuid.UUID, in UpdateI
 	if in.ResidentialStatus != nil {
 		u = u.SetResidentialStatus(*in.ResidentialStatus)
 	}
-	if in.EmployeeNumber != nil {
-		u = u.SetEmployeeNumber(*in.EmployeeNumber)
+	if in.EmployeeNumber != nil && strings.TrimSpace(*in.EmployeeNumber) != numberOf(current) {
+		number, err := s.staffNumber(ctx, tenantID, id, *in.EmployeeNumber)
+		if err != nil {
+			return nil, err
+		}
+		u = u.SetEmployeeNumber(number)
 	}
 	if in.DateOfBirth != nil {
 		if in.DateOfBirth.IsZero() {
@@ -183,6 +187,11 @@ func (s *Service) Update(ctx context.Context, tenantID, id uuid.UUID, in UpdateI
 	row, err := u.Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("employees: update: %w", err)
+	}
+	if old := numberOf(current); old != "" && old != numberOf(row) {
+		if err := moveMemberNumbers(ctx, s.orm, tenantID, map[uuid.UUID]moved{id: {old, numberOf(row)}}); err != nil {
+			return nil, err
+		}
 	}
 	return row, nil
 }

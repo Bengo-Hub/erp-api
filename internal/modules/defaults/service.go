@@ -1,9 +1,6 @@
-// Package defaults provides idempotent, per-tenant bootstrap of HR/Ops reference data:
-// job groups (salary grades), leave categories, a default appraisal template + questions,
-// and the default document sequences. These are tenant-scoped business config (NOT shared
-// global reference data) — see feedback_shared_core_reference_data — so they are seeded per
-// tenant. Every Ensure* method is idempotent (no-op when the rows already exist), making them
-// safe to run on every deploy (cmd/seed-defaults) and on first company-settings save.
+// Package defaults seeds the shared HR settings (job groups, leave types, the appraisal template and
+// sample goals) on the platform tenant. Every company inherits them, so a company gets no copies. Each
+// Ensure method adds nothing when rows exist, so cmd/seed-defaults runs them on every release.
 package defaults
 
 import (
@@ -13,32 +10,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/modules/business"
 )
 
-// Service seeds default tenant reference data. Tenant-scoped, idempotent.
-type Service struct {
-	orm *ent.Client
-	seq *business.SequenceService
-}
+// Service seeds the shared settings.
+type Service struct{ orm *ent.Client }
 
-// NewService builds the defaults seeder. The SequenceService is reused for document sequences.
-func NewService(orm *ent.Client) *Service {
-	return &Service{orm: orm, seq: business.NewSequenceService(orm)}
-}
-
-// EnsureAll seeds what a company needs of its own: the document sequences. Leave types, job
-// groups, the appraisal template and sample goals are platform rows every company inherits
-// (EnsurePlatform), so nothing of them is copied into a company.
-func (s *Service) EnsureAll(ctx context.Context, tenantID uuid.UUID) error {
-	if tenantID == uuid.Nil {
-		return fmt.Errorf("defaults: empty tenant id")
-	}
-	if err := s.seq.EnsureDefaults(ctx, tenantID); err != nil {
-		return fmt.Errorf("defaults: document sequences: %w", err)
-	}
-	return nil
-}
+// NewService builds the Service.
+func NewService(orm *ent.Client) *Service { return &Service{orm: orm} }
 
 // EnsurePlatform seeds the shared settings on the platform tenant, once each: a kind the
 // platform already holds rows of is left as it is.

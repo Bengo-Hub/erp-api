@@ -139,19 +139,12 @@ func TestPlatformRevisionFillsOldRows(t *testing.T) {
 	}
 }
 
-// TestCompaniesGetNoCopies: a company's defaults are its document sequences only; the shared
-// settings are seeded once on the platform tenant, and a second run adds nothing.
-func TestCompaniesGetNoCopies(t *testing.T) {
+// The shared settings are seeded once on the platform tenant, and a second run adds nothing.
+func TestSecondRunAddsNothing(t *testing.T) {
 	c := testClient(t)
 	ctx := context.Background()
 	s := NewService(c)
-	company, platform := uuid.New(), uuid.New()
-	if err := s.EnsureAll(ctx, company); err != nil {
-		t.Fatal(err)
-	}
-	if n := c.LeaveCategory.Query().CountX(ctx) + c.JobGroup.Query().CountX(ctx) + c.Goal.Query().CountX(ctx) + c.AppraisalTemplate.Query().CountX(ctx); n != 0 {
-		t.Fatalf("a company got %d copied settings", n)
-	}
+	platform := uuid.New()
 	for i := 0; i < 2; i++ {
 		if err := s.EnsurePlatform(ctx, platform); err != nil {
 			t.Fatal(err)

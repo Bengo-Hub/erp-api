@@ -85,15 +85,11 @@ func main() {
 	systemTenant, _ := uuid.Parse(cfg.Payroll.SystemTenantID)
 	payroll := payrollsettings.NewService(client, systemTenant)
 	for _, t := range tenants {
-		if err := svc.EnsureAll(ctx, t.ID); err != nil {
-			log.Fatalf("seed-defaults: tenant %s (%s): %v", t.Slug, t.ID, err)
-		}
 		if n, err := payroll.DedupeTenantReliefs(ctx, t.ID); err != nil {
 			log.Printf("seed-defaults: tenant %s: relief dedupe skipped: %v", t.Slug, err)
 		} else if n > 0 {
 			log.Printf("seed-defaults: tenant %s: removed %d relief copies identical to the platform reliefs", t.Slug, n)
 		}
-		log.Printf("seed-defaults: ensured defaults for tenant %s (%s)", t.Slug, t.ID)
 	}
 	log.Printf("seed-defaults: done (%d tenants)", len(tenants))
 }

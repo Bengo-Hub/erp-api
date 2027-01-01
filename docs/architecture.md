@@ -193,10 +193,16 @@ one of salary, dividends and bonuses must stay on. `follow_attendance` and `foll
 shareholders under the staff rules; `works_as_staff` on one employee does it for that person
 (`docs/time-attendance.md`, section 5).
 
-**Staff numbers.** Every new employee, also one copied from a login, takes the next number of the company's
-`employee_number` sequence (`/business/sequences`). `POST /hrm/employees/renumber` numbers everybody again from
-one, in the order they were added. A sequence with a yearly or monthly reset starts again at the first number
-of the new period.
+**Document and staff numbers** come from one place, `internal/modules/docs/sequence`. `GET /business/sequences`
+lists every kind of number with its format and the number that comes next (`next`), and `PUT` changes a format. A
+company uses the standard format until it changes it. Numbers that start again every year, month or day do so at
+midnight of the company's time zone, and only when the date in them changes as often, so no number comes twice.
+
+Every new employee, also one copied from a login, takes the next staff number. `GET /hrm/employees/next-number` shows
+it before. HR may type another one; two people on staff cannot have the same, and the numbering skips a typed one.
+When a staff number changes, a welfare or SACCO number that was the same changes with it. `POST
+/hrm/employees/renumber` numbers everybody again from one, in the order they were added, and leaves out numbers of
+removed records.
 
 **Officer pay.** The director, shareholder and director_shareholder remuneration clause is composed
 from the enabled components: a salary paragraph (the amount from the contract's `metadata.salary`,
