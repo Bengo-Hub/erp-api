@@ -50,7 +50,7 @@ func Released() predicate.Payslip {
 // IsReleased is Released for one loaded payslip.
 func IsReleased(p *ent.Payslip) bool { return p.Published || p.ApprovalStatus == "approved" }
 
-// payslips is the query a filter stands for, newest period first.
+// payslips is the query a filter stands for.
 func (s *Service) payslips(tenantID uuid.UUID, f PayslipFilter) *ent.PayslipQuery {
 	q := s.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.DeleteStatus(false),
 		f.People.On(tenantID, payslip.FieldEmployeeID))
@@ -63,7 +63,7 @@ func (s *Service) payslips(tenantID uuid.UUID, f PayslipFilter) *ent.PayslipQuer
 	if f.Released {
 		q = q.Where(Released())
 	}
-	return q.Order(ent.Desc(payslip.FieldPaymentPeriod), ent.Desc(payslip.FieldCreatedAt))
+	return q
 }
 
 // ListPayslips returns one page of tenant-scoped payslips, newest period first.
@@ -76,7 +76,7 @@ func (s *Service) ListPayslips(ctx context.Context, tenantID uuid.UUID, f Paysli
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
-	rows, err := q.Limit(limit).Offset(offset).All(ctx)
+	rows, err := q.Order(ent.Desc(payslip.FieldPaymentPeriod), ent.Desc(payslip.FieldCreatedAt), ent.Asc(payslip.FieldID)).Limit(limit).Offset(offset).All(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("payroll: list payslips: %w", err)
 	}

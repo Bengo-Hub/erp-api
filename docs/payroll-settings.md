@@ -88,6 +88,19 @@ and what the run recorded, so it can be run fresh. Only a platform owner may do 
 paid or in a bank file stays (`can_delete` in the run status). Loans, advances and staff purchases get back
 what the run had taken.
 
+**Who is missing from a payroll.** A run can be for a part of the staff, so a month can have payslips for some
+people only. `GET /hrm/payroll/run-coverage?payment_period=YYYY-MM&outlet_id=` works the month out for everybody
+with the same code as the run, stores nothing, and compares the result with the payslips: `missing` (pay and no
+payslip), `changed` (an open payslip with another amount than a run gives now), `extra` (an open payslip of
+somebody a run does not pay any more) and `left_out` (no payslip until HR fills in what the message names). Every
+page that shows payslips of a month uses this one answer. It is empty for a month nobody has run yet, and for a
+month that is posted in full once the month after it is over. The approver reads the number of missing people in
+the request ("Payroll Dec 2026, 7 payslips, 10 people without one"); sending the run is still allowed.
+
+**The list of payrolls.** `GET /hrm/payroll/months` adds the payslips up per month in the database: number, basic
+pay, earnings, net pay, and how many are draft, pending, approved, rejected, posted and paid. It takes the search
+and the people filters of the payslip list.
+
 The lists of advances and losses filter by the date they show (the issue date, or the day the record was
 made when it has none).
 

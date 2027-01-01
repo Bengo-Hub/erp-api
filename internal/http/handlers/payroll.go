@@ -78,6 +78,8 @@ func (h *PayrollHandler) RegisterRoutes(r chi.Router) {
 		pr.Post("/process-with-formulas", h.Process)
 		pr.Get("/task_status", h.TaskStatus)
 		pr.Get("/run-status", h.RunStatus)
+		pr.Get("/run-coverage", h.RunCoverage)
+		pr.Get("/months", h.PayrollMonths)
 		pr.Get("/approver", h.PayrollApprover) // payroll_approver.go
 		pr.Put("/approver", h.SetPayrollApprover)
 		// Background runs: history, state and a progress stream (Server-Sent Events).
@@ -787,6 +789,44 @@ func (h *PayrollHandler) RunStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st.CanDelete = st.CanDelete && isPlatformOwner(scope)
 	writeJSON(w, http.StatusOK, st)
+}
+
+// RunCoverage compares the payslips of a month with what a run for everybody gives now
+// (GET /hrm/payroll/run-coverage?payment_period=YYYY-MM&outlet_id=).
+func (h *PayrollHandler) RunCoverage(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollView) {
+		return
+	}
+	p, outlet, ok := runTarget(w, scope, commandBody{PaymentPeriod: r.URL.Query().Get("payment_period"), OutletID: r.URL.Query().Get("outlet_id")})
+	if !ok {
+		return
+	}
+	c, err := h.svc.RunCoverage(r.Context(), scope.TenantID, p, outlet, time.Now())
+	if err != nil {
+		writeServiceError(w, h.log, err, "compare the payslips with the payroll")
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+// PayrollMonths lists the payroll months with their totals (GET /hrm/payroll/months). It takes the
+// search and the people filters of the payslip list.
+func (h *PayrollHandler) PayrollMonths(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollView) {
+		return
+	}
+	f := payroll.PayslipFilter{People: peopleFilter(r, scope)}
+	if p, has := parsePeriod(r.URL.Query().Get("payment_period")); has {
+		f.Period = &p
+	}
+	months, err := h.svc.PayrollMonths(r.Context(), scope.TenantID, f)
+	if err != nil {
+		writeServiceError(w, h.log, err, "list the payroll months")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": months, "total": len(months)})
 }
 
 // deleteRun removes a month's payslips and everything the run wrote, so it can be run fresh.

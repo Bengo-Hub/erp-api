@@ -114,15 +114,39 @@ func (s *Service) SetApprover(ctx context.Context, tenantID uuid.UUID, employeeI
 // runMonth is how a run's month stands in the reference of its approval ("Payroll Dec 2026, ...").
 const runMonth = "Jan 2006"
 
-func runReference(period time.Time, outlet string, payslips int) string {
+func runReference(period time.Time, outlet string, payslips, missing int) string {
 	ref := "Payroll " + period.Format(runMonth)
 	if outlet != "" {
 		ref += " (" + outlet + ")"
 	}
 	if payslips == 1 {
-		return ref + ", 1 payslip"
+		ref += ", 1 payslip"
+	} else {
+		ref += fmt.Sprintf(", %d payslips", payslips)
 	}
-	return fmt.Sprintf("%s, %d payslips", ref, payslips)
+	switch missing {
+	case 0:
+		return ref
+	case 1:
+		return ref + ", 1 person without one"
+	}
+	return fmt.Sprintf("%s, %d people without one", ref, missing)
+}
+
+// missingPeople counts who would be paid and has no payslip, for the approver to see. The run can be
+// sent without it.
+func (s *Service) missingPeople(ctx context.Context, tenantID uuid.UUID, period time.Time, outletID uuid.UUID) int {
+	if s.settings == nil {
+		return 0
+	}
+	c, err := s.RunCoverage(ctx, tenantID, period, outletID, time.Now())
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("payroll sent for approval without the check for missing people", zap.Stringer("tenant_id", tenantID), zap.Error(err))
+		}
+		return 0
+	}
+	return len(c.Missing)
 }
 
 // runPage opens the payslips of the month a request is about.
@@ -221,7 +245,7 @@ func (s *Service) SubmitRunForApproval(ctx context.Context, tenantID uuid.UUID, 
 	}
 	req, err := s.approvals.SubmitWithFallback(ctx, tenantID, approvals.SubmitInput{
 		Module: ModulePayroll, ObjectID: objectID,
-		ObjectReference: runReference(period, outlet, total),
+		ObjectReference: runReference(period, outlet, total, s.missingPeople(ctx, tenantID, period, outletID)),
 		SubmittedBy:     submittedBy,
 		Sender:          approvals.SenderIfNamed, // with nobody named, a second look at the pay stays needed
 	}, payrollFallbackApproverRole)
@@ -391,14 +415,9 @@ func (s *Service) applyRunDecision(ctx context.Context, tenantID uuid.UUID, req 
 // RunStatus is the state of a payroll run shown on the process page: where it is in
 // process, approve, disburse, and what the operator may do next.
 type RunStatus struct {
-	Period            string     `json:"payment_period"`
-	Payslips          int        `json:"payslips"`
-	Draft             int        `json:"draft"`
-	Pending           int        `json:"pending"`
-	Approved          int        `json:"approved"`
-	Rejected          int        `json:"rejected"`
-	Posted            int        `json:"posted"`
-	Paid              int        `json:"paid"`
+	Period   string `json:"payment_period"`
+	Payslips int    `json:"payslips"`
+	RunCounts
 	ApprovalRequestID *uuid.UUID `json:"approval_request_id,omitempty"`
 	RequestStatus     string     `json:"approval_request_status,omitempty"`
 	CanSubmit         bool       `json:"can_submit"`
@@ -478,22 +497,16 @@ func (s *Service) GetRunStatus(ctx context.Context, tenantID uuid.UUID, period t
 	}
 	st.Shortfalls, st.DeferredTotal = short, deferred.StringFixed(2)
 	for _, r := range rows {
-		posted := r.BatchRef != nil && r.ApprovalStatus == "approved"
 		switch {
 		case r.Published:
 			st.Paid++
-		case posted:
+		case posted(r):
 			st.Posted++
-		}
-		if r.Published || posted {
-			continue
-		}
-		switch r.ApprovalStatus {
-		case "approved":
+		case r.ApprovalStatus == "approved":
 			st.Approved++
-		case "pending":
+		case r.ApprovalStatus == "pending":
 			st.Pending++
-		case "rejected":
+		case r.ApprovalStatus == "rejected":
 			st.Rejected++
 		default:
 			st.Draft++
