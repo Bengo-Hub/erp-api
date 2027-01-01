@@ -85,8 +85,8 @@ func (s *Service) EnsureReliefs(ctx context.Context, tenantID uuid.UUID) error {
 	return nil
 }
 
-// EnsureReliefsWithClient is a convenience for callers (cmd/seed-payroll) that already hold an
-// *ent.Client and only want the reliefs (not the full EnsureAll set).
+// EnsureReliefsWithClient is for callers such as cmd/seed-payroll that hold an *ent.Client and only
+// want the reliefs.
 func EnsureReliefsWithClient(ctx context.Context, orm *ent.Client, tenantID uuid.UUID) error {
 	return (&Service{orm: orm}).EnsureReliefs(ctx, tenantID)
 }

@@ -31,7 +31,7 @@ func (p *plainNumbers) RestartEmployeeNumbers(_ context.Context, _ uuid.UUID, n 
 
 // A staff number belongs to one person, and a member number that was the staff number follows it.
 func TestIntegration_StaffNumbers(t *testing.T) {
-	c := testClient(t)
+	c := staffTestClient(t)
 	ctx := context.Background()
 	tenant := uuid.New()
 	svc := NewService(c).WithSequence(&plainNumbers{})
