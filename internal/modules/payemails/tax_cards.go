@@ -93,7 +93,16 @@ func (s *Service) SendTaxCards(ctx context.Context, tenantID uuid.UUID, kind str
 	for i, c := range cards {
 		o.Items[i] = Ref{Kind: kind, ID: c.ID}
 	}
-	return s.Send(ctx, tenantID, o)
+	res, err := s.Send(ctx, tenantID, o)
+	// Whoever asks named people, so the ones left out are named by person too, not by card.
+	for i, l := range res.Left {
+		for _, c := range cards {
+			if c.ID == l.ID {
+				res.Left[i].ID = c.EmployeeID
+			}
+		}
+	}
+	return res, err
 }
 
 // storeCards gives every card its stored row, which the e-mails refer to.

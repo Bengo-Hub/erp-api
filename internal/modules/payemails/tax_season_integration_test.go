@@ -192,7 +192,7 @@ func TestIntegration_TaxSeason(t *testing.T) {
 			t.Errorf("by hand: %+v", res)
 		}
 		c.svc.SendDue(c.ctx)
-		if res := send(false); res.Scheduled != 0 || res.Left[0].Reason != "Already sent" {
+		if res := send(false); res.Scheduled != 0 || res.Left[0].Reason != "Already sent" || res.Left[0].ID != ann.ID {
 			t.Errorf("a second time without being told to: %+v", res)
 		}
 		if res := send(true); res.Scheduled != 1 {
