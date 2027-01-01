@@ -163,6 +163,9 @@ func (h *AttendanceHandler) timesheetTransition(w http.ResponseWriter, r *http.R
 		row, terr := h.svc.SubmitTimesheet(ctx, scope.TenantID, id)
 		writeTransition(w, row, terr)
 	case "approve":
+		if !h.decidesAbout(w, r, scope, id, h.svc.TimesheetEmployee, ownRequestMessage) {
+			return
+		}
 		uid := scope.UserID
 		row, terr := h.svc.ApproveTimesheet(ctx, scope.TenantID, id, &uid)
 		writeTransition(w, row, terr)

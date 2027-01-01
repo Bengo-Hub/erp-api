@@ -382,7 +382,7 @@ func (s *Service) clockAt(ctx context.Context, emp *ent.Employee, in clockAtInpu
 		}
 	}
 	if in.NoPhoto {
-		punch["photo_missing"], record["photo_missing"], record["flagged"] = true, true, true
+		punch["photo_missing"], record["photo_missing"], record[metaFlagged] = true, true, true
 	}
 	if in.Out {
 		if err := s.refuseInstantOut(ctx, emp, in.At, st); err != nil {

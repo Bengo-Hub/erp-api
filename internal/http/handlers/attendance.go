@@ -62,6 +62,7 @@ func (h *AttendanceHandler) RegisterRoutes(r chi.Router) {
 		ar.Get("/records", h.ListRecords)
 		ar.Post("/records/check-in", h.CheckIn)
 		ar.Post("/records/{id}/check-out", h.CheckOut)
+		ar.Post("/records/{id}/answer-flag", h.AnswerFlag)
 
 		// Rules.
 		ar.Get("/rules", h.ListRules)
@@ -232,10 +233,11 @@ func (h *AttendanceHandler) ListRecords(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	f.Review = r.URL.Query().Get("review")
 	p := pagination.Parse(r)
 	rows, total, err := h.svc.ListRecords(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list records")
+		writeServiceError(w, h.log, err, "list records")
 		return
 	}
 	writePaginated(w, h.svc.RecordViews(r.Context(), scope.TenantID, rows), total, p)
@@ -267,6 +269,9 @@ func (h *AttendanceHandler) CheckIn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid employee_id")
 		return
 	}
+	if refuseOwn(w, r, scope, empID, ownDayMessage) {
+		return
+	}
 	// No date means the service derives the work day from the check-in in the outlet's zone.
 	date, _ := parseDate(b.Date)
 	checkIn := time.Now().UTC()
@@ -287,7 +292,7 @@ func (h *AttendanceHandler) CheckIn(w http.ResponseWriter, r *http.Request) {
 	}
 	row, err := h.svc.CheckIn(r.Context(), scope.TenantID, in)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "checkin_failed", err.Error())
+		writeAttendanceError(w, "checkin_failed", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, row)
@@ -307,6 +312,9 @@ func (h *AttendanceHandler) CheckOut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
 		return
 	}
+	if !h.decidesAbout(w, r, scope, id, h.svc.RecordEmployee, ownDayMessage) {
+		return
+	}
 	var b checkOutBody
 	_ = json.NewDecoder(r.Body).Decode(&b)
 	checkOut := time.Now().UTC()
@@ -317,7 +325,56 @@ func (h *AttendanceHandler) CheckOut(w http.ResponseWriter, r *http.Request) {
 	}
 	row, err := h.svc.CheckOut(r.Context(), scope.TenantID, id, checkOut)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "checkout_failed", err.Error())
+		writeAttendanceError(w, "checkout_failed", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
+}
+
+// decidesAbout looks up whose row it is and answers 403 when it is the caller's own, or 404 when the
+// company has no such row.
+func (h *AttendanceHandler) decidesAbout(w http.ResponseWriter, r *http.Request, scope RequestScope, id uuid.UUID,
+	whose func(context.Context, uuid.UUID, uuid.UUID) (uuid.UUID, error), message string) bool {
+	employeeID, err := whose(r.Context(), scope.TenantID, id)
+	if err != nil {
+		writeServiceError(w, h.log, err, "load the record")
+		return false
+	}
+	return !refuseOwn(w, r, scope, employeeID, message)
+}
+
+// AnswerFlag settles a day that was flagged because the person clocked in away from work.
+// POST /hrm/attendance/records/{id}/answer-flag {at_work, note}
+func (h *AttendanceHandler) AnswerFlag(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permAttendanceManage) {
+		return
+	}
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	var b struct {
+		AtWork *bool  `json:"at_work"`
+		Note   string `json:"note"`
+	}
+	if !decodeJSONLimited(w, r, &b) {
+		return
+	}
+	if b.AtWork == nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "say whether the person was at work (at_work)")
+		return
+	}
+	if !h.decidesAbout(w, r, scope, id, h.svc.RecordEmployee, ownDayMessage) {
+		return
+	}
+	answer := attendance.FlagAnswer{AtWork: *b.AtWork, Note: b.Note}
+	if scope.UserID != uuid.Nil {
+		answer.By = &scope.UserID
+	}
+	row, err := h.svc.AnswerFlag(r.Context(), scope.TenantID, id, answer)
+	if err != nil {
+		writeServiceError(w, h.log, err, "answer the flag")
 		return
 	}
 	writeJSON(w, http.StatusOK, row)
@@ -486,7 +543,7 @@ func (h *AttendanceHandler) CreateOffDay(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	b, empID, date, ok := decodeOffDay(w, r)
-	if !ok {
+	if !ok || refuseOwn(w, r, scope, empID, ownDayMessage) {
 		return
 	}
 	row, err := h.svc.CreateOffDay(r.Context(), scope.TenantID, empID, date, b.Reason)
@@ -528,7 +585,7 @@ func (h *AttendanceHandler) UpdateOffDay(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	b, empID, date, ok := decodeOffDay(w, r)
-	if !ok {
+	if !ok || refuseOwn(w, r, scope, empID, ownDayMessage) || !h.decidesAbout(w, r, scope, id, h.svc.OffDayEmployee, ownDayMessage) {
 		return
 	}
 	row, err := h.svc.UpdateOffDay(r.Context(), scope.TenantID, id, empID, date, b.Reason)
@@ -547,6 +604,9 @@ func (h *AttendanceHandler) DeleteOffDay(w http.ResponseWriter, r *http.Request)
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid id")
+		return
+	}
+	if !h.decidesAbout(w, r, scope, id, h.svc.OffDayEmployee, ownDayMessage) {
 		return
 	}
 	if err := h.svc.DeleteOffDay(r.Context(), scope.TenantID, id); err != nil {

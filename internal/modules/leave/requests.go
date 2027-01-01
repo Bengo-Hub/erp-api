@@ -351,7 +351,7 @@ func (s *Service) cancel(ctx context.Context, tenantID, id uuid.UUID, own *uuid.
 		return nil, fmt.Errorf("leave: load request: %w", err)
 	}
 	if own != nil && req.Status != leaverequest.StatusPending {
-		return nil, fmt.Errorf("only a pending request can be cancelled; this one is %s, so ask HR", req.Status)
+		return nil, fmt.Errorf("only a pending request can be cancelled; this one is %s, so ask HR or another manager", req.Status)
 	}
 	if req.Status == leaverequest.StatusCancelled || req.Status == leaverequest.StatusRejected {
 		return nil, fmt.Errorf("leave: cannot cancel a %s request", req.Status)

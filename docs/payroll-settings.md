@@ -92,7 +92,8 @@ what the run had taken.
 people only. `GET /hrm/payroll/run-coverage?payment_period=YYYY-MM&outlet_id=` works the month out for everybody
 with the same code as the run, stores nothing, and compares the result with the payslips: `missing` (pay and no
 payslip), `changed` (an open payslip with another amount than a run gives now), `extra` (an open payslip of
-somebody a run does not pay any more) and `left_out` (no payslip until HR fills in what the message names). Every
+somebody a run does not pay any more), `left_out` (no payslip until HR fills in what the message names) and, while
+the payroll is open, `attendance` (days that are paid although they are empty, flagged or without a clock-out). Every
 page that shows payslips of a month uses this one answer. It is empty for a month nobody has run yet, and for a
 month that is posted in full once the month after it is over. The approver reads the number of missing people in
 the request ("Payroll Dec 2026, 7 payslips, 10 people without one"); sending the run is still allowed.

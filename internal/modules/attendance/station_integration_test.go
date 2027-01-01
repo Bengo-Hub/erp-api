@@ -294,9 +294,14 @@ func TestIntegration_MonthRegister(t *testing.T) {
 		{a.ID, day(1), MarkPresent}, {a.ID, day(2), MarkOff}, {a.ID, day(3), MarkAbsent}, {a.ID, day(4), MarkAbsent},
 		{b.ID, day(1), MarkPresent}, {gone.ID, day(1), MarkPresent}, {uuid.New(), day(1), MarkPresent},
 		{b.ID, time.Now().AddDate(1, 0, 0), MarkPresent},
-	}, nil)
+	}, RegisterAuthor{})
 	if err != nil || res.Saved != 5 || len(res.Skipped) != 3 {
 		t.Fatalf("save: %+v %v", res, err)
+	}
+	// Baraka keeps the sheet, but not for Baraka.
+	if res, err = svc.SaveRegister(ctx, tenant, []RegisterMark{{b.ID, day(8), MarkPresent}}, RegisterAuthor{EmployeeID: b.ID}); err != nil ||
+		res.Saved != 0 || len(res.Skipped) != 1 {
+		t.Fatalf("own day: %+v %v", res, err)
 	}
 	reg, err := svc.MonthRegister(ctx, tenant, day(15), nil)
 	if err != nil || reg.Month != "2026-12" || reg.Days != 31 || len(reg.Rows) != 3 {
@@ -311,11 +316,11 @@ func TestIntegration_MonthRegister(t *testing.T) {
 	// Corrections: absent to present, off to present, present to off, and a mark taken back.
 	if res, err = svc.SaveRegister(ctx, tenant, []RegisterMark{
 		{a.ID, day(4), MarkPresent}, {a.ID, day(2), MarkPresent}, {a.ID, day(1), MarkOff}, {b.ID, day(1), MarkClear},
-	}, nil); err != nil || res.Saved != 4 {
+	}, RegisterAuthor{}); err != nil || res.Saved != 4 {
 		t.Fatalf("correct: %+v %v", res, err)
 	}
 	// Saving the same marks again changes nothing.
-	if res, err = svc.SaveRegister(ctx, tenant, []RegisterMark{{a.ID, day(4), MarkPresent}, {a.ID, day(1), MarkOff}}, nil); err != nil || res.Saved != 2 {
+	if res, err = svc.SaveRegister(ctx, tenant, []RegisterMark{{a.ID, day(4), MarkPresent}, {a.ID, day(1), MarkOff}}, RegisterAuthor{}); err != nil || res.Saved != 2 {
 		t.Fatalf("repeat: %+v %v", res, err)
 	}
 	if reg, err = svc.MonthRegister(ctx, tenant, day(1), nil); err != nil {
@@ -325,7 +330,7 @@ func TestIntegration_MonthRegister(t *testing.T) {
 	if row.Days["2026-12-01"].Mark != MarkOff || row.Days["2026-12-02"].Mark != MarkPresent || row.Days["2026-12-04"].Mark != MarkPresent || len(reg.Rows[1].Days) != 0 {
 		t.Fatalf("after the corrections: %+v / %+v", row, reg.Rows[1])
 	}
-	if _, err := svc.SaveRegister(ctx, tenant, []RegisterMark{{a.ID, day(4), "X"}}, nil); !isRefusal(err) {
+	if _, err := svc.SaveRegister(ctx, tenant, []RegisterMark{{a.ID, day(4), "X"}}, RegisterAuthor{}); !isRefusal(err) {
 		t.Fatalf("unknown mark: %v", err)
 	}
 }

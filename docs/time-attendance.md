@@ -52,6 +52,14 @@ starts the till shift at the first order keeps 07:30. Ending the till shift may 
 station still offers them the clock-out and that later time counts. Once they clocked out on the station, a till
 shift ended afterwards changes nothing. The record keeps the way of the last clock-out in `out_source`.
 
+### A clock-in on the own phone
+
+The browser sends its location and the ERP compares it with the work sites of the person's outlet
+(`attendance.Service.SelfClock`). Outside all of them, or while no site is drawn, nobody knows that the person is at
+work, so `geo_mode` decides: `flag` keeps the clock-in and marks the day `flagged`, `block` refuses it
+(`outside_fence`, `no_work_site`), `off` does not look. Field staff clock in anywhere. A browser can be made to report a
+false place, so the location helps HR to judge a day and proves nothing on its own.
+
 ## 2. The clock-in station
 
 A station is an attendance device of mode `kiosk`. The device needs no login. It sends
@@ -98,6 +106,7 @@ the values that apply.
 | `default_working_days` | Monday to Friday |
 | `ot_threshold_hours`, `ot_multiplier`, `holiday_multiplier` | 8, 1.5, 2 |
 | `payroll_overtime_enabled` | off |
+| `overtime_requires_approval` | on: a late clock-out alone pays nothing extra |
 | `match_shift` | on |
 
 `attendance_mode` on an employee (`PUT /hrm/employees/{id}`): `site` is the default, `field` may clock in
@@ -107,8 +116,32 @@ anywhere, `none` means the hours are not followed, such as an owner.
 
 `GET /hrm/attendance/register?month=YYYY-MM` answers one row per person with a mark per day: P present, H half
 day, A absent, O day off, L approved leave. `PUT` writes P, A, O or an empty mark. A day somebody clocked
-themselves cannot be changed here, only through a correction, and is listed under `skipped`. A present day from
-the sheet has no times, so it never makes anyone late and adds no overtime.
+themselves cannot be changed here, only through a correction, and is listed under `skipped`. So are the days of
+whoever fills in the sheet. A present day from the sheet has no times, so it never makes anyone late and adds no
+overtime.
+
+### Days to look at, and nobody decides about themselves
+
+Two kinds of days are paid although something about them is open. `GET /hrm/attendance/records?review=` lists them
+(`flagged`, `no_clock_out` or `any`), every record names its own under `review`, and the payroll preview and
+`/hrm/payroll/run-coverage` (`attendance`) show them to HR and to the person who approves the payroll.
+
+- `flagged`: clocked in or out away from work, or without the photo the station asks for.
+  `POST /hrm/attendance/records/{id}/answer-flag` `{at_work, note}` settles it. `at_work: false` takes the clock-in back,
+  so the day counts as absent; the times stay in `corrections[]`, and the person can still ask for a correction.
+- `no_clock_out`: clocked in more than 16 hours ago and never out. The day is paid in full, because only a clock-out
+  shows that it was cut short. HR types the time in or approves a correction.
+
+A typed clock-in or clock-out (`/records/check-in`, `/records/{id}/check-out`) only fills a gap. Changing a time that is
+there takes a correction, which keeps both values. For their own record a manager cannot type a time, answer a flag, mark
+the sheet, give a day off or approve a timesheet (403 `own_request`, or `skipped` on the sheet). They ask for a
+correction like everybody else and another person approves it. An own leave that is approved can only be cancelled by
+somebody else, because its days go back to the balance.
+
+Sources, read on 1 January 2027: Frappe HR, where a check-in outside the radius is refused and a site without a radius is
+not checked at all (<https://docs.frappe.io/hr/shift-location>); Syracuse University, internal controls for payroll: the
+pay is approved by somebody else than the person who entered it
+(<https://finance.syr.edu/audit/general-internal-controls/internal-controls-for-payroll/>).
 
 ### What the sheet does to the pay
 
@@ -127,8 +160,9 @@ The monthly pay follows the month sheet for every company unless it chose a fixe
   holidays and paid leave cost nothing.
 - Nobody worked at all in the month: no pay. Consultants are paid their fee, and somebody whose hours are not kept is
   paid in full.
-- The run and the preview list the days without a mark (`empty_days`), staff without a start date (`no_start_date`)
-  and two records that look like one person (`same_person`) before anybody is paid.
+- The run and the preview list the days without a mark (`empty_days`), flagged days and days without a clock-out
+  (`attendance_review`), staff without a start date (`no_start_date`), two records that look like one person
+  (`same_person`) and bank accounts that changed since the last payroll (`bank_account_changed`) before anybody is paid.
 - With a fixed pay only what HR approved under `/hrm/payroll/attendance-deductions` comes off. Penalties for coming
   late use the same day rate in both cases.
 

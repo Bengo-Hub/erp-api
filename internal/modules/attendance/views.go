@@ -3,6 +3,7 @@ package attendance
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -59,6 +60,8 @@ type RecordView struct {
 	EmployeeName   string `json:"employee_name"`
 	EmployeeNumber string `json:"employee_number"`
 	HoursWorked    string `json:"hours_worked"`
+	// Review says why somebody should look at the day before it is paid (review.go).
+	Review []string `json:"review"`
 }
 
 // RecordViews adds names and total hours to a page of records.
@@ -70,8 +73,9 @@ func (s *Service) RecordViews(ctx context.Context, tenantID uuid.UUID, rows []*e
 	}
 	names, numbers := s.employeeLabels(ctx, tenantID, uniq(ids...))
 	out := make([]RecordView, len(rows))
+	now := time.Now()
 	for i, r := range rows {
-		v := RecordView{AttendanceRecord: r, EmployeeName: names[r.EmployeeID], EmployeeNumber: numbers[r.EmployeeID]}
+		v := RecordView{AttendanceRecord: r, EmployeeName: names[r.EmployeeID], EmployeeNumber: numbers[r.EmployeeID], Review: reviewsOf(r, now)}
 		if r.CheckOut != nil {
 			v.HoursWorked = r.RegularHours.Add(r.OvertimeHours).StringFixed(2)
 		}

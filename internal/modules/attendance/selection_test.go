@@ -137,8 +137,15 @@ func TestGeoDecision(t *testing.T) {
 	if f, b := geoDecision(GeoModeFlag, false, inside); f || b {
 		t.Fatal("inside is never flagged")
 	}
-	if f, b := geoDecision(GeoModeBlock, false, FenceResult{}); f || b {
-		t.Fatal("no work sites configured must not block")
+	// Without a work site nobody knows where the person is, so it counts like a place outside.
+	if f, b := geoDecision(GeoModeFlag, false, FenceResult{}); !f || b {
+		t.Fatal("no work site in flag mode must flag")
+	}
+	if f, b := geoDecision(GeoModeBlock, false, FenceResult{}); f || !b {
+		t.Fatal("no work site in block mode must block")
+	}
+	if f, b := geoDecision(GeoModeOff, false, FenceResult{}); f || b {
+		t.Fatal("without a location check nothing is flagged or blocked")
 	}
 	poly := &ent.WorkSite{ID: uuid.New(), Name: "Yard", Ring: [][]float64{{36.82, -1.29}, {36.83, -1.29}, {36.83, -1.28}, {36.82, -1.28}}}
 	if c := checkFence(geo.Point{Lat: -1.285, Lng: 36.825}, []*ent.WorkSite{site, poly}, 0); !c.Inside || c.SiteName != "Yard" {

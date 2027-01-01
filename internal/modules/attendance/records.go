@@ -14,6 +14,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshift"
 	"github.com/Bengo-Hub/erp-api/internal/ent/workshiftschedule"
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
 // Record list bounds: without dates a list covers the last DefaultRecordRangeDays days, and no
@@ -32,6 +33,7 @@ type ListFilter struct {
 	People   people.Filter
 	Status   string
 	From, To *time.Time
+	Review   string // attendance records only: flagged, no_clock_out or any (review.go)
 }
 
 // boundRange fills in and clamps a date range: To defaults to today, From to To minus the
@@ -72,6 +74,13 @@ func (s *Service) ListRecords(ctx context.Context, tenantID uuid.UUID, f ListFil
 	q = q.Where(who.On(tenantID, attendancerecord.FieldEmployeeID))
 	if f.Status != "" {
 		q = q.Where(attendancerecord.StatusEQ(attendancerecord.Status(f.Status)))
+	}
+	if f.Review != "" {
+		worth, err := reviewFilter(f.Review, time.Now())
+		if err != nil {
+			return nil, 0, err
+		}
+		q = q.Where(worth)
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
@@ -222,6 +231,10 @@ func (s *Service) CheckIn(ctx context.Context, tenantID uuid.UUID, in CheckInInp
 	if err != nil && !ent.IsNotFound(err) {
 		return nil, fmt.Errorf("attendance: record lookup: %w", err)
 	}
+	// Typed in by HR it fills a gap. Changing a time that is there takes a correction, which keeps both.
+	if in.Source == sourceManual && existing != nil && existing.CheckIn != nil {
+		return nil, refuse.Because("This person already clocked in that day. Request a correction to change the time.")
+	}
 	checkIn := in.CheckIn
 	var checkOut *time.Time
 	meta := map[string]any{}
@@ -277,9 +290,13 @@ func (s *Service) CheckIn(ctx context.Context, tenantID uuid.UUID, in CheckInInp
 	return row, nil
 }
 
-// CheckOut records a check-out and computes regular/overtime hours, early leave and half-day.
+// sourceManual is a clock-in or clock-out HR typed in for somebody.
+const sourceManual = "manual"
+
+// CheckOut records a check-out HR types in and computes regular/overtime hours, early leave and
+// half-day. Like a typed check-in it only fills a gap.
 func (s *Service) CheckOut(ctx context.Context, tenantID, recordID uuid.UUID, checkOut time.Time) (*ent.AttendanceRecord, error) {
-	return s.CheckOutWith(ctx, tenantID, recordID, checkOut, nil)
+	return s.CheckOutWith(ctx, tenantID, recordID, checkOut, map[string]any{metaOutSource: sourceManual})
 }
 
 // CheckOutWith is CheckOut with extra metadata merged into the record (geo, photo, source).
@@ -291,6 +308,9 @@ func (s *Service) CheckOutWith(ctx context.Context, tenantID, recordID uuid.UUID
 	}
 	if rec.CheckIn == nil {
 		return nil, fmt.Errorf("attendance: cannot check out without a check-in")
+	}
+	if extra[metaOutSource] == sourceManual && rec.CheckOut != nil {
+		return nil, refuse.Because("This person already clocked out that day. Request a correction to change the time.")
 	}
 	if checkOut.Before(*rec.CheckIn) {
 		return nil, fmt.Errorf("attendance: check_out before check_in")

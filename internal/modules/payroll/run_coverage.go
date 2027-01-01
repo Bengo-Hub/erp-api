@@ -37,6 +37,9 @@ type RunCoverage struct {
 	Extra   []CoveragePerson `json:"extra"`
 	// LeftOut get no payslip until HR fills in what the message names.
 	LeftOut []RunIssue `json:"left_out"`
+	// Attendance names the days of an open payroll that are paid although they are empty, flagged or
+	// without a clock-out, so the person who approves it sees them too.
+	Attendance []RunIssue `json:"attendance"`
 }
 
 // posted reports a payslip that is in the books or paid, so a new run leaves it as it is.
@@ -48,7 +51,7 @@ func posted(p *ent.Payslip) bool {
 // compare. A month that is posted in full is compared until the end of the month after it; later changes
 // to the staff list say nothing about it.
 func (s *Service) RunCoverage(ctx context.Context, tenantID uuid.UUID, month time.Time, outletID uuid.UUID, now time.Time) (*RunCoverage, error) {
-	c := &RunCoverage{Period: month.Format(yearMonth), Missing: []CoveragePerson{}, Changed: []CoveragePerson{}, Extra: []CoveragePerson{}, LeftOut: []RunIssue{}}
+	c := &RunCoverage{Period: month.Format(yearMonth), Missing: []CoveragePerson{}, Changed: []CoveragePerson{}, Extra: []CoveragePerson{}, LeftOut: []RunIssue{}, Attendance: []RunIssue{}}
 	rows, err := s.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.PaymentPeriod(month), payslip.DeleteStatus(false)).
 		Select(payslip.FieldEmployeeID, payslip.FieldOutletID, payslip.FieldNetPay, payslip.FieldApprovalStatus, payslip.FieldPublished, payslip.FieldBatchRef).All(ctx)
 	if err != nil {
@@ -84,6 +87,11 @@ func (s *Service) RunCoverage(ctx context.Context, tenantID uuid.UUID, month tim
 		return nil, err
 	}
 	c.Expected = len(rep.Lines)
+	for _, i := range rep.Issues {
+		if open[i.EmployeeID] && (i.Code == IssueEmptyDays || i.Code == IssueAttendance) {
+			c.Attendance = append(c.Attendance, i)
+		}
+	}
 	for _, l := range rep.Lines {
 		net := l.Result.NetPay.Round(2)
 		who := CoveragePerson{EmployeeID: l.EmployeeID, EmployeeName: l.EmployeeName, EmployeeNumber: l.EmployeeNumber, NetPay: &net}

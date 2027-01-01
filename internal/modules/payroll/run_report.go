@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -45,14 +46,16 @@ const (
 	IssuePaidElsewhere  = "paid_elsewhere"
 	IssueLoanInterest   = "loan_interest"
 	IssueOldPayslip     = "old_payslip"
-	IssueWaiting        = "waiting_approval"   // recorded for the person, but nobody approved it
-	IssueLoanStuck      = "loan_not_deducted"  // money is owed, but the loan's terms take nothing
-	IssueItemOff        = "component_off"      // given to the person, but switched off for the company
-	IssueItemEmpty      = "component_no_value" // given to the person without an amount or a rate
-	IssueLimited        = "deduction_limited"  // the legal limits or the net pay left stopped a deduction
-	IssueEmptyDays      = "empty_days"         // planned days nobody clocked in or filled in
-	IssueNoStartDate    = "no_start_date"      // a new record without the date joined is paid the full month
-	IssueSamePerson     = "same_person"        // two records on the run look like one person
+	IssueWaiting        = "waiting_approval"     // recorded for the person, but nobody approved it
+	IssueLoanStuck      = "loan_not_deducted"    // money is owed, but the loan's terms take nothing
+	IssueItemOff        = "component_off"        // given to the person, but switched off for the company
+	IssueItemEmpty      = "component_no_value"   // given to the person without an amount or a rate
+	IssueLimited        = "deduction_limited"    // the legal limits or the net pay left stopped a deduction
+	IssueEmptyDays      = "empty_days"           // planned days nobody clocked in or filled in
+	IssueAttendance     = "attendance_review"    // paid days somebody should look at first
+	IssueNewAccount     = "bank_account_changed" // the pay goes to an account changed since the last payroll
+	IssueNoStartDate    = "no_start_date"        // a new record without the date joined is paid the full month
+	IssueSamePerson     = "same_person"          // two records on the run look like one person
 )
 
 // RunIssue is one thing to look at for one person.
@@ -271,6 +274,7 @@ func (s *Service) reviewRun(ctx context.Context, p RunParams, emps []*ent.Employ
 			outside[l.EmployeeID] = true
 		}
 	}
+	accounts := map[uuid.UUID]*ent.EmployeeBankAccount{} // where the pay by bank goes
 	for _, chunk := range chunkIDs(pre.byBank) {
 		rows, err := s.orm.EmployeeBankAccount.Query().Where(employeebankaccount.TenantID(p.TenantID),
 			employeebankaccount.EmployeeIDIn(chunk...)).All(ctx)
@@ -279,9 +283,16 @@ func (s *Service) reviewRun(ctx context.Context, p RunParams, emps []*ent.Employ
 		}
 		for _, a := range rows {
 			delete(pre.byBank, a.EmployeeID)
+			if a.IsPrimary || accounts[a.EmployeeID] == nil {
+				accounts[a.EmployeeID] = a
+			}
 		}
 	}
 	first := firstOfMonth(p.Period)
+	lastRun, err := s.lastPayrollBefore(ctx, p.TenantID, first)
+	if err != nil {
+		return err
+	}
 	next := first.AddDate(0, 1, 0)
 	elsewhere := map[uuid.UUID]decimal.Decimal{}
 	for _, chunk := range chunkIDs(outside) {
@@ -306,6 +317,9 @@ func (s *Service) reviewRun(ctx context.Context, p RunParams, emps []*ent.Employ
 		if pre.byBank[e.ID] {
 			rep.check(e, IssueNoBankAccount, "Paid by bank transfer, but no bank account is recorded.")
 		}
+		if a := accounts[e.ID]; paid[e.ID] && a != nil && !lastRun.IsZero() && a.UpdatedAt.After(lastRun) {
+			rep.check(e, IssueNewAccount, fmt.Sprintf("The bank account was added or changed on %s, after the last payroll. Make sure this person asked for it.", a.UpdatedAt.Format("2 January")))
+		}
 		if sum := elsewhere[e.ID]; sum.IsPositive() {
 			rep.check(e, IssuePaidElsewhere, fmt.Sprintf("Payments of %s for this month are already recorded under Casual Payments or Consultants. Make sure the same work is not paid twice.", sum.StringFixed(2)))
 		}
@@ -316,6 +330,21 @@ func (s *Service) reviewRun(ctx context.Context, p RunParams, emps []*ent.Employ
 	}
 	rep.samePerson(emps, paid, pre)
 	return s.oldPayslips(ctx, p, paid, rep)
+}
+
+// lastPayrollBefore is when the payslips of the newest payroll before a month were written, zero
+// without one. Payslips that were never approved do not count as a payroll.
+func (s *Service) lastPayrollBefore(ctx context.Context, tenantID uuid.UUID, month time.Time) (time.Time, error) {
+	last, err := s.orm.Payslip.Query().Where(payslip.TenantID(tenantID), payslip.DeleteStatus(false), payslip.PaymentPeriodLT(month),
+		payslip.ApprovalStatus("approved")).Order(ent.Desc(payslip.FieldPaymentPeriod), ent.Desc(payslip.FieldCreatedAt)).
+		Select(payslip.FieldID, payslip.FieldCreatedAt).First(ctx)
+	if ent.IsNotFound(err) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("payroll: last payroll: %w", err)
+	}
+	return last.CreatedAt, nil
 }
 
 // samePerson names records that are paid side by side and look like one person: the same names in any

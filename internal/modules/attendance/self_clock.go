@@ -18,6 +18,7 @@ import (
 // Self clock-in errors, mapped to HTTP statuses by the handler.
 var (
 	ErrOutsideFence  = errors.New("attendance: you are outside every work site")
+	ErrNoWorkSite    = errors.New("no work site is drawn yet, so a clock-in from a phone or browser cannot be checked. Use the clock-in station, or ask HR to draw the work site")
 	ErrPhotoRequired = errors.New("attendance: a photo is required to clock in or out")
 	ErrNotClockedIn  = errors.New("attendance: no clock-in found for today")
 	ErrBadLocation   = errors.New("attendance: a valid location is required")
@@ -56,9 +57,11 @@ type SelfClockResult struct {
 	Flagged bool                  `json:"flagged"`
 }
 
-// geoDecision is what a fence check means for a punch under the tenant's geo mode. Pure.
+// geoDecision is what a fence check means for a punch under the tenant's geo mode. Pure. A place that
+// could not be checked, because no work site is drawn, is treated like one outside: nobody knows that
+// the person is at work.
 func geoDecision(mode string, field bool, f FenceResult) (flagged, blocked bool) {
-	if field || mode == GeoModeOff || !f.Checked || f.Inside {
+	if field || mode == GeoModeOff || f.Inside {
 		return false, false
 	}
 	if mode == GeoModeBlock {
@@ -112,9 +115,10 @@ func attendanceMode(emp *ent.Employee) string {
 	return "site"
 }
 
-// SelfClock clocks the caller's own employee in (out=false) or out. Outside every site the
-// tenant geo mode decides: off ignores it, flag accepts and flags the punch and record for HR
-// review, block refuses. Field staff are never flagged or blocked; their punches are tagged.
+// SelfClock clocks the caller's own employee in (out=false) or out. Outside every site, or without
+// any site to check against, the tenant geo mode decides: off ignores it, flag accepts and flags the
+// punch and record for HR review (AnswerFlag), block refuses. Field staff are never flagged or
+// blocked; their punches are tagged.
 func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out bool, in SelfClockInput) (*SelfClockResult, error) {
 	p := geo.Point{Lat: in.Lat, Lng: in.Lng}
 	if !geo.Valid(p) || (p.Lat == 0 && p.Lng == 0) {
@@ -142,6 +146,9 @@ func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out 
 	}
 	flagged, blocked := geoDecision(st.GeoMode, field, fence)
 	if blocked {
+		if !fence.Checked {
+			return &SelfClockResult{Fence: fence}, ErrNoWorkSite
+		}
 		return &SelfClockResult{Fence: fence}, ErrOutsideFence
 	}
 	geoMeta := geoTag(p, in.AccuracyM, fence, field)
@@ -170,7 +177,7 @@ func (s *Service) SelfClock(ctx context.Context, tenantID, empID uuid.UUID, out 
 		}
 	}
 	if flagged {
-		recMeta["flagged"] = true
+		recMeta[metaFlagged] = true
 	}
 	if field {
 		recMeta["attendance_mode"] = AttendanceModeField

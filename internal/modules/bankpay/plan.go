@@ -134,6 +134,7 @@ type line struct {
 	bankfile.Payment
 	payee string // tells one person from another
 	ids   []uuid.UUID
+	moved bool // the bank account changed after the payment was approved
 }
 
 // payee is the staff record. Without one it is the name with the phone number, so the same person
@@ -201,7 +202,8 @@ func (p *Plan) fill(req Request, dues []Due, everybody map[uuid.UUID]*person, ea
 		if d.Sent {
 			sent++
 		}
-		lines = append(lines, line{Payment: pay, payee: d.payee(), ids: []uuid.UUID{d.ID}})
+		lines = append(lines, line{Payment: pay, payee: d.payee(), ids: []uuid.UUID{d.ID},
+			moved: !pay.Mobile && who.account != nil && !d.Settled.IsZero() && who.account.UpdatedAt.After(d.Settled)})
 	}
 	if req.Merge {
 		lines = merged(lines)
@@ -221,6 +223,21 @@ func (p *Plan) fill(req Request, dues []Due, everybody map[uuid.UUID]*person, ea
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%d of these payments were also sent to Treasury to be paid there. Make sure nobody is paid twice.", sent))
 	}
 	p.Warnings = append(p.Warnings, sharedAccounts(lines)...)
+	p.Warnings = append(p.Warnings, movedAccounts(lines)...)
+}
+
+// movedAccounts names the people whose bank account changed after their pay was approved.
+func movedAccounts(lines []line) []string {
+	var who []string
+	for _, l := range lines {
+		if l.moved && !slices.Contains(who, l.Name) {
+			who = append(who, l.Name)
+		}
+	}
+	if len(who) == 0 {
+		return nil
+	}
+	return []string{"Bank details changed after this pay was approved: " + strings.Join(who, ", ") + ". Make sure the people asked for it before you pay."}
 }
 
 // merged adds up the payments that go to the same person the same way.

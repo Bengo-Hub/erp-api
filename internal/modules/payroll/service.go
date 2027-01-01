@@ -307,6 +307,9 @@ func (s *Service) RunAll(ctx context.Context, p RunParams) (*RunReport, error) {
 		if msg := pay.emptyMessage(emp.ID); msg != "" {
 			rep.check(emp, IssueEmptyDays, msg)
 		}
+		if msg := pay.reviewMessage(emp.ID); msg != "" {
+			rep.check(emp, IssueAttendance, msg)
+		}
 		rep.review(emp, line, pre)
 		rep.reviewItems(emp, items, res, pre)
 		if !p.Persist {

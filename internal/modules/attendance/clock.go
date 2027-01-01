@@ -52,8 +52,8 @@ func (s *Service) clock(ctx context.Context, tenantID uuid.UUID, emp *ent.Employ
 		if open == nil {
 			return nil, ErrNotClockedIn
 		}
-		if open.Metadata["flagged"] == true {
-			ev.Record["flagged"] = true
+		if open.Metadata[metaFlagged] == true {
+			ev.Record[metaFlagged] = true
 		}
 		ev.Record[metaOutSource] = string(ev.Source)
 		status = stateOut

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/attendancededuction"
+	"github.com/Bengo-Hub/erp-api/internal/ent/attendancerecord"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
 	"github.com/Bengo-Hub/erp-api/internal/modules/attendance"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
@@ -73,7 +74,7 @@ func TestIntegration_PayByAttendance(t *testing.T) {
 	}
 	mark(joiner, 20, attendance.MarkAbsent)
 	mark(joiner, 21, attendance.MarkAbsent)
-	if res, err := sheet.SaveRegister(ctx, tenant, marks, nil); err != nil || len(res.Skipped) > 0 {
+	if res, err := sheet.SaveRegister(ctx, tenant, marks, attendance.RegisterAuthor{}); err != nil || len(res.Skipped) > 0 {
 		t.Fatalf("month sheet: %+v %v", res, err)
 	}
 	unpaid := client.LeaveCategory.Create().SetTenantID(system).SetName("Unpaid Leave").SetIsPaid(false).SaveX(ctx)
@@ -133,6 +134,22 @@ func TestIntegration_PayByAttendance(t *testing.T) {
 		t.Errorf("deductions to review = %+v %v, want none", sum, err)
 	}
 
+	// A forgotten clock-out pays the whole day, so the preview and the approver of the open payroll hear of it.
+	client.AttendanceRecord.Update().Where(attendancerecord.EmployeeID(full.ID), attendancerecord.Date(day(9))).
+		SetCheckIn(day(9).Add(5 * time.Hour)).ExecX(ctx)
+	check("no clock-out", run(false), map[string]string{"Full": "31000"})
+	cov, err := svc.RunCoverage(ctx, tenant, oct, uuid.Nil, oct.AddDate(0, 1, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]string{}
+	for _, i := range cov.Attendance {
+		said[i.EmployeeName] += i.Code
+	}
+	if len(said) != 2 || said["Full Test"] != IssueAttendance || said["Gaps Test"] != IssueEmptyDays {
+		t.Errorf("days the approver sees = %+v", cov.Attendance)
+	}
+
 	save := func(patch string) {
 		t.Helper()
 		if _, err := set.SaveAttendancePay(ctx, tenant, []byte(patch)); err != nil {
@@ -152,7 +169,6 @@ func TestIntegration_PayByAttendance(t *testing.T) {
 	if _, err := set.SaveAttendancePay(ctx, tenant, []byte(`{"days_per_month":5}`)); err == nil {
 		t.Error("five days per month must be refused")
 	}
-	_ = full
 }
 
 // Two records of one person, and a new record without a start date, are named before anybody is paid.

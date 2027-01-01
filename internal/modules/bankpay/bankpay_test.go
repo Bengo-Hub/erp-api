@@ -15,6 +15,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
 	"github.com/Bengo-Hub/erp-api/internal/ent/consultantvoucher"
+	"github.com/Bengo-Hub/erp-api/internal/ent/employeebankaccount"
 	"github.com/Bengo-Hub/erp-api/internal/ent/payslipaudit"
 	"github.com/Bengo-Hub/erp-api/internal/modules/bankfile"
 	"github.com/Bengo-Hub/erp-api/internal/modules/inherited"
@@ -192,6 +193,21 @@ func TestBankPay(t *testing.T) {
 		}
 		if saved, err := co.svc.Accounts(co.ctx, co.tenant); err != nil || saved.Saved[bankfile.KeyKCB].Account != "0011223344" {
 			t.Fatalf("the paying account is not kept: %+v %v", saved, err)
+		}
+	})
+
+	// An account that changed after the approval is pointed out before the money goes there.
+	t.Run("changed account", func(t *testing.T) {
+		co := newCompany(t, client, uuid.Nil, fakeTreasury{})
+		amina := co.person("Amina", "S-1", "bank_transfer", "")
+		co.account(amina, "0098765432", "001")
+		co.payslip(amina, "45250.5", "approved", false)
+		if p := co.plan(kcb(SourcePayroll)); len(p.Batch.Payments) != 1 || len(p.Warnings) != 0 {
+			t.Fatalf("%d payments, warnings %q", len(p.Batch.Payments), p.Warnings)
+		}
+		co.c.EmployeeBankAccount.Update().Where(employeebankaccount.EmployeeID(amina)).SetAccountNumber("0011").ExecX(co.ctx)
+		if p := co.plan(kcb(SourcePayroll)); len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "after this pay was approved: Amina Mfano.") {
+			t.Fatalf("warnings %q", p.Warnings)
 		}
 	})
 

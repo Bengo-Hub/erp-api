@@ -199,9 +199,16 @@ func metaInt(meta map[string]any, key string) int {
 	return 0
 }
 
+// RegisterAuthor is who fills in the sheet. EmployeeID is their own staff record, Nil without one.
+type RegisterAuthor struct {
+	UserID     *uuid.UUID
+	EmployeeID uuid.UUID
+}
+
 // SaveRegister writes marks for days without a clock-in. A present day carries no hours, because
 // the sheet does not say when the person came and went. A day somebody clocked in stays as it is.
-func (s *Service) SaveRegister(ctx context.Context, tenantID uuid.UUID, marks []RegisterMark, by *uuid.UUID) (*RegisterResult, error) {
+// A mark can pay a day, so nobody marks their own: that takes a correction another person approves.
+func (s *Service) SaveRegister(ctx context.Context, tenantID uuid.UUID, marks []RegisterMark, by RegisterAuthor) (*RegisterResult, error) {
 	res := &RegisterResult{Skipped: []RegisterSkip{}}
 	if len(marks) == 0 {
 		return res, nil
@@ -265,8 +272,8 @@ func (s *Service) SaveRegister(ctx context.Context, tenantID uuid.UUID, marks []
 	}
 
 	meta := map[string]any{"source": sourceRegister}
-	if by != nil {
-		meta["marked_by"] = by.String()
+	if by.UserID != nil {
+		meta["marked_by"] = by.UserID.String()
 	}
 	var newRecs []*ent.AttendanceRecordCreate
 	var newOffs []*ent.OffDayCreate
@@ -279,6 +286,10 @@ func (s *Service) SaveRegister(ctx context.Context, tenantID uuid.UUID, marks []
 		outlet, known := outlets[k.Emp]
 		if !known {
 			skip("not one of your staff")
+			continue
+		}
+		if k.Emp == by.EmployeeID {
+			skip("somebody else has to fill in your own days")
 			continue
 		}
 		rec := have[k]

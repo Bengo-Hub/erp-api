@@ -326,6 +326,10 @@ func TestLeaveSelfService(t *testing.T) {
 	if code, _ := js(http.MethodPost, path+"/"+id+"/cancel", "{}"); code != http.StatusBadRequest {
 		t.Fatalf("staff cancelling approved leave must be refused, got %d", code)
 	}
+	// Nor may somebody who manages leave, for themselves: the days would come back after they were taken.
+	if code, _ := e.staff(jane.ID, permLeaveManage)(http.MethodPost, path+"/"+id+"/cancel", "{}"); code != http.StatusBadRequest {
+		t.Fatalf("a manager cancelling their own approved leave must be refused, got %d", code)
+	}
 	if st := e.c.LeaveRequest.GetX(ctx, uuid.MustParse(id)).Status; st != leaverequest.StatusApproved {
 		t.Fatalf("approved leave must stay approved, got %s", st)
 	}

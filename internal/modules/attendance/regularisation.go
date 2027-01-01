@@ -178,6 +178,9 @@ func (s *Service) applyRegularisationDecision(ctx context.Context, tenantID uuid
 	}
 	rec, err := s.setDayTimes(ctx, tenantID, emp, reg.Date, reg.CheckIn, reg.CheckOut,
 		func(meta map[string]any, res evalResult, in, out *time.Time) {
+			if meta[metaFlagged] == true {
+				meta[metaFlagged] = false // somebody looked at the day and set its times
+			}
 			appendCorrection(meta, map[string]any{
 				"regularisation_id":   reg.ID.String(),
 				"approval_request_id": req.ID.String(),

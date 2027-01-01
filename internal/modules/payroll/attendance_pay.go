@@ -160,6 +160,23 @@ func (a attendancePay) emptyMessage(emp uuid.UUID) string {
 	return what + "These days are paid. Fill them in before you send the payroll for approval."
 }
 
+// reviewMessage names the days that are paid although something about them is open; "" when there are
+// none or attendance does not change the pay.
+func (a attendancePay) reviewMessage(emp uuid.UUID) string {
+	days := a.days[emp].Review
+	if !a.follows() || len(days) == 0 {
+		return ""
+	}
+	var parts []string
+	if d := days[attendance.ReviewFlagged]; len(d) > 0 {
+		parts = append(parts, "Flagged clock-ins nobody has answered: "+dayList(d)+".")
+	}
+	if d := days[attendance.ReviewNoClockOut]; len(d) > 0 {
+		parts = append(parts, "No clock-out: "+dayList(d)+".")
+	}
+	return strings.Join(parts, " ") + " These days are paid in full. Check them under Attendance Records before you send the payroll for approval."
+}
+
 // dayList names days of one month: "27, 28 and 29 December".
 func dayList(days []time.Time) string {
 	const most = 8

@@ -3,6 +3,7 @@ package attendance
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,6 +29,8 @@ type PayDays struct {
 	// Idle is true when the month shows no work, no paid leave and no day that may still be worked.
 	// The empty days say how much of that is only not known.
 	Idle bool
+	// Review lists the days that are paid but worth a look first, by reason (review.go).
+	Review map[string][]time.Time
 }
 
 // UnpaidLeaveDay is one day of approved unpaid leave, or half of one.
@@ -119,6 +122,22 @@ func (s *Service) MonthPayDays(ctx context.Context, tenantID uuid.UUID, month ti
 	}
 	for _, id := range ids {
 		out[id] = payDays(id, plans[id], people[id], off, onLeave, status, tracked[id], today)
+	}
+	sort.Slice(facts.records, func(i, j int) bool { return facts.records[i].Date.Before(facts.records[j].Date) })
+	now := time.Now()
+	for _, r := range facts.records {
+		d, mine := dateOnly(r.Date), people[r.EmployeeID]
+		if !tracked[r.EmployeeID] || d.Before(dateOnly(mine.From)) || d.After(dateOnly(mine.To)) {
+			continue
+		}
+		for _, why := range reviewsOf(r, now) {
+			p := out[r.EmployeeID]
+			if p.Review == nil {
+				p.Review = map[string][]time.Time{}
+			}
+			p.Review[why] = append(p.Review[why], d)
+			out[r.EmployeeID] = p
+		}
 	}
 	return out, nil
 }

@@ -829,15 +829,21 @@ func (h *LeaveHandler) CancelRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := scope.UserID
-	var row *ent.LeaveRequest
+	// An approved leave gives its days back when it is cancelled, so the own one of a manager follows
+	// the rule for everybody: only while it is pending.
+	own := ownEmployeeID(r, scope)
 	if hasPermission(scope, permLeaveManage) {
+		if req, gerr := h.svc.Get(r.Context(), scope.TenantID, id); gerr == nil && req.EmployeeID != own {
+			own = uuid.Nil
+		}
+	} else if _, own, ok = selfEmployee(w, r); !ok {
+		return
+	}
+	var row *ent.LeaveRequest
+	if own == uuid.Nil {
 		row, err = h.svc.Cancel(r.Context(), scope.TenantID, id, &uid)
 	} else {
-		_, empID, ok := selfEmployee(w, r)
-		if !ok {
-			return
-		}
-		row, err = h.svc.CancelOwn(r.Context(), scope.TenantID, id, empID, &uid)
+		row, err = h.svc.CancelOwn(r.Context(), scope.TenantID, id, own, &uid)
 	}
 	if err != nil {
 		leaveRequestError(w, "cancel_failed", err)

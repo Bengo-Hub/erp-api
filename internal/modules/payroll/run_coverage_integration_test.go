@@ -86,6 +86,46 @@ func TestIntegration_RunCoverage(t *testing.T) {
 	}
 }
 
+// Sending a salary to another account is a known way to steal it, so an account that changed since the
+// last payroll is named before the next one.
+func TestIntegration_RunNamesChangedAccounts(t *testing.T) {
+	f := newRunFixture(t)
+	asha := f.people["Asha"].ID
+	f.c.SalaryDetails.Update().Where(salarydetails.EmployeeID(asha)).SetPreferredPayoutMethod("bank_transfer").ExecX(f.ctx)
+	account := f.c.EmployeeBankAccount.Create().SetTenantID(f.tenant).SetEmployeeID(asha).SetBankName("Example Bank").
+		SetAccountName("Asha Test").SetAccountNumber("111").SetIsPrimary(true).SaveX(f.ctx)
+	f.run(RunParams{})
+	named := func() (out []string) {
+		t.Helper()
+		rep, err := f.svc.RunAll(f.ctx, RunParams{TenantID: f.tenant, Period: f.month.AddDate(0, 1, 0)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range rep.Issues {
+			if i.Code == IssueNewAccount {
+				out = append(out, i.EmployeeName)
+			}
+		}
+		return out
+	}
+	change := func(number string) {
+		f.c.EmployeeBankAccount.UpdateOneID(account.ID).SetAccountNumber(number).ExecX(f.ctx)
+	}
+	f.c.Payslip.Update().Where(payslip.TenantID(f.tenant)).SetApprovalStatus("approved").ExecX(f.ctx)
+	if got := named(); len(got) != 0 {
+		t.Errorf("the account of the last payroll is named: %v", got)
+	}
+	change("222")
+	if got := named(); len(got) != 1 || got[0] != "Asha Test" {
+		t.Errorf("changed accounts = %v, want Asha", got)
+	}
+	// Without an earlier payroll every account is new, which says nothing.
+	f.c.Payslip.Update().Where(payslip.TenantID(f.tenant)).SetApprovalStatus("draft").ExecX(f.ctx)
+	if got := named(); len(got) != 0 {
+		t.Errorf("before the first payroll: %v", got)
+	}
+}
+
 // The list of months counts like the status of each run.
 func TestIntegration_PayrollMonths(t *testing.T) {
 	f := newRunFixture(t)

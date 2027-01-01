@@ -93,6 +93,8 @@ func (h *AttendanceHandler) selfClock(w http.ResponseWriter, r *http.Request, ou
 	switch {
 	case errors.Is(err, attendance.ErrOutsideFence):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "code": "outside_fence", "fence": res.Fence})
+	case errors.Is(err, attendance.ErrNoWorkSite):
+		writeError(w, http.StatusForbidden, "no_work_site", err.Error())
 	case errors.Is(err, attendance.ErrClockedIn):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "already_clocked_in", "record": res.Record})
 	case errors.Is(err, attendance.ErrNotClockedIn):

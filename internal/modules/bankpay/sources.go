@@ -47,6 +47,8 @@ type Due struct {
 	Narration string
 	Out       Reason // why it is not paid, when that is already known
 	Sent      bool   // also handed to Treasury for payment
+	// Settled is when the payment was last decided on. An account that changed later is pointed out.
+	Settled time.Time
 }
 
 // source finds the payments of one kind.
@@ -79,7 +81,7 @@ func payrollDues(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, q Que
 	}
 	out := make([]Due, 0, len(rows))
 	for _, r := range rows {
-		d := Due{ID: r.ID, EmployeeID: r.EmployeeID, Amount: r.NetPay, Narration: "Salary " + q.Month.Format("January 2006"), Sent: r.BatchRef != nil && *r.BatchRef != ""}
+		d := Due{ID: r.ID, EmployeeID: r.EmployeeID, Amount: r.NetPay, Narration: "Salary " + q.Month.Format("January 2006"), Sent: r.BatchRef != nil && *r.BatchRef != "", Settled: r.UpdatedAt}
 		switch {
 		case r.Published:
 			d.Out = alreadyPaid

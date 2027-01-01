@@ -79,7 +79,8 @@ and where it can be fixed the list links to the place:
 
 The page shows the first lines, the total of the file, the total left out and both together. The two
 add up to everything due, so the total of a payroll file can be compared with the run. The page warns
-when two people share an account or a phone, and when payments were also sent to Treasury.
+when two people share an account or a phone, when payments were also sent to Treasury, and when somebody's bank
+details changed after the payslip was approved.
 
 ## Paying account and bank codes
 

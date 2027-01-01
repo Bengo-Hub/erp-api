@@ -54,7 +54,7 @@ type registerBody struct {
 }
 
 // SaveRegister writes marks for days nobody clocked: P present, A absent, O day off, empty to take
-// a mark back. Days with a clock-in are skipped and listed in the answer.
+// a mark back. Days with a clock-in and the caller's own days are skipped and listed in the answer.
 // PUT /hrm/attendance/register
 func (h *AttendanceHandler) SaveRegister(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
@@ -76,9 +76,9 @@ func (h *AttendanceHandler) SaveRegister(w http.ResponseWriter, r *http.Request)
 		}
 		marks = append(marks, attendance.RegisterMark{EmployeeID: id, Date: d, Mark: m.Mark})
 	}
-	var by *uuid.UUID
+	by := attendance.RegisterAuthor{EmployeeID: ownEmployeeID(r, scope)}
 	if scope.UserID != uuid.Nil {
-		by = &scope.UserID
+		by.UserID = &scope.UserID
 	}
 	res, err := h.svc.SaveRegister(r.Context(), scope.TenantID, marks, by)
 	if err != nil {

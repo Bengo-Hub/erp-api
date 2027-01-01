@@ -50,7 +50,8 @@ type Settings struct {
 	DefaultWorkingDays []string `json:"default_working_days"`
 	// PayrollOvertimeEnabled pays overtime and holiday work as earnings in the payroll run.
 	PayrollOvertimeEnabled bool `json:"payroll_overtime_enabled"`
-	// OvertimeRequiresApproval pays at most the approved overtime request hours for a day.
+	// OvertimeRequiresApproval pays at most the approved overtime request hours for a day. Without it
+	// clocking out late is enough to be paid more, so it is on unless a company turns it off.
 	OvertimeRequiresApproval bool `json:"overtime_requires_approval"`
 	// StandardMonthlyHours turns a monthly salary into an hourly rate when the employee's
 	// shift does not give weekly hours.
@@ -71,23 +72,24 @@ type Settings struct {
 // DefaultSettings is what a tenant gets until HR saves its own.
 func DefaultSettings() Settings {
 	return Settings{
-		GeoMode:                GeoModeFlag,
-		GeoToleranceM:          50,
-		DeviceOnlineMinutes:    3,
-		AutoAbsentTime:         "23:00",
-		OTThresholdHours:       decimal.NewFromInt(8),
-		OTMaxHours:             decimal.NewFromInt(4),
-		MinWorkHours:           decimal.NewFromInt(6),
-		OTMultiplier:           decimal.NewFromFloat(1.5),
-		HolidayMultiplier:      decimal.NewFromInt(2),
-		EarlyLeaveGraceMinutes: 10,
-		PunchPairWindowMinutes: 2,
-		OvernightCutoffHours:   4,
-		DefaultWorkingDays:     []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
-		StandardMonthlyHours:   decimal.NewFromInt(195), // 45 hours a week, 52 weeks over 12 months
-		StationPIN:             true,
-		TillClock:              true,
-		MatchShift:             true,
+		GeoMode:                  GeoModeFlag,
+		GeoToleranceM:            50,
+		DeviceOnlineMinutes:      3,
+		AutoAbsentTime:           "23:00",
+		OTThresholdHours:         decimal.NewFromInt(8),
+		OTMaxHours:               decimal.NewFromInt(4),
+		MinWorkHours:             decimal.NewFromInt(6),
+		OTMultiplier:             decimal.NewFromFloat(1.5),
+		HolidayMultiplier:        decimal.NewFromInt(2),
+		EarlyLeaveGraceMinutes:   10,
+		PunchPairWindowMinutes:   2,
+		OvernightCutoffHours:     4,
+		DefaultWorkingDays:       []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"},
+		StandardMonthlyHours:     decimal.NewFromInt(195), // 45 hours a week, 52 weeks over 12 months
+		StationPIN:               true,
+		TillClock:                true,
+		OvertimeRequiresApproval: true,
+		MatchShift:               true,
 	}
 }
 

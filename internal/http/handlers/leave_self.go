@@ -14,6 +14,19 @@ import (
 
 const ownRequestMessage = "you cannot approve a request about yourself; ask another approver"
 
+// ownDayMessage answers a manager who types in, or decides about, their own attendance.
+const ownDayMessage = "you cannot do this for your own attendance; ask another manager, or request a correction"
+
+// refuseOwn answers 403 when the record belongs to the caller. Nobody decides about themselves,
+// whatever their role.
+func refuseOwn(w http.ResponseWriter, r *http.Request, scope RequestScope, employeeID uuid.UUID, message string) bool {
+	if !isOwnEmployee(r, scope, employeeID) {
+		return false
+	}
+	writeError(w, http.StatusForbidden, "own_request", message)
+	return true
+}
+
 // isOwnEmployee reports whether an employee record belongs to the caller.
 func isOwnEmployee(r *http.Request, scope RequestScope, employeeID uuid.UUID) bool {
 	own := ownEmployeeID(r, scope)

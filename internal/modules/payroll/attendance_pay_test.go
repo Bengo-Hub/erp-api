@@ -107,6 +107,26 @@ func TestEmptyDaysMessage(t *testing.T) {
 	}
 }
 
+func TestReviewMessage(t *testing.T) {
+	id := uuid.New()
+	msg := func(basis string, review map[string][]time.Time) string {
+		r := payrollsettings.DefaultAttendancePay()
+		r.Basis = basis
+		return attendancePay{rule: r, days: map[uuid.UUID]attendance.PayDays{id: {Review: review}}}.reviewMessage(id)
+	}
+	both := map[string][]time.Time{attendance.ReviewFlagged: daysOf(12, 3), attendance.ReviewNoClockOut: daysOf(12, 4, 5)}
+	want := "Flagged clock-ins nobody has answered: 3 December. No clock-out: 4 and 5 December. These days are paid in full."
+	if got := msg(payrollsettings.PayByAttendance, both); !strings.HasPrefix(got, want) {
+		t.Errorf("%q does not start with %q", got, want)
+	}
+	if got := msg(payrollsettings.PayFixed, both); got != "" {
+		t.Errorf("a fixed pay does not follow the days: %q", got)
+	}
+	if got := msg(payrollsettings.PayByAttendance, nil); got != "" {
+		t.Errorf("nothing to look at: %q", got)
+	}
+}
+
 func TestLastDigits(t *testing.T) {
 	if a, b := lastDigits("+254 700 000 001", 9), lastDigits("0700000001", 9); a != b || a != "700000001" {
 		t.Errorf("the same phone written two ways: %q and %q", a, b)
