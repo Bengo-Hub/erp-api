@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	sharedcache "github.com/Bengo-Hub/cache"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent/contract"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employee"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeexit"
+	"github.com/Bengo-Hub/erp-api/internal/platform/jobs"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 )
 
@@ -191,10 +191,7 @@ const closeInterval = time.Hour
 // StartCloseJob runs CloseDue every hour until ctx ends; one pod does it per hour.
 func (s *Service) StartCloseJob(ctx context.Context, log *zap.Logger) {
 	log = log.Named("exits.close_job")
-	run := func() {
-		if !sharedcache.ClaimPeriod(ctx, "erp:exits-close", closeInterval) {
-			return
-		}
+	jobs.Every(ctx, "exits-close", 45*time.Second, closeInterval, func() {
 		n, err := s.CloseDue(ctx)
 		if err != nil {
 			log.Error("closing exits failed", zap.Int("closed", n), zap.Error(err))
@@ -203,21 +200,5 @@ func (s *Service) StartCloseJob(ctx context.Context, log *zap.Logger) {
 		if n > 0 {
 			log.Info("exits closed", zap.Int("closed", n))
 		}
-	}
-	go func() {
-		first := time.NewTimer(45 * time.Second)
-		defer first.Stop()
-		tick := time.NewTicker(closeInterval)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-first.C:
-				run()
-			case <-tick.C:
-				run()
-			}
-		}
-	}()
+	})
 }

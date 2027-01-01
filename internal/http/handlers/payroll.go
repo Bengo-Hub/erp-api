@@ -17,7 +17,6 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payroll"
-	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
 	"github.com/Bengo-Hub/erp-api/internal/platform/lookups"
 	"github.com/Bengo-Hub/erp-api/internal/platform/media"
@@ -83,7 +82,6 @@ func (h *PayrollHandler) RegisterRoutes(r chi.Router) {
 		pr.Put("/approver", h.SetPayrollApprover)
 		// Background runs: history, state and a progress stream (Server-Sent Events).
 		h.registerRunRoutes(pr)
-		// /hrm/payroll/email-payslips is served by DocumentsHandler (it owns PDF rendering).
 
 		// Cost-allocation lookups (S2S proxy to projects-service + treasury, JWT-forwarded).
 		pr.Get("/lookups/projects", h.LookupProjects)
@@ -1390,6 +1388,9 @@ type casualPaymentBody struct {
 	ProjectID           string `json:"project_id"`
 	CostCenterID        string `json:"cost_center_id"`
 	PaymentOption       string `json:"payment_option"`
+	// Repeat is "monthly" or blank. A form that does not send it leaves it as it is.
+	Repeat      *string `json:"repeat"`
+	RepeatUntil string  `json:"repeat_until"` // YYYY-MM
 }
 
 func casualUUIDPtr(s string) *uuid.UUID {
@@ -1426,6 +1427,9 @@ func (b casualPaymentBody) toInput() payroll.CasualPaymentInput {
 		PaymentDate:         casualDatePtr(b.PaymentDate),
 		PayrollMonth:        casualDatePtr(b.PayrollMonth),
 	}
+	if b.Repeat != nil {
+		in.Repeat = &payroll.Repeat{Every: *b.Repeat, Until: b.RepeatUntil}
+	}
 	in.Quantity, _ = decimal.NewFromString(b.Quantity)
 	in.Rate, _ = decimal.NewFromString(b.Rate)
 	// Lump-sum convenience: a flat amount with no rate → rate=amount, quantity 1.
@@ -1441,7 +1445,31 @@ func (b casualPaymentBody) toInput() payroll.CasualPaymentInput {
 	return in
 }
 
-func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UUID, c *ent.CasualPayment) map[string]any {
+// casualPaymentViews shows payments with the names of the people on them and when they come back.
+func (h *PayrollHandler) casualPaymentViews(ctx context.Context, tenantID uuid.UUID, rows ...*ent.CasualPayment) []map[string]any {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, c := range rows {
+		for _, id := range []*uuid.UUID{c.EmployeeID, c.EngagedByEmployeeID} {
+			if id != nil {
+				ids = append(ids, *id)
+			}
+		}
+	}
+	names := h.svc.EmployeeLabels(ctx, tenantID, ids)
+	month, err := h.svc.PayrollMonth(ctx, tenantID, time.Now())
+	if err != nil {
+		h.log.Warn("casual payments: the current month", zap.Error(err))
+		month = firstOfThisMonth()
+	}
+	out := make([]map[string]any, len(rows))
+	for i, c := range rows {
+		out[i] = casualPaymentView(c, names, month)
+	}
+	return out
+}
+
+func casualPaymentView(c *ent.CasualPayment, names map[uuid.UUID]payroll.PersonLabel, month time.Time) map[string]any {
+	repeat := payroll.RepeatOf(c)
 	v := map[string]any{
 		"id": c.ID, "settlement_mode": string(c.SettlementMode), "wage_type": string(c.WageType),
 		"worker_name": c.WorkerName, "worker_phone": c.WorkerPhone, "worker_id_number": c.WorkerIDNumber,
@@ -1449,6 +1477,8 @@ func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UU
 		"amount": c.Amount.StringFixed(2), "payment_option": c.PaymentOption,
 		"task_description": c.TaskDescription, "status": string(c.Status),
 		"created_at": c.CreatedAt.Format(time.RFC3339),
+		"repeat":     repeat.Every, "repeat_until": repeat.Until,
+		"repeat_next": payroll.NextCopy(c, month), "repeated_from": payroll.RepeatedFrom(c),
 	}
 	if c.PayrollMonth != nil {
 		v["payroll_month"] = c.PayrollMonth.Format("2006-01-02")
@@ -1467,12 +1497,12 @@ func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UU
 	}
 	if c.EngagedByEmployeeID != nil {
 		v["engaged_by_employee_id"] = c.EngagedByEmployeeID
+		v["engaged_by_name"] = names[*c.EngagedByEmployeeID].Name
 	}
 	if c.EmployeeID != nil {
 		v["employee_id"] = c.EmployeeID
-		if emp, err := h.svc.GetEmployee(ctx, tenantID, *c.EmployeeID); err == nil && emp != nil {
-			v["employee_name"] = people.FullName(emp)
-			v["employee_number"] = emp.EmployeeNumber
+		if who, ok := names[*c.EmployeeID]; ok {
+			v["employee_name"], v["employee_number"] = who.Name, who.Number
 		}
 	}
 	if v["employee_name"] == nil && c.WorkerName != "" {
@@ -1481,15 +1511,17 @@ func (h *PayrollHandler) casualPaymentView(ctx context.Context, tenantID uuid.UU
 	return v
 }
 
-func (h *PayrollHandler) casualFilter(r *http.Request) payroll.CasualPaymentFilter {
-	f := payroll.CasualPaymentFilter{
-		ProjectID:      casualUUIDPtr(r.URL.Query().Get("project_id")),
-		EmployeeID:     casualUUIDPtr(r.URL.Query().Get("employee_id")),
-		SettlementMode: r.URL.Query().Get("settlement_mode"),
-		WageType:       r.URL.Query().Get("wage_type"),
-		PayrollMonth:   casualDatePtr(r.URL.Query().Get("payroll_month")),
+func casualFilter(r *http.Request, scope RequestScope) payroll.CasualPaymentFilter {
+	q := r.URL.Query()
+	return payroll.CasualPaymentFilter{
+		People:         peopleFilter(r, scope),
+		ProjectID:      optionalUUIDParam(r, "project_id"),
+		SettlementMode: q.Get("settlement_mode"),
+		WageType:       q.Get("wage_type"),
+		PayrollMonth:   casualDatePtr(q.Get("payroll_month")),
+		Status:         q.Get("status"),
+		Repeat:         q.Get("repeat"),
 	}
-	return f
 }
 
 func (h *PayrollHandler) ListCasualPayments(w http.ResponseWriter, r *http.Request) {
@@ -1498,19 +1530,19 @@ func (h *PayrollHandler) ListCasualPayments(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	p := pagination.Parse(r)
-	f := h.casualFilter(r)
+	f := casualFilter(r, scope)
 	rows, total, err := h.svc.ListCasualPayments(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list casual payments")
 		return
 	}
-	totalIssued, _ := h.svc.CasualTotalIssued(r.Context(), scope.TenantID, f)
-	out := make([]map[string]any, 0, len(rows))
-	for _, c := range rows {
-		out = append(out, h.casualPaymentView(r.Context(), scope.TenantID, c))
+	totalIssued, err := h.svc.CasualTotalIssued(r.Context(), scope.TenantID, f)
+	if err != nil {
+		writeServiceError(w, h.log, err, "add up the payments")
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"results": out, "count": total, "total_issued": totalIssued.StringFixed(2),
+		"results": h.casualPaymentViews(r.Context(), scope.TenantID, rows...), "count": total, "total_issued": totalIssued.StringFixed(2),
 		"limit": p.Limit, "offset": p.Offset,
 	})
 }
@@ -1530,7 +1562,7 @@ func (h *PayrollHandler) CreateCasualPayment(w http.ResponseWriter, r *http.Requ
 		writeServiceError(w, h.log, err, "save the payment")
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.casualPaymentView(r.Context(), scope.TenantID, c))
+	writeJSON(w, http.StatusCreated, h.casualPaymentViews(r.Context(), scope.TenantID, c)[0])
 }
 
 func (h *PayrollHandler) UpdateCasualPayment(w http.ResponseWriter, r *http.Request) {
@@ -1556,7 +1588,7 @@ func (h *PayrollHandler) UpdateCasualPayment(w http.ResponseWriter, r *http.Requ
 	if c.Status != casualpayment.StatusPending {
 		h.log.Info("payment details of an approved casual payment changed", zap.String("payment", c.ID.String()), zap.String("by", scope.UserID.String()))
 	}
-	writeJSON(w, http.StatusOK, h.casualPaymentView(r.Context(), scope.TenantID, c))
+	writeJSON(w, http.StatusOK, h.casualPaymentViews(r.Context(), scope.TenantID, c)[0])
 }
 
 func (h *PayrollHandler) ApproveCasualPayment(w http.ResponseWriter, r *http.Request) {
@@ -1578,7 +1610,7 @@ func (h *PayrollHandler) ApproveCasualPayment(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to approve")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.casualPaymentView(r.Context(), scope.TenantID, c))
+	writeJSON(w, http.StatusOK, h.casualPaymentViews(r.Context(), scope.TenantID, c)[0])
 }
 
 func (h *PayrollHandler) DeleteCasualPayment(w http.ResponseWriter, r *http.Request) {

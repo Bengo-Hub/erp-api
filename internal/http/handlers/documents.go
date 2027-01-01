@@ -82,7 +82,6 @@ func (h *DocumentsHandler) RegisterRoutes(r chi.Router) {
 	// Any table of a page as PDF, Excel or CSV (document_sheet.go).
 	r.Post("/documents/sheet", h.PrintSheet)
 	r.Get("/hrm/payroll/{id}/pdf", h.PayslipPDF)
-	r.Post("/hrm/payroll/email-payslips", h.EmailPayslips)
 	// Consultant WHT payment vouchers (paid via treasury AP/payout, not PAYE).
 	r.Get("/hrm/payroll/wht-rates", h.GetWHTRates)
 	r.Put("/hrm/payroll/wht-rates", h.SaveWHTRates)
@@ -92,7 +91,6 @@ func (h *DocumentsHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/hrm/payroll/consultant-vouchers/{id}/approve", h.ApproveConsultantVoucher)
 	r.Delete("/hrm/payroll/consultant-vouchers/{id}", h.DeleteConsultantVoucher)
 	r.Get("/hrm/payroll/consultant-vouchers/{id}/pdf", h.ConsultantVoucherPDF)
-	r.Post("/hrm/payroll/consultant-vouchers/email", h.EmailConsultantVouchers)
 }
 
 // PayslipPDF streams a tenant-branded payslip PDF: any for whoever sees payroll, else the caller's

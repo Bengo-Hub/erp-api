@@ -450,6 +450,13 @@ func run() error {
 	payEmailsSvc := payemails.NewService(orm, log, employeesSvc, payrollSettingsSvc,
 		handlers.NewPayEmailFiles(documentsHandler, exitsHandler, taxCardsSvc), cfg.Events.SourceService)
 	payrollSvc.OnApproved(payEmailsSvc.Approved)
+	payrollSvc.StartCasualRepeats(ctx, log, func(ctx context.Context, tenantID uuid.UUID, n events.NotificationRequest) error {
+		who, err := rbacService.Holders(ctx, tenantID, handlers.PermPayrollManage)
+		if err != nil {
+			return err
+		}
+		return notices.TellEach(ctx, tenantID, n.NotificationType, who, n)
+	})
 	exitsSvc.OnClosed(func(ctx context.Context, tenantID, exitID uuid.UUID) {
 		payEmailsSvc.Approved(ctx, tenantID, payemails.KindExit, exitID)
 	})

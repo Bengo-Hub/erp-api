@@ -44,7 +44,7 @@ func (f Filter) Any() bool { return f.EmployeeID != nil || f.describesPeople() }
 
 // describesPeople reports whether the filter asks for more than one known employee.
 func (f Filter) describesPeople() bool {
-	return len(f.words()) > 0 || f.OutletID != nil || f.ofJob() || f.Status == StatusActive || f.Status == StatusLeft
+	return len(f.Words()) > 0 || f.OutletID != nil || f.ofJob() || f.Status == StatusActive || f.Status == StatusLeft
 }
 
 // ofJob reports whether the filter looks at the job details, which are kept in their own table.
@@ -52,7 +52,8 @@ func (f Filter) ofJob() bool {
 	return f.DepartmentID != nil || f.JobTitleID != nil || f.EmploymentType != ""
 }
 
-func (f Filter) words() []string {
+// Words are the words of the search, for a list that also looks in its own text.
+func (f Filter) Words() []string {
 	search := f.Search
 	if len(search) > maxSearchLength {
 		search = search[:maxSearchLength]
@@ -86,7 +87,7 @@ func (f Filter) employees(tenantID uuid.UUID) *entsql.Selector {
 	t := entsql.Table(employee.Table)
 	sub := entsql.Select(t.C(employee.FieldID)).From(t)
 	employee.TenantID(tenantID)(sub)
-	for _, w := range f.words() {
+	for _, w := range f.Words() {
 		employee.Or(
 			employee.FirstNameContainsFold(w),
 			employee.LastNameContainsFold(w),

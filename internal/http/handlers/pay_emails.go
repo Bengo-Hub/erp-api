@@ -9,7 +9,6 @@ import (
 
 	"github.com/Bengo-Hub/pagination"
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
@@ -290,85 +289,4 @@ func decodePayEmail(w http.ResponseWriter, r *http.Request, into any) bool {
 		return false
 	}
 	return true
-}
-
-// ---- The older routes, until the screens use the ones above ----
-
-// EmailPayslips sends the approved payslips of a month: POST /hrm/payroll/email-payslips.
-func (h *DocumentsHandler) EmailPayslips(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollManage) {
-		return
-	}
-	var b struct {
-		PaymentPeriod string     `json:"payment_period"`
-		Month         string     `json:"month"`
-		EmployeeIDs   []string   `json:"employee_ids"`
-		Message       string     `json:"message"`
-		SendTime      *time.Time `json:"send_time"`
-	}
-	if !decodePayEmail(w, r, &b) {
-		return
-	}
-	month, ok := parsePeriod(b.PaymentPeriod)
-	if !ok {
-		month, ok = parsePeriod(b.Month)
-	}
-	if !ok {
-		writeError(w, http.StatusBadRequest, "bad_request", "a valid payroll month is required")
-		return
-	}
-	slips, err := h.payroll.PayslipsOfMonth(r.Context(), scope.TenantID, month)
-	if err != nil {
-		writeServiceError(w, h.log, err, "load the payslips")
-		return
-	}
-	if len(slips) == 0 {
-		writeError(w, http.StatusConflict, "not_approved", "no approved payslips for "+month.Format("January 2006")+" yet; approve the run first")
-		return
-	}
-	o := payemails.Order{Message: b.Message, Again: true, By: scope.UserID}
-	if b.SendTime != nil {
-		o.At = b.SendTime.UTC()
-	}
-	for _, p := range slips {
-		if len(b.EmployeeIDs) == 0 || slices.Contains(b.EmployeeIDs, p.EmployeeID.String()) {
-			o.Items = append(o.Items, payemails.Ref{Kind: payemails.KindPayslip, ID: p.ID})
-		}
-	}
-	h.sendOrder(w, r, scope, o, map[string]any{"period": month.Format("2006-01")})
-}
-
-// EmailConsultantVouchers sends the chosen vouchers: POST /hrm/payroll/consultant-vouchers/email.
-func (h *DocumentsHandler) EmailConsultantVouchers(w http.ResponseWriter, r *http.Request) {
-	scope, ok := scopeFromRequest(w, r)
-	if !ok || !requirePermission(w, scope, permPayrollManage) {
-		return
-	}
-	var b struct {
-		IDs     []uuid.UUID `json:"ids"`
-		Message string      `json:"message"`
-	}
-	if !decodePayEmail(w, r, &b) {
-		return
-	}
-	o := payemails.Order{Message: b.Message, Again: true, By: scope.UserID}
-	for _, id := range b.IDs {
-		o.Items = append(o.Items, payemails.Ref{Kind: payemails.KindVoucher, ID: id})
-	}
-	h.sendOrder(w, r, scope, o, map[string]any{})
-}
-
-func (h *DocumentsHandler) sendOrder(w http.ResponseWriter, r *http.Request, scope RequestScope, o payemails.Order, answer map[string]any) {
-	if h.mail == nil {
-		writeError(w, http.StatusServiceUnavailable, "unavailable", "email delivery is not configured")
-		return
-	}
-	res, err := h.mail.Send(r.Context(), scope.TenantID, o)
-	if err != nil {
-		writeServiceError(w, h.log, err, "send the e-mails")
-		return
-	}
-	answer["status"], answer["queued"], answer["skipped"], answer["left"] = "queued", res.Scheduled, len(res.Left), res.Left
-	writeJSON(w, http.StatusOK, answer)
 }

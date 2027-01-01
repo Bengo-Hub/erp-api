@@ -42,7 +42,7 @@ const (
 var Kinds = payrollsettings.Papers
 
 // MetaWorkerEmail is the casual payment metadata key with the address of somebody without a staff record.
-const MetaWorkerEmail = "worker_email"
+const MetaWorkerEmail = payroll.MetaWorkerEmail
 
 // Item is one paper about pay and whom it belongs to.
 type Item struct {

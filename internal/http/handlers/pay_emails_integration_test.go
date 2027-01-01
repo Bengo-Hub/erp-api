@@ -58,7 +58,6 @@ func TestIntegration_PayEmailRoutes(t *testing.T) {
 			})
 		})
 		h.RegisterRoutes(r)
-		r.Post("/hrm/payroll/email-payslips", documents.EmailPayslips)
 		s := httptest.NewServer(r)
 		t.Cleanup(s.Close)
 		return s
@@ -140,12 +139,6 @@ func TestIntegration_PayEmailRoutes(t *testing.T) {
 	}
 	if n := client.Payslip.GetX(ctx, slip.ID).Number; n != "PAY-0001" {
 		t.Errorf("number = %q", n)
-	}
-
-	// The older route still works for the screens that are live.
-	code, old := doJSON(t, "POST", srv.URL+"/hrm/payroll/email-payslips", map[string]any{"payment_period": "2026-12", "message": "Here you are"})
-	if code != 200 || old["queued"] != 1.0 {
-		t.Errorf("older route = %d %v", code, old)
 	}
 
 	// Somebody without the payroll permissions sees and sends nothing.

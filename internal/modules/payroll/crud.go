@@ -66,15 +66,6 @@ func (s *Service) payslips(tenantID uuid.UUID, f PayslipFilter) *ent.PayslipQuer
 	return q.Order(ent.Desc(payslip.FieldPaymentPeriod), ent.Desc(payslip.FieldCreatedAt))
 }
 
-// PayslipsOfMonth returns every released payslip of one month, however many there are.
-func (s *Service) PayslipsOfMonth(ctx context.Context, tenantID uuid.UUID, period time.Time) ([]*ent.Payslip, error) {
-	rows, err := s.payslips(tenantID, PayslipFilter{Period: &period, Released: true}).All(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("payroll: payslips of the month: %w", err)
-	}
-	return rows, nil
-}
-
 // ListPayslips returns one page of tenant-scoped payslips, newest period first.
 func (s *Service) ListPayslips(ctx context.Context, tenantID uuid.UUID, f PayslipFilter, limit, offset int) ([]*ent.Payslip, int, error) {
 	q := s.payslips(tenantID, f)

@@ -34,7 +34,20 @@ type consultantVoucherBody struct {
 	CostCenterID string `json:"cost_center_id"`
 }
 
-func (h *DocumentsHandler) consultantVoucherView(ctx context.Context, tenantID uuid.UUID, v *ent.ConsultantVoucher) map[string]any {
+func (h *DocumentsHandler) consultantVoucherViews(ctx context.Context, tenantID uuid.UUID, rows ...*ent.ConsultantVoucher) []map[string]any {
+	ids := make([]uuid.UUID, len(rows))
+	for i, v := range rows {
+		ids[i] = v.EmployeeID
+	}
+	names := h.payroll.EmployeeLabels(ctx, tenantID, ids)
+	out := make([]map[string]any, len(rows))
+	for i, v := range rows {
+		out[i] = consultantVoucherView(v, names[v.EmployeeID])
+	}
+	return out
+}
+
+func consultantVoucherView(v *ent.ConsultantVoucher, who payroll.PersonLabel) map[string]any {
 	out := map[string]any{
 		"id": v.ID, "doc_number": v.DocNumber, "title": v.Title,
 		"gross_amount": v.GrossAmount.StringFixed(2), "deductions_amount": v.DeductionsAmount.StringFixed(2),
@@ -46,9 +59,14 @@ func (h *DocumentsHandler) consultantVoucherView(ctx context.Context, tenantID u
 	if v.Period != nil {
 		out["period"] = v.Period.Format("2006-01-02")
 	}
-	if emp, err := h.payroll.GetEmployee(ctx, tenantID, v.EmployeeID); err == nil && emp != nil {
-		out["name"] = people.FullName(emp)
-		out["employee_name"] = out["name"]
+	if v.ProjectID != nil {
+		out["project_id"] = v.ProjectID
+	}
+	if v.CostCenterID != nil {
+		out["cost_center_id"] = v.CostCenterID
+	}
+	if who.Name != "" {
+		out["name"], out["employee_name"], out["employee_number"] = who.Name, who.Name, who.Number
 	}
 	return out
 }
@@ -59,18 +77,17 @@ func (h *DocumentsHandler) ListConsultantVouchers(w http.ResponseWriter, r *http
 		return
 	}
 	p := pagination.Parse(r)
-	status := r.URL.Query().Get("status")
-	rows, total, pageTotal, err := h.payroll.ListConsultantVouchers(r.Context(), scope.TenantID, status, p.Limit, p.Offset)
+	f := payroll.VoucherFilter{People: peopleFilter(r, scope), ProjectID: optionalUUIDParam(r, "project_id"), Status: r.URL.Query().Get("status")}
+	if month, ok := parsePeriod(r.URL.Query().Get("period")); ok {
+		f.Period = &month
+	}
+	rows, total, pageTotal, err := h.payroll.ListConsultantVouchers(r.Context(), scope.TenantID, f, p.Limit, p.Offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list consultant vouchers")
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, v := range rows {
-		out = append(out, h.consultantVoucherView(r.Context(), scope.TenantID, v))
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"results": out, "count": total, "page_total": pageTotal.StringFixed(2),
+		"results": h.consultantVoucherViews(r.Context(), scope.TenantID, rows...), "count": total, "page_total": pageTotal.StringFixed(2),
 		"limit": p.Limit, "offset": p.Offset,
 	})
 }
@@ -115,7 +132,7 @@ func (h *DocumentsHandler) CreateConsultantVoucher(w http.ResponseWriter, r *htt
 		writeError(w, http.StatusBadRequest, "create_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.consultantVoucherView(r.Context(), scope.TenantID, v))
+	writeJSON(w, http.StatusCreated, h.consultantVoucherViews(r.Context(), scope.TenantID, v)[0])
 }
 
 func (h *DocumentsHandler) GetConsultantVoucher(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +154,7 @@ func (h *DocumentsHandler) GetConsultantVoucher(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to fetch voucher")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.consultantVoucherView(r.Context(), scope.TenantID, v))
+	writeJSON(w, http.StatusOK, h.consultantVoucherViews(r.Context(), scope.TenantID, v)[0])
 }
 
 // whtRatesView renders the tenant's WHT rates as percentage strings.
@@ -198,7 +215,7 @@ func (h *DocumentsHandler) DeleteConsultantVoucher(w http.ResponseWriter, r *htt
 		return
 	}
 	if err := h.payroll.DeleteConsultantVoucher(r.Context(), scope.TenantID, id); err != nil {
-		writeError(w, http.StatusBadRequest, "delete_failed", err.Error())
+		writeServiceError(w, h.log, err, "delete the voucher")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -247,7 +264,7 @@ func (h *DocumentsHandler) ApproveConsultantVoucher(w http.ResponseWriter, r *ht
 			h.log.Warn("consultant voucher disburse", zap.Error(derr))
 		}
 	}
-	writeJSON(w, http.StatusOK, h.consultantVoucherView(r.Context(), scope.TenantID, v))
+	writeJSON(w, http.StatusOK, h.consultantVoucherViews(r.Context(), scope.TenantID, v)[0])
 }
 
 // voucherDocument maps a consultant voucher to the shared Document model for the branded PDF.
@@ -264,7 +281,7 @@ func (h *DocumentsHandler) voucherDocument(ctx context.Context, tenantID uuid.UU
 	whtPct := v.WhtRate.Mul(decimal.NewFromInt(100))
 	lines := []docs.DocumentLine{
 		{SortOrder: 1, Description: "Consultancy Fees (gross)", Quantity: decimal.NewFromInt(1), UnitPrice: v.GrossAmount, LineTotal: v.GrossAmount},
-		{SortOrder: 2, Description: fmt.Sprintf("Less: Withholding Tax (%s%%)", whtPct.StringFixed(0)), Quantity: decimal.NewFromInt(1), UnitPrice: v.WhtAmount.Neg(), LineTotal: v.WhtAmount.Neg()},
+		{SortOrder: 2, Description: fmt.Sprintf("Less: Withholding Tax (%s%%)", whtPct), Quantity: decimal.NewFromInt(1), UnitPrice: v.WhtAmount.Neg(), LineTotal: v.WhtAmount.Neg()},
 	}
 	if v.DeductionsAmount.GreaterThan(decimal.Zero) {
 		lines = append(lines, docs.DocumentLine{SortOrder: 3, Description: "Less: Deductions", Quantity: decimal.NewFromInt(1), UnitPrice: v.DeductionsAmount.Neg(), LineTotal: v.DeductionsAmount.Neg()})

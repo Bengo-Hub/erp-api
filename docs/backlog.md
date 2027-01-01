@@ -13,7 +13,6 @@ Before planning or building any item here, research the products people already 
 
 - A consultant gets no P9. Their certificate of the withholding tax comes from iTax; the ERP does not file or fetch it. Source: 2027-01-01, [tax-cards.md](tax-cards.md).
 - The P10 lists consultants on sheet B2. Withholding tax does not belong in a PAYE return. Source: 2026-12-31 review.
-- `POST /hrm/payroll/email-payslips` and `POST /hrm/payroll/consultant-vouchers/email` stay until the redesigned page is live, then they go. Source: 2026-12-31, [pay-emails.md](pay-emails.md).
 - Money, rate, day and hour columns made before 30 December 2026 have no default in the database, only in the Ent schema. A new column of that kind needs `addedMoneyField` or `addedRateField`; give the old ones a default in one calm schema change, and drop the unused table `shift_rotations` with it. Source: 2026-12-30 release.
 - Statutory reports leave out a casual worker's or consultant's payslip that carries no statutory line. Decide per report whether it should name them with zero. Source: 2026-12-31 review.
 - An attendance deduction that still waits for its review is not named on the payroll preview. Source: 2026-12-31 review.

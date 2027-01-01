@@ -77,9 +77,6 @@ Reading needs `hrm.payroll.view`, everything else `hrm.payroll.manage`.
 | `PUT /address` `{kind, id, email}` | keeps the person's address |
 | `POST /{id}/cancel`, `POST /{id}/resend` | stops a waiting e-mail, sends an earlier one again |
 
-`POST /hrm/payroll/email-payslips` and `POST /hrm/payroll/consultant-vouchers/email` are the older routes. They use
-the same service and go away once no screen calls them.
-
 ## 5. Sources
 
 - [Zoho Payroll, send pay slips](https://www.zoho.com/in/payroll/kb/pay-runs/send-pay-slip.html) and

@@ -12,7 +12,10 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/appsetting"
 	"github.com/Bengo-Hub/erp-api/internal/ent/consultantvoucher"
+	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
+	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 	"github.com/Bengo-Hub/erp-api/internal/platform/signatures"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
@@ -149,17 +152,43 @@ func (s *Service) CreateConsultantVoucher(ctx context.Context, tenantID uuid.UUI
 	return c.Save(ctx)
 }
 
-// ListConsultantVouchers returns the tenant's vouchers (newest first), optionally filtered by status.
-func (s *Service) ListConsultantVouchers(ctx context.Context, tenantID uuid.UUID, status string, limit, offset int) ([]*ent.ConsultantVoucher, int, decimal.Decimal, error) {
-	q := s.orm.ConsultantVoucher.Query().Where(consultantvoucher.TenantID(tenantID), consultantvoucher.DeleteStatus(false))
-	if status != "" {
-		q = q.Where(consultantvoucher.StatusEQ(consultantvoucher.Status(status)))
+// VoucherFilter narrows the list of consultant vouchers. The search of People also looks in the number
+// and the title.
+type VoucherFilter struct {
+	People    people.Filter
+	Period    *time.Time // a month
+	ProjectID *uuid.UUID
+	Status    string
+}
+
+// ListConsultantVouchers returns a page of the tenant's vouchers, the newest first.
+func (s *Service) ListConsultantVouchers(ctx context.Context, tenantID uuid.UUID, f VoucherFilter, limit, offset int) ([]*ent.ConsultantVoucher, int, decimal.Decimal, error) {
+	who := f.People
+	who.Search = ""
+	q := s.orm.ConsultantVoucher.Query().Where(consultantvoucher.TenantID(tenantID), consultantvoucher.DeleteStatus(false),
+		who.On(tenantID, consultantvoucher.FieldEmployeeID))
+	if words := f.People.Words(); len(words) > 0 {
+		text := make([]predicate.ConsultantVoucher, len(words))
+		for i, w := range words {
+			text[i] = consultantvoucher.Or(consultantvoucher.DocNumberContainsFold(w), consultantvoucher.TitleContainsFold(w))
+		}
+		q = q.Where(consultantvoucher.Or(consultantvoucher.And(text...), people.Filter{Search: f.People.Search}.On(tenantID, consultantvoucher.FieldEmployeeID)))
+	}
+	if f.Status != "" {
+		q = q.Where(consultantvoucher.StatusEQ(consultantvoucher.Status(f.Status)))
+	}
+	if f.ProjectID != nil {
+		q = q.Where(consultantvoucher.ProjectID(*f.ProjectID))
+	}
+	if f.Period != nil {
+		month := firstOfMonth(*f.Period)
+		q = q.Where(consultantvoucher.PeriodGTE(month), consultantvoucher.PeriodLT(month.AddDate(0, 1, 0)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
 		return nil, 0, decimal.Zero, err
 	}
-	rows, err := q.Order(ent.Desc(consultantvoucher.FieldCreatedAt)).Limit(limit).Offset(offset).All(ctx)
+	rows, err := q.Order(ent.Desc(consultantvoucher.FieldCreatedAt), ent.Asc(consultantvoucher.FieldID)).Limit(limit).Offset(offset).All(ctx)
 	if err != nil {
 		return nil, 0, decimal.Zero, err
 	}
@@ -176,16 +205,17 @@ func (s *Service) GetConsultantVoucher(ctx context.Context, tenantID, id uuid.UU
 		Where(consultantvoucher.ID(id), consultantvoucher.TenantID(tenantID), consultantvoucher.DeleteStatus(false)).Only(ctx)
 }
 
-// DeleteConsultantVoucher soft-deletes a voucher.
+// DeleteConsultantVoucher soft-deletes a voucher that is not in the books yet.
 func (s *Service) DeleteConsultantVoucher(ctx context.Context, tenantID, id uuid.UUID) error {
-	n, err := s.orm.ConsultantVoucher.Update().
-		Where(consultantvoucher.ID(id), consultantvoucher.TenantID(tenantID)).
-		SetDeleteStatus(true).Save(ctx)
+	v, err := s.GetConsultantVoucher(ctx, tenantID, id)
 	if err != nil {
-		return fmt.Errorf("consultant voucher: delete: %w", err)
+		return fmt.Errorf("consultant voucher: %w", err)
 	}
-	if n == 0 {
-		return fmt.Errorf("consultant voucher: not found")
+	if v.Status == consultantvoucher.StatusApproved || v.Status == consultantvoucher.StatusPaid {
+		return refuse.Because("This voucher is approved and in the books, so it cannot be deleted.")
+	}
+	if err := v.Update().SetDeleteStatus(true).Exec(ctx); err != nil {
+		return fmt.Errorf("consultant voucher: delete: %w", err)
 	}
 	return nil
 }

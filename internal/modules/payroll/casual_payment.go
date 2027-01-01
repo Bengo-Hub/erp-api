@@ -12,7 +12,9 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/advance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/casualpayment"
+	"github.com/Bengo-Hub/erp-api/internal/ent/predicate"
 	"github.com/Bengo-Hub/erp-api/internal/modules/payrollsettings"
+	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/platform/refuse"
 	"github.com/Bengo-Hub/erp-api/internal/platform/tenantref"
 )
@@ -37,15 +39,19 @@ type CasualPaymentInput struct {
 	ProjectID           *uuid.UUID
 	CostCenterID        *uuid.UUID
 	PaymentOption       string
+	Repeat              *Repeat // nil leaves it as it is
 }
 
-// CasualPaymentFilter narrows the casual-payments list.
+// CasualPaymentFilter narrows the casual-payments list. The search of People also looks in the name,
+// the phone number and the work of somebody without a staff record.
 type CasualPaymentFilter struct {
+	People         people.Filter
 	PayrollMonth   *time.Time
 	ProjectID      *uuid.UUID
 	SettlementMode string
 	WageType       string
-	EmployeeID     *uuid.UUID
+	Status         string
+	Repeat         string // RepeatMonthly for the payments that come back
 }
 
 // normalize computes amount = quantity × rate, defaulting lump_sum quantity to 1.
@@ -57,14 +63,37 @@ func (in *CasualPaymentInput) amount() decimal.Decimal {
 	return q.Mul(in.Rate)
 }
 
-// ListCasualPayments returns the tenant's casual payments (newest first) with optional filters.
-func (s *Service) ListCasualPayments(ctx context.Context, tenantID uuid.UUID, f CasualPaymentFilter, limit, offset int) ([]*ent.CasualPayment, int, error) {
+// casualQuery selects the payments a filter picks.
+func (s *Service) casualQuery(tenantID uuid.UUID, f CasualPaymentFilter) *ent.CasualPaymentQuery {
 	q := s.orm.CasualPayment.Query().Where(casualpayment.TenantID(tenantID), casualpayment.DeleteStatus(false))
+	about := func(who people.Filter) predicate.CasualPayment {
+		return casualpayment.Or(who.On(tenantID, casualpayment.FieldEmployeeID), who.On(tenantID, casualpayment.FieldEngagedByEmployeeID))
+	}
+	if words := f.People.Words(); len(words) > 0 {
+		named := make([]predicate.CasualPayment, len(words))
+		for i, w := range words {
+			named[i] = casualpayment.Or(casualpayment.WorkerNameContainsFold(w), casualpayment.WorkerPhoneContains(w), casualpayment.TaskDescriptionContainsFold(w))
+		}
+		q = q.Where(casualpayment.Or(casualpayment.And(named...), about(people.Filter{Search: f.People.Search})))
+	}
+	who := f.People
+	who.Search = ""
+	if who.Any() {
+		match := about(who)
+		// Somebody without a staff record belongs to no outlet, so every outlet sees their payments.
+		if who.OutletID = nil; !who.Any() {
+			match = casualpayment.Or(match, casualpayment.And(casualpayment.EmployeeIDIsNil(), casualpayment.EngagedByEmployeeIDIsNil()))
+		}
+		q = q.Where(match)
+	}
 	if f.ProjectID != nil {
 		q = q.Where(casualpayment.ProjectID(*f.ProjectID))
 	}
-	if f.EmployeeID != nil {
-		q = q.Where(casualpayment.EmployeeID(*f.EmployeeID))
+	if f.Status != "" {
+		q = q.Where(casualpayment.StatusEQ(casualpayment.Status(f.Status)))
+	}
+	if f.Repeat != "" {
+		q = q.Where(metaIs(metaRepeat, f.Repeat))
 	}
 	if f.SettlementMode != "" {
 		q = q.Where(casualpayment.SettlementModeEQ(casualpayment.SettlementMode(f.SettlementMode)))
@@ -77,26 +106,36 @@ func (s *Service) ListCasualPayments(ctx context.Context, tenantID uuid.UUID, f 
 		end := start.AddDate(0, 1, 0)
 		q = q.Where(casualpayment.PayrollMonthGTE(start), casualpayment.PayrollMonthLT(end))
 	}
+	return q
+}
+
+// ListCasualPayments returns a page of the tenant's casual payments, the newest first.
+func (s *Service) ListCasualPayments(ctx context.Context, tenantID uuid.UUID, f CasualPaymentFilter, limit, offset int) ([]*ent.CasualPayment, int, error) {
+	q := s.casualQuery(tenantID, f)
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("casual payment: count: %w", err)
 	}
-	rows, err := q.Order(ent.Desc(casualpayment.FieldCreatedAt)).Limit(limit).Offset(offset).All(ctx)
-	return rows, total, err
+	rows, err := q.Order(ent.Desc(casualpayment.FieldCreatedAt), ent.Asc(casualpayment.FieldID)).Limit(limit).Offset(offset).All(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("casual payment: list: %w", err)
+	}
+	return rows, total, nil
 }
 
 // CasualTotalIssued sums the amount of all non-deleted casual payments matching the filter
 // (drives the "Total Issued" tile).
 func (s *Service) CasualTotalIssued(ctx context.Context, tenantID uuid.UUID, f CasualPaymentFilter) (decimal.Decimal, error) {
-	rows, _, err := s.ListCasualPayments(ctx, tenantID, f, 100000, 0)
-	if err != nil {
-		return decimal.Zero, err
+	var sums []struct {
+		Sum decimal.NullDecimal `json:"sum"`
 	}
-	sum := decimal.Zero
-	for _, r := range rows {
-		sum = sum.Add(r.Amount)
+	if err := s.casualQuery(tenantID, f).Aggregate(ent.Sum(casualpayment.FieldAmount)).Scan(ctx, &sums); err != nil {
+		return decimal.Zero, fmt.Errorf("casual payment: total: %w", err)
 	}
-	return sum, nil
+	if len(sums) == 0 {
+		return decimal.Zero, nil
+	}
+	return sums[0].Sum.Decimal, nil
 }
 
 // GetCasualPayment fetches one record.
@@ -131,7 +170,18 @@ func (s *Service) CreateCasualPayment(ctx context.Context, tenantID uuid.UUID, i
 	}
 	c := s.orm.CasualPayment.Create().SetTenantID(tenantID)
 	in.fill(c.Mutation())
-	return c.Save(ctx)
+	repeats := in.Repeat != nil && in.Repeat.Every != ""
+	if repeats {
+		c.SetMetadata(in.Repeat.write(nil))
+	}
+	row, err := c.Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("casual payment: create: %w", err)
+	}
+	if repeats {
+		s.startRepeat(ctx, row)
+	}
+	return row, nil
 }
 
 // checkCasual refuses a payment to nobody or of nothing.
@@ -145,6 +195,11 @@ func (s *Service) checkCasual(ctx context.Context, tenantID uuid.UUID, in *Casua
 		return refuse.Because("Write the name of the worker who was paid.")
 	case !in.amount().IsPositive():
 		return refuse.Because("The amount must be more than zero.")
+	}
+	if in.Repeat != nil {
+		if err := in.Repeat.check(in); err != nil {
+			return err
+		}
 	}
 	return s.checkCasualRefs(ctx, tenantID, *in)
 }
@@ -197,24 +252,44 @@ func (s *Service) UpdateCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 		return nil, err
 	}
 	u := existing.Update()
-	if !booked(existing) {
-		in.fill(u.Mutation())
-		return u.Save(ctx)
-	}
-	if existing.Status == casualpayment.StatusPaid || !in.sameCost(existing) {
-		return nil, errCasualBooked
-	}
-	// The cost is in the books, the money has not left yet: the day of payment and a wrong phone number
-	// can still be put right.
 	m := u.Mutation()
-	setOrClear(in.PaymentDate, m.SetPaymentDate, m.ClearPaymentDate)
-	if in.WorkerPhone != "" {
-		m.SetWorkerPhone(in.WorkerPhone)
+	repeats := in.Repeat != nil && *in.Repeat != RepeatOf(existing)
+	switch {
+	case !booked(existing):
+		in.fill(m)
+	case !in.sameCost(existing):
+		return nil, errCasualBooked
+	case existing.Status == casualpayment.StatusPaid:
+		// The money has left. Only whether the payment comes back next month can still change.
+		if !repeats || !sameDay(in.PaymentDate, existing.PaymentDate) {
+			return nil, errCasualBooked
+		}
+	default:
+		// The cost is in the books, the money has not left yet: the day of payment and a wrong phone
+		// number can still be put right.
+		setOrClear(in.PaymentDate, m.SetPaymentDate, m.ClearPaymentDate)
+		if in.WorkerPhone != "" {
+			m.SetWorkerPhone(in.WorkerPhone)
+		}
+		if in.PaymentOption != "" {
+			m.SetPaymentOption(in.PaymentOption)
+		}
 	}
-	if in.PaymentOption != "" {
-		m.SetPaymentOption(in.PaymentOption)
+	if repeats {
+		m.SetMetadata(in.Repeat.write(existing.Metadata))
 	}
-	return u.Save(ctx)
+	row, err := u.Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("casual payment: save: %w", err)
+	}
+	if repeats && in.Repeat.Every != "" {
+		s.startRepeat(ctx, row)
+	}
+	return row, nil
+}
+
+func sameDay(a, b *time.Time) bool {
+	return a == b || a != nil && b != nil && a.Format(time.DateOnly) == b.Format(time.DateOnly)
 }
 
 // sameCost reports whether an edited form leaves what treasury booked as it is: who is paid, how much,

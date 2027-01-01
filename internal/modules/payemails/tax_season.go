@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	sharedcache "github.com/Bengo-Hub/cache"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/Bengo-Hub/erp-api/internal/modules/people"
 	"github.com/Bengo-Hub/erp-api/internal/modules/taxcards"
 	"github.com/Bengo-Hub/erp-api/internal/platform/events"
+	"github.com/Bengo-Hub/erp-api/internal/platform/jobs"
 )
 
 // TaxReminderNotice is the kind of the notice that reminds somebody to file. notifications-api has a
@@ -56,33 +56,14 @@ type TaxSeason struct {
 
 // StartTaxSeason runs RunTaxSeason every hour until ctx ends; one pod does it per hour.
 func (s *Service) StartTaxSeason(ctx context.Context, t TaxSeason) {
-	run := func() {
-		if !sharedcache.ClaimPeriod(ctx, "erp:tax-season", taxSeasonEvery) {
-			return
-		}
+	jobs.Every(ctx, "tax-season", 90*time.Second, taxSeasonEvery, func() {
 		n, err := s.RunTaxSeason(ctx, t)
 		if err != nil {
 			s.log.Error("tax cards: the yearly job", zap.Int("sent", n), zap.Error(err))
 		} else if n > 0 {
 			s.log.Info("tax cards and reminders scheduled", zap.Int("count", n))
 		}
-	}
-	go func() {
-		first := time.NewTimer(90 * time.Second)
-		defer first.Stop()
-		tick := time.NewTicker(taxSeasonEvery)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-first.C:
-				run()
-			case <-tick.C:
-				run()
-			}
-		}
-	}()
+	})
 }
 
 // RunTaxSeason sends the cards of last year and the reminders to file, for every company that has its
