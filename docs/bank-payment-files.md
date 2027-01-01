@@ -108,6 +108,10 @@ when two people share an account or a phone, and when payments were also sent to
 ## Endpoints (under `/api/v1`)
 
 - `GET /hrm/bank-files/accounts`: accounts to pay from and the last one used per template.
+- `PUT /hrm/bank-files/accounts` (`account_id`, or `name`, `bank` and `account`, with `sort_code`): saves what was typed
+  in Treasury, which owns the company's accounts. An account Treasury knows, by its id or its number, only gets its
+  clearing codes; its name and number change in Treasury. A new number is added there. Templates that kept their own
+  copy of that account then point to the one in Treasury.
 - `POST /hrm/bank-files/preview`: first lines, totals, who is left out and warnings. Takes the usual
   payroll filters `outlet_id`, `department_id` and `employment_type`.
 - `POST /hrm/bank-files/download`: the file. `total` must be the one of the preview.

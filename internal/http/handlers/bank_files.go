@@ -40,6 +40,7 @@ func (h *BankFilesHandler) LimitDownloads(limit func(http.Handler) http.Handler)
 
 func (h *BankFilesHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/hrm/bank-files/accounts", h.Accounts)
+	r.Put("/hrm/bank-files/accounts", h.SaveAccount)
 	r.Post("/hrm/bank-files/preview", h.Preview)
 	r.With(h.downloads...).Post("/hrm/bank-files/download", h.Download)
 	r.Post("/hrm/bank-files/sample", h.Sample)
@@ -103,6 +104,26 @@ func (h *BankFilesHandler) Accounts(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, h.log, err, "list the paying accounts")
 		return
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// SaveAccount keeps the details of a paying account in Treasury, so invoices, payments and the next
+// files use the same ones.
+func (h *BankFilesHandler) SaveAccount(w http.ResponseWriter, r *http.Request) {
+	scope, ok := scopeFromRequest(w, r)
+	if !ok || !requirePermission(w, scope, permPayrollManage) {
+		return
+	}
+	var b bankpay.Payer
+	if !decodeJSONLimited(w, r, &b) {
+		return
+	}
+	out, err := h.svc.SaveAccount(r.Context(), scope.TenantID, b)
+	if err != nil {
+		writeServiceError(w, h.log, err, "save the paying account")
+		return
+	}
+	h.log.Info("paying account saved in treasury", zap.Stringer("tenant_id", scope.TenantID), zap.Stringer("account_id", out.ID), zap.Stringer("by", scope.UserID))
 	writeJSON(w, http.StatusOK, out)
 }
 

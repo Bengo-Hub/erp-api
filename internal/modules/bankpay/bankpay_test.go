@@ -27,7 +27,28 @@ import (
 
 var december = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
+// fakeTreasury fills its accounts like Treasury does. Without room for an account nothing can be added.
 type fakeTreasury struct{ accounts []treasury.BankAccount }
+
+func (f fakeTreasury) SetClearingCodes(_ context.Context, _, id uuid.UUID, bank, branch string) error {
+	for i := range f.accounts {
+		if f.accounts[i].ID == id {
+			f.accounts[i].BankCode, f.accounts[i].BranchCode = bank, branch
+		}
+	}
+	return nil
+}
+
+func (f fakeTreasury) CreateBankAccount(_ context.Context, _ uuid.UUID, a treasury.BankAccount) (uuid.UUID, error) {
+	for i := range f.accounts {
+		if f.accounts[i].ID == uuid.Nil {
+			a.ID = uuid.New()
+			f.accounts[i] = a
+			return a.ID, nil
+		}
+	}
+	return uuid.Nil, treasury.ErrAccountExists
+}
 
 func (f fakeTreasury) Enabled() bool { return true }
 func (f fakeTreasury) ListPayingAccounts(context.Context, uuid.UUID) ([]treasury.BankAccount, error) {
@@ -324,6 +345,40 @@ func TestBankPay(t *testing.T) {
 		p = co.plan(kcb(SourceAdvances))
 		if !p.Total.Equal(money("3000")) || !sameWords(left(p), "Expert: paid, Expert: not_approved") {
 			t.Fatalf("advances: %s, left out %q", p.Total, left(p))
+		}
+	})
+
+	t.Run("save the paying account in Treasury", func(t *testing.T) {
+		id := uuid.New()
+		co := newCompany(t, client, uuid.Nil, fakeTreasury{accounts: []treasury.BankAccount{{ID: id, Name: "Main", Bank: "Other Bank", Number: "0044 55"}, {}}})
+		if err := co.svc.rememberPayer(co.ctx, co.tenant, Request{Template: bankfile.KeyKCB, Payer: Payer{Account: "004455", SortCode: "01303"}}); err != nil {
+			t.Fatal(err)
+		}
+		// Typed by hand, but Treasury has this number: only the codes are filled in.
+		got, err := co.svc.SaveAccount(co.ctx, co.tenant, Payer{Account: "004455", SortCode: "01303"})
+		if err != nil || got.ID != id || got.SortCode != "01303" || got.Name != "Main" {
+			t.Fatalf("known account: %+v, %v", got, err)
+		}
+		all, err := co.svc.Accounts(co.ctx, co.tenant)
+		if err != nil || all.Accounts[0].SortCode != "01303" {
+			t.Fatalf("accounts: %+v, %v", all, err)
+		}
+		if saved := all.Saved[bankfile.KeyKCB]; saved.AccountID == nil || *saved.AccountID != id || saved.Account+saved.SortCode != "" {
+			t.Errorf("the template still keeps its own copy: %+v", saved)
+		}
+		if got, err := co.svc.SaveAccount(co.ctx, co.tenant, Payer{Name: "Wages", Bank: "Example Bank", Account: "7788", SortCode: "68001"}); err != nil || got.ID == uuid.Nil || got.SortCode != "68001" {
+			t.Errorf("new account: %+v, %v", got, err)
+		}
+		gone := uuid.New()
+		for want, p := range map[string]Payer{
+			"five digits":    {AccountID: &id, SortCode: "303"},
+			"no longer in":   {AccountID: &gone, SortCode: "01303"},
+			"Fill in the":    {Account: "99", SortCode: "01303"},
+			"exists already": {Name: "Wages", Bank: "Example Bank", Account: "99", SortCode: "01303"},
+		} {
+			if _, err := co.svc.SaveAccount(co.ctx, co.tenant, p); !refused(err, want) {
+				t.Errorf("%s: %v", want, err)
+			}
 		}
 	})
 

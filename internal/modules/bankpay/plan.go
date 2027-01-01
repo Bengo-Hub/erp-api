@@ -26,6 +26,8 @@ import (
 type Treasury interface {
 	Enabled() bool
 	ListPayingAccounts(ctx context.Context, tenantID uuid.UUID) ([]treasury.BankAccount, error)
+	SetClearingCodes(ctx context.Context, tenantID, accountID uuid.UUID, bankCode, branchCode string) error
+	CreateBankAccount(ctx context.Context, tenantID uuid.UUID, a treasury.BankAccount) (uuid.UUID, error)
 	ListBanks(ctx context.Context, tenantID uuid.UUID, country string) (json.RawMessage, error)
 }
 

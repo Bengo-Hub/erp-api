@@ -3,7 +3,9 @@ package treasury
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
@@ -22,6 +24,53 @@ type BankAccount struct {
 	Currency   string    `json:"currency"`
 	Personal   bool      `json:"personal"`
 	Active     bool      `json:"is_active"`
+}
+
+// ErrAccountExists is returned when Treasury holds another account with the same number.
+var ErrAccountExists = errors.New("treasury: an account with this number exists")
+
+// SetClearingCodes saves the clearing codes of one of the company's bank accounts.
+func (c *Client) SetClearingCodes(ctx context.Context, tenantID, accountID uuid.UUID, bankCode, branchCode string) error {
+	if !c.enabled {
+		return ErrNotConfigured
+	}
+	resp, err := c.sc.Put(ctx, fmt.Sprintf("/api/v1/s2s/%s/bank-accounts/%s/clearing-codes", tenantID, accountID),
+		map[string]string{"bank_code": bankCode, "local_branch_code": branchCode}, map[string]string{"X-API-Key": c.apiKey})
+	if err != nil {
+		return fmt.Errorf("treasury: set clearing codes: %w", err)
+	}
+	if !resp.IsSuccess() {
+		return fmt.Errorf("treasury: set clearing codes: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// CreateBankAccount adds a bank account of the company. Treasury gives it a ledger account of its own.
+func (c *Client) CreateBankAccount(ctx context.Context, tenantID uuid.UUID, a BankAccount) (uuid.UUID, error) {
+	if !c.enabled {
+		return uuid.Nil, ErrNotConfigured
+	}
+	resp, err := c.sc.Post(ctx, fmt.Sprintf("/api/v1/s2s/%s/bank-accounts", tenantID), map[string]string{
+		"account_type": "bank", "account_name": a.Name, "bank_name": a.Bank, "account_number": a.Number,
+		"bank_code": a.BankCode, "local_branch_code": a.BranchCode, "currency": a.Currency,
+	}, map[string]string{"X-API-Key": c.apiKey})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("treasury: add bank account: %w", err)
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return uuid.Nil, ErrAccountExists
+	}
+	if !resp.IsSuccess() {
+		return uuid.Nil, fmt.Errorf("treasury: add bank account: status %d", resp.StatusCode)
+	}
+	var made BankAccount
+	if err := json.Unmarshal(resp.Body, &made); err != nil {
+		return uuid.Nil, fmt.Errorf("treasury: add bank account: %w", err)
+	}
+	if made.ID == uuid.Nil {
+		return uuid.Nil, errors.New("treasury: add bank account: no id in the answer")
+	}
+	return made.ID, nil
 }
 
 // ListPayingAccounts returns the company's active bank accounts that have an account number.
