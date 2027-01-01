@@ -656,7 +656,11 @@ func terminationClause(empType string) string {
 // TenantSlug exposes the tenant slug (branding key) for callers that render tenant-branded
 // contracts. Blank on lookup failure.
 func (s *Service) TenantSlug(ctx context.Context, tenantID uuid.UUID) string {
-	return s.tenantSlug(ctx, tenantID)
+	t, err := s.orm.AuthTenant.Get(ctx, tenantID)
+	if err != nil {
+		return ""
+	}
+	return t.Slug
 }
 
 // ContractSalary returns the salary recorded on the employee's contract (metadata "salary") as
