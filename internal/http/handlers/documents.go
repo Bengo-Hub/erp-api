@@ -183,7 +183,7 @@ func (h *DocumentsHandler) payslipInput(ctx context.Context, tenantID uuid.UUID,
 	if hr, err := h.orm.HRDetails.Query().
 		Where(hrdetails.TenantID(tenantID), hrdetails.EmployeeID(ps.EmployeeID)).First(ctx); err == nil && hr != nil {
 		if hr.DepartmentID != nil {
-			if dep, derr := h.orm.Department.Query().Where(department.ID(*hr.DepartmentID), department.TenantID(tenantID)).First(ctx); derr == nil && dep != nil {
+			if dep, derr := h.orm.Department.Query().Where(department.ID(*hr.DepartmentID), department.Or(department.TenantID(tenantID), department.TenantIDIsNil())).First(ctx); derr == nil && dep != nil {
 				in.Department = dep.Title
 			}
 		}

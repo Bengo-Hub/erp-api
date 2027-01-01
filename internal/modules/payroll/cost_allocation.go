@@ -9,16 +9,17 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/department"
 	"github.com/Bengo-Hub/erp-api/internal/ent/employeeprojectallocation"
 	"github.com/Bengo-Hub/erp-api/internal/ent/hrdetails"
+	"github.com/Bengo-Hub/erp-api/internal/modules/orgsettings"
 )
 
 // Payroll cost attribution. Treasury books payroll as one salary expense; to let project and
 // department budgets see their labour cost, the erp.payroll.processed event carries
 // "allocations": each employee's gross pay split across their project allocations, with the
-// rest attributed to the employee's department cost center. Treasury posts one salary line per
-// allocation (the liability lines stay whole, so the journal balances).
+// rest attributed to the employee's department cost center. A share without a cost center names the
+// department instead, so treasury can place it on its own cost center of that code or name. Treasury
+// posts one salary line per allocation (the liability lines stay whole, so the journal balances).
 
 // allocRule is one EmployeeProjectAllocation in force for the period.
 type allocRule struct {
@@ -33,16 +34,36 @@ type allocRule struct {
 type costShare struct {
 	ProjectID    *uuid.UUID
 	CostCenterID *uuid.UUID
-	Amount       decimal.Decimal
+	// DepartmentCode and Department are set when there is no cost center.
+	DepartmentCode, Department string
+	Amount                     decimal.Decimal
+}
+
+// costHome is where an employee's pay goes unless a project allocation says otherwise: the cost
+// center of their department, or the department itself when it has none.
+type costHome struct {
+	CostCenterID               *uuid.UUID
+	DepartmentCode, Department string
+}
+
+func (h costHome) share(project, costCenter *uuid.UUID, amount decimal.Decimal) costShare {
+	if costCenter == nil {
+		costCenter = h.CostCenterID
+	}
+	s := costShare{ProjectID: project, CostCenterID: costCenter, Amount: amount}
+	if costCenter == nil {
+		s.DepartmentCode, s.Department = h.DepartmentCode, h.Department
+	}
+	return s
 }
 
 var hundred = decimal.NewFromInt(100)
 
 // splitGross divides one employee's gross pay. Fixed amounts are taken first, then percentages
 // of gross; the total never exceeds gross (later rules are trimmed to what is left), and whatever
-// remains goes to the department's cost center with no project. Shares always add up to gross
-// exactly, so the posted salary lines equal the payroll total.
-func splitGross(gross decimal.Decimal, rules []allocRule, deptCC *uuid.UUID) []costShare {
+// remains goes to the employee's cost home with no project. Shares always add up to gross exactly,
+// so the posted salary lines equal the payroll total.
+func splitGross(gross decimal.Decimal, rules []allocRule, home costHome) []costShare {
 	if !gross.IsPositive() {
 		return nil
 	}
@@ -67,26 +88,25 @@ func splitGross(gross decimal.Decimal, rules []allocRule, deptCC *uuid.UUID) []c
 			amt = left
 		}
 		pid := r.ProjectID
-		cc := r.CostCenterID
-		if cc == nil {
-			cc = deptCC
-		}
-		out = append(out, costShare{ProjectID: &pid, CostCenterID: cc, Amount: amt})
+		out = append(out, home.share(&pid, r.CostCenterID, amt))
 		left = left.Sub(amt)
 	}
 	if left.IsPositive() {
-		out = append(out, costShare{CostCenterID: deptCC, Amount: left})
+		out = append(out, home.share(nil, nil, left))
 	}
 	return out
 }
 
-// mergeShares sums shares with the same (project, cost center), in a stable order.
+// mergeShares sums shares with the same project and cost center (or department), in a stable order.
 func mergeShares(shares []costShare) []costShare {
-	type key struct{ p, c uuid.UUID }
+	type key struct {
+		p, c       uuid.UUID
+		code, name string
+	}
 	idx := map[key]int{}
 	out := []costShare{}
 	for _, s := range shares {
-		k := key{}
+		k := key{code: s.DepartmentCode, name: s.Department}
 		if s.ProjectID != nil {
 			k.p = *s.ProjectID
 		}
@@ -122,8 +142,8 @@ func (d *Disburser) buildCostAllocations(ctx context.Context, tenantID uuid.UUID
 }
 
 // costAllocations loads, in three batched queries, the allocations in force, each employee's
-// department and each department's cost center, and returns the run's gross pay attributed by
-// (project, cost center). The payroll event and the labour cost report both use it.
+// department and the departments with their cost centers, and returns the run's gross pay attributed
+// by project and cost center. The payroll event and the labour cost report both use it.
 func costAllocations(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, period time.Time, slips []*ent.Payslip) ([]costShare, error) {
 	if len(slips) == 0 {
 		return nil, nil
@@ -169,26 +189,20 @@ func costAllocations(ctx context.Context, orm *ent.Client, tenantID uuid.UUID, p
 			deptIDs = append(deptIDs, *h.DepartmentID)
 		}
 	}
-	ccByDept := map[uuid.UUID]*uuid.UUID{}
+	homes := map[uuid.UUID]costHome{}
 	if len(deptIDs) > 0 {
-		depts, err := orm.Department.Query().
-			Where(department.IDIn(deptIDs...), department.CostCenterIDNotNil()).
-			All(ctx)
+		depts, err := orgsettings.Departments(ctx, orm, tenantID, deptIDs...)
 		if err != nil {
 			return nil, err
 		}
 		for _, dp := range depts {
-			ccByDept[dp.ID] = dp.CostCenterID
+			homes[dp.ID] = costHome{CostCenterID: dp.CostCenterID, DepartmentCode: dp.Code, Department: dp.Title}
 		}
 	}
 
 	shares := []costShare{}
 	for _, s := range slips {
-		var deptCC *uuid.UUID
-		if dep, ok := deptByEmp[s.EmployeeID]; ok {
-			deptCC = ccByDept[dep]
-		}
-		shares = append(shares, splitGross(s.GrossPay, rulesByEmp[s.EmployeeID], deptCC)...)
+		shares = append(shares, splitGross(s.GrossPay, rulesByEmp[s.EmployeeID], homes[deptByEmp[s.EmployeeID]])...)
 	}
 	return mergeShares(shares), nil
 }
@@ -204,6 +218,12 @@ func allocationsPayload(shares []costShare) []map[string]any {
 		}
 		if s.CostCenterID != nil {
 			m["cost_center_id"] = s.CostCenterID.String()
+		}
+		if s.DepartmentCode != "" {
+			m["department_code"] = s.DepartmentCode
+		}
+		if s.Department != "" {
+			m["department"] = s.Department
 		}
 		out = append(out, m)
 	}

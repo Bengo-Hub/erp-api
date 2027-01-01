@@ -325,9 +325,9 @@ func (s *Service) DeleteCasualPayment(ctx context.Context, tenantID, id uuid.UUI
 	return nil
 }
 
-// ApproveCasualPayment approves a record and emits erp.casual_payment.approved so treasury posts
-// the cost to the GL — DR wages (direct_payout) or DR casual-labour (reimburse_engager), CR the
-// matching credit — attributed to the project/cost-center. Idempotent.
+// ApproveCasualPayment approves a record and emits erp.casual_payment.approved, so treasury books the
+// work as casual labour on the day it was done, for the project and cost center, owed to the worker
+// (direct_payout) or to the staff member who paid them (reimburse_engager). Idempotent.
 func (s *Service) ApproveCasualPayment(ctx context.Context, tenantID, id, approverID uuid.UUID) (*ent.CasualPayment, error) {
 	existing, err := s.GetCasualPayment(ctx, tenantID, id)
 	if err != nil {
@@ -358,12 +358,7 @@ func (s *Service) ApproveCasualPayment(ctx context.Context, tenantID, id, approv
 		if updated.ProjectID != nil {
 			projectID = updated.ProjectID.String()
 		}
-		// Inner payload MUST match treasury casualLaborPayload (record_id, tenant_id, worker_name,
-		// amount, currency, project_id, cost_center_id). Treasury posts every approved casual
-		// payment the same way, DR 6300 Casual Labour and CR 2600 Employee Reimbursements Payable,
-		// whatever the settlement mode, and the payable is then settled through accounts payable.
-		// settlement_mode, wage_type and employee_id travel with the event so treasury can book a
-		// direct payout differently once its subscriber reads them; today it does not.
+		// The keys match treasury's casualLaborPayload (modules/payroll/claim_subscriber.go).
 		payload := map[string]any{
 			"record_id":       updated.ID.String(),
 			"tenant_id":       tenantID.String(),
@@ -382,6 +377,9 @@ func (s *Service) ApproveCasualPayment(ctx context.Context, tenantID, id, approv
 		}
 		if updated.CostCenterID != nil {
 			payload["cost_center_id"] = updated.CostCenterID.String()
+		}
+		if updated.WorkDate != nil {
+			payload["work_date"] = updated.WorkDate.Format(time.DateOnly)
 		}
 		if err := s.publisher.Publish(ctx, tenantID, updated.ID, "casual_payment.approved", payload); err != nil {
 			return updated, fmt.Errorf("casual payment: publish approved: %w", err)

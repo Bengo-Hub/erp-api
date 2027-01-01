@@ -75,14 +75,15 @@ type namedView struct {
 	Grade     string `json:"grade,omitempty"`
 	MinSalary string `json:"min_salary,omitempty"`
 	MaxSalary string `json:"max_salary,omitempty"`
-	// Inherited and Customised (job groups only): a platform job group, and whether the company
-	// changed it.
+	// Inherited: a platform job group or a department every company shares. Customised (job groups
+	// only): the company changed it.
 	Inherited  bool `json:"inherited"`
 	Customised bool `json:"customised"`
 }
 
 func deptView(d *ent.Department) namedView {
-	v := namedView{ID: d.ID, Name: d.Title, Title: d.Title, Code: d.Code, Description: orgsettings.ExtraOf(d.Metadata, orgsettings.ExtraDescription)}
+	v := namedView{ID: d.ID, Name: d.Title, Title: d.Title, Code: d.Code, Description: orgsettings.ExtraOf(d.Metadata, orgsettings.ExtraDescription),
+		Inherited: d.TenantID == nil}
 	if d.CostCenterID != nil {
 		v.CostCenterID = strPtr(d.CostCenterID.String())
 	}
@@ -214,7 +215,7 @@ func (h *OrgSettingsHandler) GetDepartment(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	d, err := h.svc.GetDepartment(r.Context(), scope.TenantID, id)
-	if ent.IsNotFound(err) {
+	if errors.Is(err, orgsettings.ErrDepartmentNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "department not found")
 		return
 	}
@@ -257,7 +258,7 @@ func (h *OrgSettingsHandler) UpdateDepartment(w http.ResponseWriter, r *http.Req
 		return
 	}
 	d, err := h.svc.UpdateDepartment(r.Context(), scope.TenantID, id, in)
-	if ent.IsNotFound(err) {
+	if errors.Is(err, orgsettings.ErrDepartmentNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "department not found")
 		return
 	}
@@ -279,8 +280,12 @@ func (h *OrgSettingsHandler) DeleteDepartment(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if err := h.svc.DeleteDepartment(r.Context(), scope.TenantID, id); err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			writeError(w, http.StatusNotFound, "not_found", "department not found")
+		if errors.Is(err, orgsettings.ErrDepartmentNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", err.Error())
+			return
+		}
+		if errors.Is(err, orgsettings.ErrSharedDepartment) {
+			writeError(w, http.StatusBadRequest, "delete_failed", err.Error())
 			return
 		}
 		h.log.Error("delete department failed", zap.Error(err))

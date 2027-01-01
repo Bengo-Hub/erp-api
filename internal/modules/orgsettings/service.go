@@ -30,19 +30,20 @@ func NewService(orm *ent.Client) *Service { return &Service{orm: orm} }
 
 // ---- Departments ----
 
-// ListDepartments returns tenant-scoped departments (or rows with NULL tenant_id,
-// which are seeded platform reference data).
+// ListDepartments returns the company's own departments and the shared ones (departments_inherit.go).
 func (s *Service) ListDepartments(ctx context.Context, tenantID uuid.UUID) ([]*ent.Department, error) {
-	return s.orm.Department.Query().
-		Where(department.Or(department.TenantID(tenantID), department.TenantIDIsNil())).
-		Order(ent.Asc(department.FieldTitle)).
-		All(ctx)
+	return Departments(ctx, s.orm, tenantID)
 }
 
 func (s *Service) GetDepartment(ctx context.Context, tenantID, id uuid.UUID) (*ent.Department, error) {
-	return s.orm.Department.Query().
-		Where(department.ID(id), department.Or(department.TenantID(tenantID), department.TenantIDIsNil())).
-		Only(ctx)
+	rows, err := Departments(ctx, s.orm, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, ErrDepartmentNotFound
+	}
+	return rows[0], nil
 }
 
 // NamedInput is the create/update payload for a named reference record.
@@ -93,6 +94,9 @@ func (s *Service) UpdateDepartment(ctx context.Context, tenantID, id uuid.UUID, 
 			return nil, err
 		}
 	}
+	if cur.TenantID == nil {
+		return s.customiseDepartment(ctx, tenantID, cur, in)
+	}
 	u := s.orm.Department.UpdateOneID(id)
 	if in.Title != "" {
 		u = u.SetTitle(in.Title)
@@ -123,20 +127,16 @@ func (s *Service) UpdateDepartment(ctx context.Context, tenantID, id uuid.UUID, 
 //     preserving the hierarchy instead of orphaning the subtree.
 //  3. Hard-delete the department row.
 //
-// Only the tenant's OWN departments (tenant_id = tenantID) can be deleted — seeded platform
-// reference rows (NULL tenant_id) are intentionally not deletable by a tenant admin. Idempotent
-// on the FK clears; returns a clear "not found" only when the row truly doesn't belong to the
-// tenant, and the real DB error otherwise.
+// Only the tenant's own departments can be deleted: a shared one gives ErrSharedDepartment, one of
+// another tenant ErrDepartmentNotFound. Idempotent on the FK clears.
 func (s *Service) DeleteDepartment(ctx context.Context, tenantID, id uuid.UUID) error {
-	// Load the target first (tenant-owned only) so we know its parent for re-parenting and can
-	// distinguish not-found from a real failure.
-	dept, err := s.orm.Department.Query().
-		Where(department.ID(id), department.TenantID(tenantID)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return fmt.Errorf("orgsettings: department not found")
-	}
+	// Load the target first so we know its parent for re-parenting.
+	dept, err := s.GetDepartment(ctx, tenantID, id)
 	if err != nil {
-		return fmt.Errorf("orgsettings: load department: %w", err)
+		return err
+	}
+	if dept.TenantID == nil {
+		return ErrSharedDepartment
 	}
 
 	tx, err := s.orm.Tx(ctx)

@@ -41,7 +41,7 @@ func TestSplitGross(t *testing.T) {
 		{"rounding still adds up", "1000.01", []allocRule{{ProjectID: projA, Percent: dec("33.33")}, {ProjectID: projB, Percent: dec("33.33")}}, []string{"333.30", "333.30", "333.41"}},
 	}
 	for _, tc := range cases {
-		got := splitGross(dec(tc.gross), tc.rules, &ccDept)
+		got := splitGross(dec(tc.gross), tc.rules, costHome{CostCenterID: &ccDept})
 		if len(got) != len(tc.want) {
 			t.Fatalf("%s: got %d shares %+v, want %v", tc.name, len(got), got, tc.want)
 		}
@@ -54,7 +54,7 @@ func TestSplitGross(t *testing.T) {
 			t.Errorf("%s: shares add to %s, want gross %s", tc.name, sumShares(got), tc.gross)
 		}
 	}
-	if splitGross(decimal.Zero, nil, nil) != nil {
+	if splitGross(decimal.Zero, nil, costHome{}) != nil {
 		t.Error("no gross, no shares")
 	}
 }
@@ -63,7 +63,7 @@ func TestSplitGrossCostCenters(t *testing.T) {
 	got := splitGross(dec("100"), []allocRule{
 		{ProjectID: projA, Percent: dec("50"), CostCenterID: &ccProj},
 		{ProjectID: projB, Percent: dec("20")},
-	}, &ccDept)
+	}, costHome{CostCenterID: &ccDept, DepartmentCode: "KIT", Department: "Kitchen"})
 	if *got[0].CostCenterID != ccProj {
 		t.Error("an allocation's own cost center wins")
 	}
@@ -73,8 +73,14 @@ func TestSplitGrossCostCenters(t *testing.T) {
 	if got[2].ProjectID != nil || *got[2].CostCenterID != ccDept {
 		t.Error("the unallocated rest has no project and the department's cost center")
 	}
-	if rest := splitGross(dec("100"), nil, nil); rest[0].CostCenterID != nil {
-		t.Error("no department cost center: untagged overhead")
+	for _, s := range got {
+		if s.Department != "" || s.DepartmentCode != "" {
+			t.Errorf("a share with a cost center names no department: %+v", s)
+		}
+	}
+	rest := splitGross(dec("100"), []allocRule{{ProjectID: projA, Percent: dec("50"), CostCenterID: &ccProj}}, costHome{DepartmentCode: "KIT", Department: "Kitchen"})
+	if rest[0].Department != "" || rest[1].CostCenterID != nil || rest[1].DepartmentCode != "KIT" || rest[1].Department != "Kitchen" {
+		t.Errorf("without a cost center the share names its department: %+v", rest)
 	}
 }
 
@@ -86,8 +92,10 @@ func TestMergeShares(t *testing.T) {
 		{ProjectID: &a, Amount: dec("7")},
 		{Amount: dec("1")},
 		{Amount: dec("2")},
+		{Department: "Kitchen", Amount: dec("4")},
+		{Department: "Kitchen", Amount: dec("5")},
 	})
-	if len(got) != 3 || !got[0].Amount.Equal(dec("17")) || !got[2].Amount.Equal(dec("3")) {
+	if len(got) != 4 || !got[0].Amount.Equal(dec("17")) || !got[2].Amount.Equal(dec("3")) || !got[3].Amount.Equal(dec("9")) {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -120,6 +128,10 @@ func TestAllocationsPayload(t *testing.T) {
 	}
 	if _, has := p[1]["project_id"]; has {
 		t.Error("unallocated share carries no project")
+	}
+	d := allocationsPayload([]costShare{{DepartmentCode: "KIT", Department: "Kitchen", Amount: dec("1")}})[0]
+	if d["department_code"] != "KIT" || d["department"] != "Kitchen" || len(d) != 3 {
+		t.Errorf("a share without a cost center names its department: %v", d)
 	}
 }
 

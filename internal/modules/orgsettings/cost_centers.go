@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	sharedcache "github.com/Bengo-Hub/cache"
@@ -114,11 +115,14 @@ func (s *Service) CheckTenantCostCenters(ctx context.Context, tenantID uuid.UUID
 		}
 		return ""
 	}
-	depts, err := s.orm.Department.Query().Where(department.TenantID(tenantID), department.CostCenterIDNotNil()).All(ctx)
+	depts, err := Departments(ctx, s.orm, tenantID)
 	if err != nil {
 		return res, err
 	}
 	for _, d := range depts {
+		if d.CostCenterID == nil {
+			continue
+		}
 		if r := reason(*d.CostCenterID); r != "" {
 			res.Problems = append(res.Problems, CostCenterProblem{Record: "department", RecordID: d.ID, Name: d.Title, CostCenterID: *d.CostCenterID, Reason: r})
 		}
@@ -148,9 +152,13 @@ func (s *Service) saveCheck(ctx context.Context, tenantID uuid.UUID, res CostCen
 // tenantsWithCostCenters are the tenants holding at least one cost centre id.
 func (s *Service) tenantsWithCostCenters(ctx context.Context) ([]uuid.UUID, error) {
 	seen := map[uuid.UUID]bool{}
-	var depts, allocs []uuid.UUID
+	var depts, shared, allocs []uuid.UUID
 	if err := s.orm.Department.Query().Where(department.CostCenterIDNotNil(), department.TenantIDNotNil()).
 		Unique(true).Select(department.FieldTenantID).Scan(ctx, &depts); err != nil {
+		return nil, err
+	}
+	if err := s.orm.AppSetting.Query().Where(appsetting.AppKey(DepartmentOverridesKey)).
+		Select(appsetting.FieldTenantID).Scan(ctx, &shared); err != nil {
 		return nil, err
 	}
 	if err := s.orm.EmployeeProjectAllocation.Query().Where(employeeprojectallocation.CostCenterIDNotNil()).
@@ -158,7 +166,7 @@ func (s *Service) tenantsWithCostCenters(ctx context.Context) ([]uuid.UUID, erro
 		return nil, err
 	}
 	out := []uuid.UUID{}
-	for _, id := range append(depts, allocs...) {
+	for _, id := range slices.Concat(depts, shared, allocs) {
 		if !seen[id] {
 			seen[id] = true
 			out = append(out, id)

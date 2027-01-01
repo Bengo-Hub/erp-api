@@ -101,6 +101,18 @@ func TestIntegration_DepartmentCostCenters(t *testing.T) {
 		t.Errorf("problems %v, want Later missing and P inactive", res.Problems)
 	}
 
+	// A company that only changed a shared department is checked too.
+	other := uuid.New()
+	shared := client.Department.Create().SetTitle("Sales").SetCode("SAL").SaveX(ctx)
+	if _, err := svc.UpdateDepartment(ctx, other, shared.ID, NamedInput{CostCenterSet: true, CostCenterID: &active}); err != nil {
+		t.Fatal(err)
+	}
+	src.list[0].IsActive = false
+	cron.RunOnce(ctx)
+	if res, _ = svc.LastCostCenterCheck(ctx, other); len(res.Problems) != 1 || res.Problems[0].Name != "Sales" || res.Problems[0].Reason != "inactive" {
+		t.Errorf("problems of the other company %v, want Sales inactive", res.Problems)
+	}
+
 	src.err = errors.New("treasury down")
 	cron.RunOnce(ctx)
 	if res, _ = svc.LastCostCenterCheck(ctx, tenant); res.Error == "" {

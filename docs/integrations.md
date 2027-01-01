@@ -80,12 +80,12 @@ Subject = `{aggregate_type}.{event_type}` (for example `erp.payroll.processed`).
 
 | Subject | Emitted by | Consumed by |
 |---|---|---|
-| `erp.payroll.processed` | `modules/payroll/event_payload.go` on finalisation | treasury-api (posts the GL journal: DR Salaries and Wages, CR Accrued Salary Payable and statutory liabilities) |
-| `erp.payroll.reversed` | payroll reversal | treasury-api |
+| `erp.payroll.processed` | `modules/payroll/event_payload.go` on finalisation | treasury-api (posts the GL journal: DR Salaries and Wages, CR Accrued Salary Payable, statutory liabilities and Staff Receivables) |
+| `erp.payroll.reversed` | payroll reversal | treasury-api (mirrors the entry of that run) |
 | `erp.expense_claim.created`, `.updated`, `.approved`, `.deleted` | `modules/payroll/claim_events.go` | treasury-api (budget commitment, then reimbursement) |
-| `erp.casual_payment.approved` | casual labour approval | treasury-api |
+| `erp.casual_payment.approved` | casual labour approval | treasury-api (DR Casual Labour on `work_date`) |
 | `erp.consultant_voucher.approved` | consultant voucher approval | treasury-api |
-| `erp.staff_purchase.recovered`, `.recovery_reversed` | staff purchase recovery through payroll | treasury-api |
+| `erp.staff_purchase.recovered`, `.recovery_reversed` | staff purchase recovery through payroll | pos-api (the staff order is paid); the payroll entry covers the books |
 | `erp.employee.upserted` | `modules/employees/upserted_event.go`, in the transaction of every create or change of a name, number, login, exit or deletion | pos-api (staff number; a person who left loses the till PIN), logistics-api (a staff rider who left gets no more jobs), auth-api (acts only on `exit_changed: true`: closes or opens the person's membership and login) |
 | `erp.email.requested` | `platform/events` notifications publisher | notifications-api |
 | `erp.notification.requested` | `platform/events` notifications publisher | notifications-api |
@@ -104,7 +104,10 @@ file; the phone number HR keeps, else the login's.
 `erp.payroll.processed` payload: `{tenant_id, outlet_id, period, currency, totals:{gross, deductions, net},
 lines:[{employee_id, employee_ref, gross, net_pay, statutory:{paye, nhif, nssf, housing}}], cost_center,
 allocations[], batch_ref}`. Money is sent as decimal strings. `cost_center` and `allocations[]` come
-from each employee's project allocations and department cost centre.
+from each employee's project allocations and department cost centre. A share without a cost centre
+carries `department_code` and `department`, and treasury uses its cost centre with that code or name.
+Shared departments (no tenant) never carry a cost centre of their own: each company's choice is kept in
+the app setting `departments.overrides` (`modules/orgsettings/departments_inherit.go`).
 
 ### Subjects consumed by erp-api
 
