@@ -13,7 +13,7 @@ require (
 	github.com/Bengo-Hub/cache v0.5.11
 	github.com/Bengo-Hub/httpware v0.29.2
 	github.com/Bengo-Hub/pagination v0.5.0
-	github.com/Bengo-Hub/reports v0.4.0
+	github.com/Bengo-Hub/reports v0.5.1
 	github.com/Bengo-Hub/shared-auth-client v0.0.0-00010101000000-000000000000
 	github.com/Bengo-Hub/shared-events v0.12.0
 	github.com/Bengo-Hub/shared-ratelimit v0.3.1
