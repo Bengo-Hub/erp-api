@@ -25,9 +25,18 @@ A month without a payslip is one of these: before the start date or after the la
 entered by HR, marked as not paid, waiting for the approval of its payroll, or missing. Without a start date
 on the staff record all twelve months are expected.
 
-A card is **ready** when no month is missing or waiting and the year is over. Somebody who left gets theirs as
+A card is **ready** when no month is missing or waiting, the year is over and the company's own KRA PIN is
+known. Somebody who left gets theirs as
 soon as the final pay is approved, because the next employer asks for it. Consultants have no card: their tax is
 withholding tax.
+
+**The employer's PIN** belongs to auth-api (`tenants.tax_pin`). The public company lookup leaves it out since
+9 November 2026, so erp-api reads it with its service key (`BrandingClient.TaxPIN`, `GET
+/api/v1/s2s/{tenant}/tax-identity`) and keeps it for six hours; a change at auth-api (`auth.tenant.updated`)
+clears it. Payslips, letters and contracts get it the same way (`BrandingClient.Company`). Without it a card
+that is complete otherwise has the state `employer` and waits: iTax asks for the PIN of the employer in the
+employment section of the return, and matches it with the employer's own PAYE return. An administrator of the
+company sets it on the ERP dashboard, the P9 page or Process Payroll, which save it at auth-api.
 
 ## 2. Months paid before the payroll was here
 
@@ -58,7 +67,7 @@ platform defaults. Whether the two e-mails go by themselves, and their words, ar
 
 | Route | Who | What it does |
 | --- | --- | --- |
-| `GET /?year=&state=&page=&limit=` and the people filters | `hrm.payroll.view` | the cards with their months, the last e-mail and reminder, `counts`, `send_from`, `filing_deadline`. `state`: ready, missing, waiting, open |
+| `GET /?year=&state=&page=&limit=` and the people filters | `hrm.payroll.view` | the cards with their months, the last e-mail and reminder, `counts`, `send_from`, `filing_deadline`. `state`: ready, missing, waiting, employer, open |
 | `GET /{employee_id}?year=`, `GET /{employee_id}/pdf?year=` | `hrm.payroll.view` | one card. The PDF of an incomplete one is marked as a draft |
 | `PUT /earlier-months` `{year, people: [{employee_id, months}]}` | `hrm.payroll.manage` | keeps earlier months, up to 500 people at a time |
 | `POST /send` `{year, employee_ids, kind?, subject?, message?, send_at?, again?}` | `hrm.payroll.manage` | sends the cards, or the reminder with `kind` `tax_reminder` |

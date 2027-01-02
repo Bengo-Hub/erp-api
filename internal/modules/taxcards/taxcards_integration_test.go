@@ -127,6 +127,23 @@ func TestIntegration_TaxCards(t *testing.T) {
 		t.Errorf("complete card: ready %v (%s), checks %v, sources %q %q", card.Ready, card.NotReady, card.Checks, card.Months[10].Source, card.Months[11].Source)
 	}
 
+	t.Run("the company's own PIN", func(t *testing.T) {
+		pin := ""
+		c.svc.WithEmployerPIN(func(context.Context, uuid.UUID) (string, error) { return pin, nil })
+		t.Cleanup(func() { c.svc.WithEmployerPIN(nil) })
+		if card := c.card(ann); card.Ready || !card.NoEmployerPIN || card.NotReady != "The KRA PIN of the company is not set" {
+			t.Errorf("without it: ready %v, %v, %q", card.Ready, card.NoEmployerPIN, card.NotReady)
+		}
+		pin = "P000000001X"
+		if card := c.card(ann); !card.Ready || card.NoEmployerPIN || card.EmployerPIN != pin {
+			t.Errorf("with it: ready %v, %v, %q", card.Ready, card.NoEmployerPIN, card.EmployerPIN)
+		}
+		c.svc.WithEmployerPIN(func(context.Context, uuid.UUID) (string, error) { return "", errors.New("no answer") })
+		if _, err := c.svc.One(c.ctx, c.id, 2026, ann); err == nil {
+			t.Error("a PIN that could not be read counts as not set")
+		}
+	})
+
 	t.Run("figures that cannot be right", func(t *testing.T) {
 		with := func(change func(*schema.TaxCardMonth)) *schema.TaxCardMonth {
 			m := month()

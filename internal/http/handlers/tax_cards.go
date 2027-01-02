@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -72,12 +73,14 @@ func cardState(c payemails.TaxCardRow) string {
 		return "missing"
 	case len(c.Waiting) > 0:
 		return "waiting"
+	case c.NoEmployerPIN:
+		return "employer"
 	}
 	return "open" // the year is not over
 }
 
 // List is a page of the cards of ?year, with the last e-mail about each: ?state (ready, missing, waiting,
-// open) and the filters every list of people has.
+// employer, open) and the filters every list of people has.
 func (h *TaxCardsHandler) List(w http.ResponseWriter, r *http.Request) {
 	scope, ok := scopeFromRequest(w, r)
 	if !ok || !requirePermission(w, scope, permPayrollView) {
@@ -97,7 +100,7 @@ func (h *TaxCardsHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, h.log, err, "load the tax card settings")
 		return
 	}
-	counts := map[string]int{"ready": 0, "missing": 0, "waiting": 0, "open": 0, "filed": 0, "no_email": 0}
+	counts := map[string]int{"ready": 0, "missing": 0, "waiting": 0, "employer": 0, "open": 0, "filed": 0, "no_email": 0}
 	state, rows := r.URL.Query().Get("state"), []payemails.TaxCardRow{}
 	for _, c := range all {
 		counts[cardState(c)]++
@@ -319,7 +322,7 @@ func (h *DocumentsHandler) taxCardFile(ctx context.Context, tenantID uuid.UUID, 
 			amount(a.PensionShare), amount(a.Pension), amount(a.PensionLimit), amount(a.HousingLevy), amount(a.SHIF), amount(a.Medical),
 			amount(a.Interest), amount(a.Deductions), amount(a.Chargeable), amount(a.Tax), amount(a.PersonalRelief), amount(a.InsuranceRelief), amount(a.PAYE)}
 	}
-	f := docs.TaxCardForm{Year: c.Year, Employer: ti.Name, EmployerPIN: ti.TaxPIN, MainName: c.LastName, OtherNames: c.FirstNames,
+	f := docs.TaxCardForm{Year: c.Year, Employer: ti.Name, EmployerPIN: cmp.Or(c.EmployerPIN, ti.TaxPIN), MainName: c.LastName, OtherNames: c.FirstNames,
 		EmployeePIN: c.TaxPIN, Total: line(c.Total), Draft: c.NotReady}
 	first, last := taxcards.PensionLimit(c.Year, 1), taxcards.PensionLimit(c.Year, 12)
 	if f.PensionLimit = builders.Grouped(last.String()); !first.Equal(last) {

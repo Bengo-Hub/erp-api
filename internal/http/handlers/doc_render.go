@@ -35,7 +35,7 @@ func (d docRenderer) baseInput(ctx context.Context, tenantID uuid.UUID) employee
 	in := employees.ContractTermsInput{Pay: d.tpl.EffectiveOfficerPay(ctx, tenantID)}
 	if d.branding != nil {
 		if slug := d.emp.TenantSlug(ctx, tenantID); slug != "" {
-			if b, err := d.branding.GetBySlug(ctx, slug); err == nil && b != nil {
+			if b, err := d.branding.Company(ctx, slug); err == nil && b != nil {
 				in.CompanyName = b.Name
 				in.CompanyAddress = b.Address
 				in.CompanyContact = b.Contact()

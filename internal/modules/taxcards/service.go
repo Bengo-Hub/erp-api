@@ -33,6 +33,8 @@ type Service struct {
 	orm   *ent.Client
 	rules Rules
 	now   func() time.Time
+	// employerPIN is nil where nobody asks for it.
+	employerPIN func(ctx context.Context, tenantID uuid.UUID) (string, error)
 }
 
 func NewService(orm *ent.Client, rules Rules) *Service {
@@ -45,6 +47,13 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
+// WithEmployerPIN makes the cards carry the company's own tax PIN. A card without it is not ready: iTax
+// asks for the PIN of the employer next to the pay.
+func (s *Service) WithEmployerPIN(pin func(ctx context.Context, tenantID uuid.UUID) (string, error)) *Service {
+	s.employerPIN = pin
+	return s
+}
+
 // Card is one person's card of a year of income.
 type Card struct {
 	ID         uuid.UUID `json:"-"` // of the stored row, zero while nothing is stored
@@ -54,7 +63,10 @@ type Card struct {
 	FirstNames string    `json:"-"`
 	LastName   string    `json:"-"`
 	TaxPIN     string    `json:"kra_pin"`
-	Year       int       `json:"year"`
+	// EmployerPIN is the company's. NoEmployerPIN says that the card waits for nothing else.
+	EmployerPIN   string `json:"employer_pin"`
+	NoEmployerPIN bool   `json:"no_employer_pin,omitempty"`
+	Year          int    `json:"year"`
 	Figures
 	// Missing are the months somebody still has to enter, Waiting those whose payroll is not approved.
 	Missing []int `json:"missing_months"`
@@ -172,6 +184,12 @@ func (s *Service) load(ctx context.Context, tenantID uuid.UUID, year int, who sc
 	if err != nil {
 		return nil, err
 	}
+	var employer string
+	if s.employerPIN != nil {
+		if employer, err = s.employerPIN(ctx, tenantID); err != nil {
+			return nil, fmt.Errorf("tax cards: the company's tax PIN: %w", err)
+		}
+	}
 	var out []Card
 	for some := range slices.Chunk(ids, 1000) {
 		staff, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.IDIn(some...)).All(ctx)
@@ -180,7 +198,7 @@ func (s *Service) load(ctx context.Context, tenantID uuid.UUID, year int, who sc
 		}
 		for _, e := range staff {
 			c := Card{EmployeeID: e.ID, Name: people.FullName(e), LastName: strings.TrimSpace(e.LastName),
-				TaxPIN: strings.ToUpper(strings.TrimSpace(e.PinNo)), Year: year, Figures: *figures[e.ID]}
+				TaxPIN: strings.ToUpper(strings.TrimSpace(e.PinNo)), EmployerPIN: employer, Year: year, Figures: *figures[e.ID]}
 			if e.EmployeeNumber != nil {
 				c.Number = *e.EmployeeNumber
 			}
@@ -192,6 +210,9 @@ func (s *Service) load(ctx context.Context, tenantID uuid.UUID, year int, who sc
 				c.Checks = append(c.Checks, "No KRA PIN on record: nobody can file without it")
 			}
 			c.complete(terms[e.ID], waiting[e.ID], s.now())
+			if c.Ready && s.employerPIN != nil && employer == "" {
+				c.Ready, c.NoEmployerPIN, c.NotReady = false, true, "The KRA PIN of the company is not set"
+			}
 			out = append(out, c)
 		}
 	}

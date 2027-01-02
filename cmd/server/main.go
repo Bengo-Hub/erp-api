@@ -214,7 +214,7 @@ func run() error {
 	staffSync := staffsync.New(platformauth.NewMemberDirectory(cfg.Auth.ServiceURL, cfg.Auth.APIKey).WithTimeout(20*time.Second),
 		authUserEmployeesSvc, tenantSyncer, log)
 	// Branding read-through: auth-api SoT, Redis-cached.
-	brandingClient := platformauth.NewBrandingClient(cfg.Auth.ServiceURL, cacheAside, log)
+	brandingClient := platformauth.NewBrandingClient(cfg.Auth.ServiceURL, cacheAside, log).WithServiceKey(cfg.Auth.APIKey)
 	if natsConn != nil {
 		idem := eventslib.NewIdempotencyStore(sqlDB)
 		if err := staffSync.SubscribePlanChanges(ctx, natsConn, func(ctx context.Context, tenantID uuid.UUID) bool {
@@ -446,9 +446,12 @@ func run() error {
 
 	// E-mails about pay: scheduled when papers are approved or somebody leaves, sent by a job, their
 	// outcome reported back by notifications-api. Finance approving the payout lets them go at once.
-	taxCardsSvc := taxcards.NewService(orm, payrollSettingsSvc)
+	employerPIN := func(ctx context.Context, tenantID uuid.UUID) (string, error) {
+		return brandingClient.TaxPIN(ctx, employeesSvc.TenantSlug(ctx, tenantID))
+	}
+	taxCardsSvc := taxcards.NewService(orm, payrollSettingsSvc).WithEmployerPIN(employerPIN)
 	payEmailsSvc := payemails.NewService(orm, log, employeesSvc, payrollSettingsSvc,
-		handlers.NewPayEmailFiles(documentsHandler, exitsHandler, taxCardsSvc), cfg.Events.SourceService)
+		handlers.NewPayEmailFiles(documentsHandler, exitsHandler, taxCardsSvc), cfg.Events.SourceService).WithEmployerPIN(employerPIN)
 	payrollSvc.OnApproved(payEmailsSvc.Approved)
 	payrollSvc.StartCasualRepeats(ctx, log, func(ctx context.Context, tenantID uuid.UUID, n events.NotificationRequest) error {
 		who, err := rbacService.Holders(ctx, tenantID, handlers.PermPayrollManage)

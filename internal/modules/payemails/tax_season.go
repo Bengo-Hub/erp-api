@@ -265,6 +265,10 @@ func (s *Service) tellManagers(ctx context.Context, tenantID uuid.UUID, t TaxSea
 	if err != nil {
 		return fmt.Errorf("tax cards: remember a notice: %w", err)
 	}
+	pin := ""
+	if slices.ContainsFunc(cards, func(c taxcards.Card) bool { return c.NoEmployerPIN }) {
+		pin = "The KRA PIN of the company is not set: add it on the same page first, because nobody can file without it. "
+	}
 	total := len(names)
 	shown := strings.Join(names, ", ")
 	if total > 5 {
@@ -275,8 +279,8 @@ func (s *Service) tellManagers(ctx context.Context, tenantID uuid.UUID, t TaxSea
 		err = t.Notices.TellEach(ctx, tenantID, key, who, events.NotificationRequest{
 			NotificationType: "hrm.tax_cards_incomplete", Page: "/payroll/p9",
 			Title: fmt.Sprintf("P9 cards for %d: %d of %d are not complete", year, total, len(cards)),
-			Message: fmt.Sprintf("These P9 cards for %d cannot go out yet: %s. Open Payroll, P9 cards, to see which months are missing and fill them in. "+
-				"Everybody needs their P9 to file a tax return by %s.", year, shown, deadline.Format("2 January 2006")),
+			Message: fmt.Sprintf("These P9 cards for %d cannot go out yet: %s. Open Payroll, P9 cards, to see what is missing and fill it in. %s"+
+				"Everybody needs their P9 to file a tax return by %s.", year, shown, pin, deadline.Format("2 January 2006")),
 		})
 	}
 	if err != nil {

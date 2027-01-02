@@ -256,7 +256,7 @@ func (h *DocumentsHandler) tenantInfo(ctx context.Context, tenantID uuid.UUID) a
 	}
 	var bd *adapters.BrandingData
 	if slug != "" && h.branding != nil {
-		if b, err := h.branding.GetBySlug(ctx, slug); err == nil && b != nil {
+		if b, err := h.branding.Company(ctx, slug); err == nil && b != nil {
 			bd = &adapters.BrandingData{
 				Name:         b.Name,
 				Slug:         b.Slug,

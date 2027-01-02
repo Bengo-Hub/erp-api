@@ -1,7 +1,7 @@
 // Package auth is a service-to-service client for auth-api. auth-api is the SoT for tenant
 // identity + branding; erp-api only READS branding through this Redis-cached read-through
-// (GET /api/v1/tenants/by-slug/{slug}, public). erp-api
-// never owns or mutates branding.
+// (GET /api/v1/tenants/by-slug/{slug}, public). The company's tax PIN is not public, so it comes from
+// a service route (GET /api/v1/s2s/{tenant}/tax-identity). erp-api never owns or mutates either.
 package auth
 
 import (
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,10 +29,11 @@ type Branding struct {
 	PrimaryColor   string `json:"primary_color"`
 	SecondaryColor string `json:"secondary_color"`
 	AccentColor    string `json:"accent_color"`
-	KraPin         string `json:"kra_pin"`
-	Address        string `json:"address"`
-	ContactEmail   string `json:"contact_email"`
-	ContactPhone   string `json:"contact_phone"`
+	// KraPin is filled by Company only and never sent out: the login page serves a Branding to anybody.
+	KraPin       string `json:"-"`
+	Address      string `json:"address"`
+	ContactEmail string `json:"contact_email"`
+	ContactPhone string `json:"contact_phone"`
 }
 
 // Contact is how to reach the company on paper: phone and e-mail, as far as they are known.
@@ -46,7 +48,7 @@ func (b *Branding) Contact() string {
 }
 
 // rawTenant mirrors the auth-api by-slug payload shape: brand colours live under brand_colors
-// and kra_pin/address under metadata (NOT as flat fields), so a flat decode yields empty
+// and the address under metadata (NOT as flat fields), so a flat decode yields empty
 // colours. We also accept flat fields as a fallback for older payloads.
 type rawTenant struct {
 	Name        string `json:"name"`
@@ -58,7 +60,6 @@ type rawTenant struct {
 		Accent    string `json:"accent"`
 	} `json:"brand_colors"`
 	Metadata struct {
-		KraPin       string `json:"kra_pin"`
 		Address      string `json:"address"`
 		ContactEmail string `json:"contact_email"`
 		ContactPhone string `json:"contact_phone"`
@@ -66,7 +67,6 @@ type rawTenant struct {
 	// Flat fallbacks.
 	PrimaryColor   string `json:"primary_color"`
 	SecondaryColor string `json:"secondary_color"`
-	KraPin         string `json:"kra_pin"`
 	Address        string `json:"address"`
 	ContactEmail   string `json:"contact_email"`
 	ContactPhone   string `json:"contact_phone"`
@@ -86,7 +86,6 @@ func (r rawTenant) toBranding(slug string) *Branding {
 		PrimaryColor:   pick(r.BrandColors.Primary, r.PrimaryColor),
 		SecondaryColor: pick(r.BrandColors.Secondary, r.SecondaryColor),
 		AccentColor:    r.BrandColors.Accent,
-		KraPin:         pick(r.Metadata.KraPin, r.KraPin),
 		Address:        pick(r.Metadata.Address, r.Address),
 		ContactEmail:   pick(r.Metadata.ContactEmail, r.ContactEmail),
 		ContactPhone:   pick(r.Metadata.ContactPhone, r.ContactPhone),
@@ -98,6 +97,7 @@ func (r rawTenant) toBranding(slug string) *Branding {
 // read-through (github.com/Bengo-Hub/cache). The cache may be nil (cache off).
 type BrandingClient struct {
 	baseURL string
+	key     string // INTERNAL_SERVICE_KEY, for the tax PIN
 	http    *http.Client
 	cache   *sharedcache.Aside
 	log     *zap.Logger
@@ -113,12 +113,72 @@ func NewBrandingClient(baseURL string, cache *sharedcache.Aside, log *zap.Logger
 	}
 }
 
-// Forget drops what is remembered of a company, so its next document shows the name, logo and address
-// it has now.
+// WithServiceKey lets the client read what auth-api tells services only: the tax PIN.
+func (c *BrandingClient) WithServiceKey(key string) *BrandingClient {
+	c.key = key
+	return c
+}
+
+// Forget drops what is remembered of a company, so its next document shows the name, logo, address and
+// tax PIN it has now.
 func (c *BrandingClient) Forget(ctx context.Context, slug string) {
 	if c != nil && slug != "" {
-		c.cache.Invalidate(ctx, brandingKey(slug))
+		c.cache.Invalidate(ctx, brandingKey(slug), taxPINKey(slug))
 	}
+}
+
+func taxPINKey(slug string) string { return sharedcache.Key("erp", "tax-pin", slug) }
+
+// Company is the branding of a company with its tax PIN, for the papers it gives out. Without the PIN,
+// because nobody entered it or auth-api did not answer, the papers go without that line.
+func (c *BrandingClient) Company(ctx context.Context, slug string) (*Branding, error) {
+	b, err := c.GetBySlug(ctx, slug)
+	if err != nil || b == nil {
+		return b, err
+	}
+	pin, err := c.TaxPIN(ctx, slug)
+	if err != nil {
+		c.log.Warn("the tax PIN of a company is missing on a document", zap.String("slug", slug), zap.Error(err))
+	}
+	out := *b
+	out.KraPin = pin
+	return &out, nil
+}
+
+// TaxPIN is the KRA PIN of a company, empty while nobody has entered it.
+func (c *BrandingClient) TaxPIN(ctx context.Context, slug string) (string, error) {
+	if slug == "" || c.baseURL == "" || c.key == "" {
+		return "", nil
+	}
+	if c.cache == nil {
+		return c.fetchTaxPIN(ctx, slug)
+	}
+	return sharedcache.GetOrSet(ctx, c.cache, taxPINKey(slug), brandingTTL, func(ctx context.Context) (string, error) {
+		return c.fetchTaxPIN(ctx, slug)
+	})
+}
+
+func (c *BrandingClient) fetchTaxPIN(ctx context.Context, slug string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/s2s/"+url.PathEscape(slug)+"/tax-identity", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("X-API-Key", c.key)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("auth tax identity: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("auth tax identity: HTTP %d", resp.StatusCode)
+	}
+	var who struct {
+		TaxPIN string `json:"tax_pin"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&who); err != nil {
+		return "", fmt.Errorf("auth tax identity: %w", err)
+	}
+	return who.TaxPIN, nil
 }
 
 // "branding2" leaves entries cached under the old flat decode (empty brand colours) behind.
@@ -148,8 +208,7 @@ func (c *BrandingClient) fetch(ctx context.Context, slug string) (*Branding, err
 	if c.baseURL == "" {
 		return nil, nil
 	}
-	url := fmt.Sprintf("%s/api/v1/tenants/by-slug/%s", c.baseURL, slug)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/tenants/by-slug/"+url.PathEscape(slug), nil)
 	if err != nil {
 		return nil, err
 	}

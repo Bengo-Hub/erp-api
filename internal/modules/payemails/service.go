@@ -91,6 +91,12 @@ func NewService(orm *ent.Client, log *zap.Logger, staff Staff, settings *payroll
 	return s
 }
 
+// WithEmployerPIN holds tax cards back while the company's own tax PIN is not known.
+func (s *Service) WithEmployerPIN(pin func(ctx context.Context, tenantID uuid.UUID) (string, error)) *Service {
+	s.cards.WithEmployerPIN(pin)
+	return s
+}
+
 // Ref names one paper.
 type Ref struct {
 	Kind string    `json:"kind"`
