@@ -51,6 +51,10 @@ func (h *LeaveHandler) RegisterRoutes(r chi.Router) {
 		lr.Post("/entitlements", h.UpsertEntitlement)
 		lr.Delete("/entitlements/{id}", h.DeleteEntitlement)
 
+		inheritedSetting[leave.DaysRules]{log: h.log, what: "the rules for leave days", system: h.svc.SystemTenant(),
+			view:   func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permLeaveView) },
+			manage: func(w http.ResponseWriter, s RequestScope) bool { return requirePermission(w, s, permLeaveManage) },
+			load:   h.svc.DaysRules, save: h.svc.SaveDaysRules, reset: h.svc.ResetDaysRules}.register(lr, "/settings/days")
 		lr.Get("/balances", h.ListBalances)
 		lr.Post("/accrue", h.Accrue)
 

@@ -427,7 +427,8 @@ func (s *Service) routeDecision(ctx context.Context, tenantID, id uuid.UUID, app
 }
 
 // applyTakenTx adjusts days_taken by delta (positive = consume, negative = return) and
-// recomputes days_remaining = entitled - taken. Creates a zero-entitled balance if none.
+// recomputes days_remaining = entitled - taken. Without a balance it creates one with no days yet; the
+// next daily run gives it the days of the year.
 func applyTakenTx(ctx context.Context, tx *ent.Tx, tenantID, employeeID, categoryID uuid.UUID, year int, delta decimal.Decimal) error {
 	bal, err := tx.LeaveBalance.Query().Where(
 		leavebalance.TenantID(tenantID),

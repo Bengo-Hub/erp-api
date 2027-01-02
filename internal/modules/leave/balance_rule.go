@@ -12,9 +12,7 @@ import (
 
 	"github.com/Bengo-Hub/erp-api/internal/ent"
 	"github.com/Bengo-Hub/erp-api/internal/ent/appsetting"
-	"github.com/Bengo-Hub/erp-api/internal/ent/leavebalance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leavecategory"
-	"github.com/Bengo-Hub/erp-api/internal/ent/leaveentitlement"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
 )
 
@@ -105,7 +103,7 @@ func ruleOf(rules map[string]string, c *ent.LeaveCategory) string {
 // balanceCheck is a request held against the balance of its type and year.
 type balanceCheck struct {
 	Rule      string
-	Remaining *decimal.Decimal // nil: no balance set up
+	Remaining *decimal.Decimal // nil: no limit
 	Pending   decimal.Decimal
 	Available *decimal.Decimal
 	Over      bool
@@ -122,7 +120,7 @@ func (b balanceCheck) refusal() error {
 
 // checkBalance compares days with the remaining balance less the person's pending requests of
 // the same type and year. withPending is false at approval, where only the request itself counts.
-// Where nobody set up a balance there is no limit.
+// A type that gives no days by itself, and none to this person, has no limit.
 func (s *Service) checkBalance(ctx context.Context, c *ent.Client, tenantID, employeeID uuid.UUID, cat *ent.LeaveCategory, year int, days decimal.Decimal, withPending bool) (balanceCheck, error) {
 	return s.checkBalanceExcluding(ctx, c, tenantID, employeeID, cat, year, days, withPending, uuid.Nil)
 }
@@ -136,29 +134,10 @@ func (s *Service) checkBalanceExcluding(ctx context.Context, c *ent.Client, tena
 		return out, err
 	}
 	out.Rule = ruleOf(rules, cat)
-	bal, err := c.LeaveBalance.Query().Where(
-		leavebalance.TenantID(tenantID), leavebalance.EmployeeID(employeeID),
-		leavebalance.CategoryID(cat.ID), leavebalance.Year(year)).First(ctx)
-	if ent.IsNotFound(err) {
-		return out, nil
+	remaining, limited, err := s.remaining(ctx, c, tenantID, employeeID, cat, year)
+	if err != nil || !limited {
+		return out, err
 	}
-	if err != nil {
-		return out, fmt.Errorf("leave: load balance: %w", err)
-	}
-	// Approving leave with no balance records the days taken on a row with nothing entitled. Without
-	// an entitlement behind it, that row is not a balance anyone set up.
-	if bal.DaysEntitled.IsZero() {
-		set, err := c.LeaveEntitlement.Query().Where(
-			leaveentitlement.TenantID(tenantID), leaveentitlement.EmployeeID(employeeID),
-			leaveentitlement.CategoryID(cat.ID), leaveentitlement.Year(year)).Exist(ctx)
-		if err != nil {
-			return out, fmt.Errorf("leave: load entitlement: %w", err)
-		}
-		if !set {
-			return out, nil
-		}
-	}
-	remaining := bal.DaysRemaining
 	out.Remaining = &remaining
 	if withPending {
 		from := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -177,19 +177,24 @@ func (s *Service) ListEntitlements(ctx context.Context, tenantID uuid.UUID, f Da
 	return q.Order(ent.Desc(leaveentitlement.FieldYear), ent.Asc(leaveentitlement.FieldEmployeeID, leaveentitlement.FieldCategoryID)).All(ctx)
 }
 
-// UpsertEntitlement sets an employee's entitled days for a category/year and keeps the
-// matching LeaveBalance in sync (entitled changes propagate to remaining).
+// UpsertEntitlement sets how many days of a type an employee gets in a year and brings the balance in
+// line: these days plus what was brought forward, less what was taken.
 func (s *Service) UpsertEntitlement(ctx context.Context, tenantID, employeeID, categoryID uuid.UUID, year int, days decimal.Decimal) (*ent.LeaveEntitlement, error) {
 	if ok, err := s.orm.Employee.Query().Where(employee.TenantID(tenantID), employee.ID(employeeID)).Exist(ctx); err != nil {
 		return nil, fmt.Errorf("leave: load employee: %w", err)
 	} else if !ok {
 		return nil, ErrEmployeeNotFound
 	}
-	if ok, err := s.orm.LeaveCategory.Query().Where(leavecategory.ID(categoryID),
-		leavecategory.TenantIDIn(tenantID, s.systemTenant)).Exist(ctx); err != nil {
-		return nil, fmt.Errorf("leave: load leave type: %w", err)
-	} else if !ok {
+	cat, err := s.orm.LeaveCategory.Query().Where(leavecategory.ID(categoryID),
+		leavecategory.TenantIDIn(tenantID, s.systemTenant)).Only(ctx)
+	if ent.IsNotFound(err) {
 		return nil, ErrUnknownCategory
+	}
+	if err != nil {
+		return nil, fmt.Errorf("leave: load leave type: %w", err)
+	}
+	if cat, err = s.withChanges(ctx, s.orm, tenantID, cat); err != nil {
+		return nil, err
 	}
 	tx, err := s.orm.Tx(ctx)
 	if err != nil {
@@ -216,7 +221,12 @@ func (s *Service) UpsertEntitlement(ctx context.Context, tenantID, employeeID, c
 		return nil, fmt.Errorf("leave: upsert entitlement: %w", err)
 	}
 
-	if err := upsertBalanceTx(ctx, tx, tenantID, employeeID, categoryID, year, days); err != nil {
+	book, err := s.openYear(ctx, tx.Client(), tenantID, year, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	p := personType{employeeID, categoryID}
+	if err := book.writeBalance(ctx, tx.Client(), tenantID, p, book.entitled(p, cat)); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -281,35 +291,6 @@ func (s *Service) ListBalancesEnriched(ctx context.Context, tenantID uuid.UUID, 
 		})
 	}
 	return out, nil
-}
-
-// upsertBalanceTx creates/updates a balance row so days_entitled == entitled and
-// days_remaining == entitled - days_taken (taken preserved on update). Tx-scoped.
-func upsertBalanceTx(ctx context.Context, tx *ent.Tx, tenantID, employeeID, categoryID uuid.UUID, year int, entitled decimal.Decimal) error {
-	bal, err := tx.LeaveBalance.Query().Where(
-		leavebalance.TenantID(tenantID),
-		leavebalance.EmployeeID(employeeID),
-		leavebalance.CategoryID(categoryID),
-		leavebalance.Year(year),
-	).First(ctx)
-	if ent.IsNotFound(err) {
-		_, cerr := tx.LeaveBalance.Create().
-			SetTenantID(tenantID).SetEmployeeID(employeeID).SetCategoryID(categoryID).
-			SetYear(year).SetDaysEntitled(entitled).SetDaysTaken(decimal.Zero).
-			SetDaysRemaining(entitled).Save(ctx)
-		if cerr != nil {
-			return fmt.Errorf("leave: create balance: %w", cerr)
-		}
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("leave: balance lookup: %w", err)
-	}
-	remaining := entitled.Sub(bal.DaysTaken)
-	if _, uerr := bal.Update().SetDaysEntitled(entitled).SetDaysRemaining(remaining).Save(ctx); uerr != nil {
-		return fmt.Errorf("leave: update balance: %w", uerr)
-	}
-	return nil
 }
 
 // ---- Public holidays ----

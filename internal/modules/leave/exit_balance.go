@@ -8,8 +8,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"github.com/Bengo-Hub/erp-api/internal/ent"
-	"github.com/Bengo-Hub/erp-api/internal/ent/leavebalance"
 	"github.com/Bengo-Hub/erp-api/internal/ent/leaverequest"
 	"github.com/Bengo-Hub/erp-api/internal/modules/finalpay"
 )
@@ -34,23 +32,21 @@ func (s *Service) ExitBalance(ctx context.Context, tenantID, employeeID uuid.UUI
 		return nil, fmt.Errorf("leave: exit balance: %w", err)
 	}
 	year := lastDay.Year()
+	book, err := s.openYear(ctx, s.orm, tenantID, year, employeeID)
+	if err != nil {
+		return nil, err
+	}
 	out := []ExitLeave{}
 	for _, c := range cats {
-		if !c.IsActive || !c.IsPaid || !c.AllowCarryover {
+		if !c.IsActive || !earned(c) {
 			continue
 		}
-		perYear, carried, err := s.entitlementParts(ctx, tenantID, employeeID, c, year, year-1)
-		if err != nil {
-			return nil, err
-		}
+		p := personType{employeeID, c.ID}
+		perYear, _ := book.fullDays(p, c, year)
+		carried := book.carried(p, c)
 		l := ExitLeave{CategoryID: c.ID, Category: c.Name, PerYear: perYear, BroughtForward: carried,
 			Earned: finalpay.EarnedLeave(rates, perYear, carried, joined, lastDay)}
-		bal, err := s.orm.LeaveBalance.Query().Where(leavebalance.TenantID(tenantID), leavebalance.EmployeeID(employeeID),
-			leavebalance.CategoryID(c.ID), leavebalance.Year(year)).First(ctx)
-		if err != nil && !ent.IsNotFound(err) {
-			return nil, fmt.Errorf("leave: exit balance: %w", err)
-		}
-		if bal != nil {
+		if bal := book.balances[year][p]; bal != nil {
 			l.Taken = bal.DaysTaken
 		}
 		// Leave approved for after the last day will not be taken.

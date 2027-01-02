@@ -74,7 +74,7 @@ scripts/entrypoint.sh       container start: migrate, seed, then serve
 | `employees` | employee, salary, HR details, contracts, contacts, next of kin, documents, bank accounts |
 | `payroll` (+ `payrollengine`) | payslips, earnings, deductions, loans, advances, expense and per diem claims, attendance deductions, background runs, reports; the statutory calculation engine |
 | `payrollsettings` | effective-dated formulas, reliefs, components, HR settings |
-| `leave` | categories, entitlements, requests, balances, accrual job |
+| `leave` | leave types, days per year, requests, balances, daily job. See [leave.md](leave.md) |
 | `attendance` | shifts, records, rules, rosters, timesheets, ESS settings, clock-in stations, the month sheet, layered settings. See [time-attendance.md](time-attendance.md) |
 | `staffsync` | brings a company's outlets and staff logins from auth-api into the ERP: by button and once when the company first gets ERP |
 | `appraisals`, `performance`, `recruitment`, `training` | people management |
